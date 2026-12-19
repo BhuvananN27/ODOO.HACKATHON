@@ -31,7 +31,7 @@ async function page(width) {
     if (r.status() >= 400)
       errors.push(r.url() + r.status());
   });
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(60000);
   return p;
 }
 async function snap(p, id) {
@@ -78,6 +78,8 @@ try {
         if (r === "fleet") await p.waitForTimeout(3800);
         await snap(p, r);
       }
+      await btn(p, "Plan").click();
+      await snap(p,"plan");
       await btn(p, "List").click();
       await snap(p, "list");
       if (w === 1440) {

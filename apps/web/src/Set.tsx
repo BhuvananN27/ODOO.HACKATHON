@@ -26,10 +26,10 @@ export class Kit {
  this.box(x,4,z+.37,.12,.09,.87,ink);this.box(x,3.93,z+.86,.32,.12,.72,ink);this.light(x,3.86,z+.86,.26,.04,.59,'#ffdf9a')
  }
 }
-export function Parts({kit:k}:{kit:Kit}){
+export function Parts({kit:k,distant=false}:{kit:Kit,distant?:boolean}){
  const objects=useMemo(()=>[k.boxes,k.rods,k.leaves,k.strips,k.cones].map((parts,i)=>{
  if(!parts.length)return
- const geometry=i===1?new T.CylinderGeometry(1,1,1,12):i===2?new T.IcosahedronGeometry(1,1):i===3?new T.BoxGeometry():i===4?new T.CylinderGeometry(.68,1,1,18):new RoundedBoxGeometry(1,1,1,1,.028)
+ const geometry=i===1?new T.CylinderGeometry(1,1,1,12):i===2?new T.IcosahedronGeometry(1,1):i===3?new T.BoxGeometry():i===4?new T.CylinderGeometry(.68,1,1,18):distant?new T.BoxGeometry():new RoundedBoxGeometry(1,1,1,1,.028)
  const mesh=new T.InstancedMesh(geometry,i===3?new T.MeshBasicMaterial({color:new T.Color(3,2.5,2),toneMapped:false}):new T.MeshStandardMaterial({roughness:i===2?.92:.58,metalness:i===0?.12:0,flatShading:i===2}),parts.length)
  const dummy=new T.Object3D()
  parts.forEach(([x,y,z,a,b,c,tint,yaw=0,roll=0],n)=>{
@@ -38,7 +38,7 @@ export function Parts({kit:k}:{kit:Kit}){
  })
  mesh.castShadow=i!==3;mesh.receiveShadow=true
  return mesh
- }),[k])
+ }),[k,distant])
  useEffect(()=>()=>objects.forEach(m=>{m?.geometry.dispose();m?.material.dispose();m?.dispose()}),[objects])
  return <>{objects.map((m,i)=>m?<primitive key={i} object={m}/>:null)}</>
 }
@@ -66,10 +66,10 @@ export function Tarmac({w=90,d=80,z=8}:{w?:number,d?:number,z?:number}){
  let seed=527
  for(let i=0;i<arr.length;i+=4){
  seed=(seed*16807)%2147483647
- const v=seed%60+54;arr.set([v,v+4,v+11,255],i)}
+ const v=seed%48+43;arr.set([v,v+4,v+11,255],i)}
  const t=new T.DataTexture(arr,s,s);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(w/4,d/4);t.colorSpace=T.SRGBColorSpace;t.generateMipmaps=true;t.minFilter=T.LinearMipMapLinearFilter;t.anisotropy=4;t.needsUpdate=true;return t
  },[w,d]);useEffect(()=>()=>map.dispose(),[map])
- return <mesh rotation-x={-Math.PI/2} position-z={z} receiveShadow><planeGeometry args={[w,d]}/><meshStandardMaterial map={map} roughness={.68} bumpMap={map} bumpScale={.01}/></mesh>
+ return <mesh rotation-x={-Math.PI/2} position-z={z} receiveShadow><planeGeometry args={[w,d]}/><meshStandardMaterial map={map} roughness={.54} bumpMap={map} bumpScale={.01}/></mesh>
 }
 export function workshop(k:Kit){
  const b=k.box
@@ -90,6 +90,11 @@ export function workshop(k:Kit){
  if(i!==0)for(let j=0;j<23;j++)b(x,.08+j*.144,-2.27,4.69,.139,.11,j===6?yellow:'#495360')
  for(let j=0;j<3;j++)k.light(x,3.93,-3.1-1.8*j,3.8,.04,.15,'#ffe2a8')
  }
+ for(const x of [-2.25,2.25]){
+ k.light(x,1.6,-2.36,.042,2.84,.06,'#ffb941')
+ b(x,1.6,-2.44,.11,3,.1,ink)
+}
+for(let j=0;j<4;j++)b(-1.9+j*.32,.012,2.86,.16,.009,.45,yellow,0.38)
  b(0,1.8,-7.78,4.7,.35,.05,yellow)
  for(let j=0;j<4;j++)for(let i=0;i<2;i++)k.light(j*.96-1.48,2.5+i*.48,-7.75,.87,.42,.02,'#f79f51')
  for(const x of [-1.85,1.85]){

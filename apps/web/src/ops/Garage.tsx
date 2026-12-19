@@ -21,7 +21,7 @@ const dates = ["rc", "insurance", "puc", "service"];
 function Recovery({ b }: { b: Row }) {
   const { s, post, open } = useDesk();
   return (
-    <section className="op-recovery" key={String(b.applied)}>
+    <section className={b.applied?"op-recovery confirmed":"op-recovery"} key={String(b.applied)}>
       <div className="op-kicker">
         {b.applied ? "Confirmed changes" : "Proposed changes"} ·{" "}
         {b.items.length} affected
@@ -128,10 +128,34 @@ function Cost() {
     </label>
   );
 }
+function BayPlan({vehicles,id,pick,targets}:{vehicles:Row[],id:number,pick:(n:number)=>void,targets:number[]}){
+ return <div className="op-bays" role="group" aria-label="Workshop plan">
+ {vehicles.map(v=>{
+  const fault=v.status!=="operational"
+  const transfer=targets.includes(v.id)
+  return <button key={v.id} className={fault?"fault":transfer?"transfer":""} aria-pressed={id===v.id} aria-label={v.name+", "+words(v.status)+(transfer?", reassignment destination":"")} onClick={()=>pick(v.id)}>
+   <svg viewBox="0 0 52 84" fill="currentColor" aria-hidden="true">
+    {v.type==="scooter"?<>
+    <path d="M22 3h8v75h-8zM7 21h38v5H7z"/>
+    <rect x="15" y="12" width="22" height="26" rx="9"/>
+    <rect x="16" y="41" width="20" height="34" rx="9"/>
+    <rect x="19" y="44" width="14" height="24" rx="6" fill="#212b37"/>
+    </>:<>
+    <path d="M8 17Q8 5 17 4H35Q44 5 44 17V73Q44 80 36 80H16Q8 80 8 73Z"/>
+    <path d="M11 24Q26 19 41 24L37 36H15ZM12 66L15 57H37L40 66Q26 71 12 66ZM11 29L14 37V54L11 62ZM41 29L38 37V54L41 62Z" fill="#182533"/>
+    <path d="M4 29h7v4H4zM41 29h7v4h-7z"/>
+    <path stroke="#dc4e28" strokeWidth="3" d="M11 75h7m16 0h7"/>
+    <path stroke="white" strokeWidth="3" d="M11 12h8m14 0h8"/>
+    </>}
+   </svg>
+   {fault?'! ':transfer?'→ ':''}{v.name.replace("Scooter ","S")}
+  </button>
+ })}</div>
+}
 export function Garage() {
   const { s, post, go } = useDesk();
   const [id, set] = useState(7),
-    [view, mode] = useState("garage"),
+    [view, mode] = useState(()=>matchMedia("(max-width: 800px), (prefers-reduced-motion: reduce)").matches ? "plan" : "garage"),
     [tab, change] = useState("overview");
   const pick = (v: any) => {
     set(Number(v));
@@ -151,6 +175,7 @@ export function Garage() {
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const latest = selected("breakdowns")[0],
     broken = v.status === "broken_down";
+  const targets:number[]=broken&&latest?latest.items.flatMap((r:Row)=>r.vehicleId?[r.vehicleId]:[]):[]
   const due = (r: Row) =>
     dates
       .filter((k) => r[k] <= plus(s.today, 30))
@@ -160,7 +185,7 @@ export function Garage() {
     <div className="op-garage">
       <section>
         <div className="op-bar">
-          <Tabs list={["garage", "list"]} value={view} set={mode} />
+          <Tabs list={["garage", "plan", "list"]} value={view} set={mode} />
           <label>
             <select
               aria-label="Select vehicle"
@@ -175,16 +200,16 @@ export function Garage() {
             </select>
           </label>
         </div>
-        {view === "garage" ? (
+        {view !== "list" ? (
           <>
             <div className="op-world">
-              <Suspense fallback={<p>Opening the workshop…</p>}>
-                <Fleet vehicles={s.vehicles} selected={id} onSelect={pick} />
-              </Suspense>
+              {view==="plan"?<BayPlan vehicles={s.vehicles} id={id} pick={pick} targets={targets}/>:<Suspense fallback={<p>Opening the workshop…</p>}>
+                <Fleet targets={targets} fallback={()=>mode("plan")} vehicles={s.vehicles} selected={id} onSelect={pick} />
+              </Suspense>}
             </div>
             <div className="op-legend">
               <span style={{ color: "#4ed5aa" }}>○ Operational</span>
-              <span>› Selected</span>
+              <span>› Selected</span>{targets.length>0&&<span style={{color:"#8dc9ff"}}>→ {latest.applied?"Reassigned":"Proposed"}</span>}
               <span className="op-alert">! Unavailable</span>
             </div>
             <h3>Due within 30 days</h3>
@@ -206,11 +231,11 @@ export function Garage() {
             <LinkRow
               key={r.id}
               onClick={() => pick(r.id)}
-              sub={r.plate + " · " + r.gearbox}
+              sub={[r.plate,r.gearbox,due(r)&&"Due · "+due(r)].filter(Boolean).join(" · ")}
               extra={words(r.status)}
             >
               {r.name}
-              {r.id === id ? " · Selected" : ""}
+              {r.id === id ? " · Selected" : ""}{targets.includes(r.id)?latest.applied?" · Reassigned":" · Proposed":""}
             </LinkRow>
           ))
         )}

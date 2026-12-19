@@ -90,8 +90,8 @@ function campus(){
  for(let i=0;i<8;i++)for(const [x,z] of [[-17,i*4-8],[29,i*4-11],[-10+i*5,24],[-14+i*3.2,-10.6],[3+i*3,-20]])k.tree(x,z,.77+.28*Math.cos(x+z))
  for(let z of [1,4,10,14,17])k.tree(-6.04,z,.76)
  for(let x of [8,10,22,24])k.tree(x,-10.4,.78)
- for(let x of [4.6,18.2])for(let z of [1.27,10.78])k.lamp(x,z)
- for(let i=0;i<5;i++)k.lamp(-4.3+i*7.5,21.41)
+ for(const x of [5.2,17.8])k.lamp(x,1.27)
+ for(const x of [-5,26])k.lamp(x,21.41)
  for(const [x,z] of stops)k.rod(x,1.27,z,.068,2.54,ink)
  for(let x of [-4.58,27.18]){
  k.rod(x,1.82,15,.078,3.64,metal);b(x,3,15,.55,1.4,.39,rubber)
@@ -114,7 +114,7 @@ function Traffic(){
 }
 export default function Campus(){
  const k=useMemo(campus,[])
- return <><Parts kit={k}/>
+ return <><Parts kit={k} distant/>
  <Sign x={-6.614} y={4} z={7} w={3.4} h={.8} text="FirstGear" angle={Math.PI/2} fg={yellow}/>
  <Sign x={-6.614} y={3.4} z={7} w={3.4} h={.35} text="DRIVING  ACADEMY" angle={Math.PI/2}/>
  <Sign x={16} y={4.45} z={-9.72} w={8} h={1.45} text="RTO  ·  PUNE"/>

@@ -352,7 +352,7 @@ export function Report({ token }: { token?: string }) {
               {percent(r.enrolled, r.enquiries)}
             </Stat>
           </div>
-          <div className="op-columns">
+          <div className="op-columns op-summary">
             <section>
               {["Course", "Stream", "Method"].map((k) => (
                 <div key={k}>
@@ -385,6 +385,7 @@ export function Report({ token }: { token?: string }) {
             </section>
             <section>
               <h3>Fleet costs & breakdowns</h3>
+              <div className="op-fleet-totals"><strong>{rupee(r.vehicles.reduce((sum:number,v:Row)=>sum+v.cost,0))}</strong> running costs · {r.vehicles.reduce((sum:number,v:Row)=>sum+v.breakdowns,0)} breakdowns</div>
               {r.vehicles.map((v: Row) => (
                 <LinkRow
                   key={v.name}

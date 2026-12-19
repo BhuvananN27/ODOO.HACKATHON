@@ -14,7 +14,7 @@ type VehicleProps = {
 }
 
 const paint: Record<string, [string, number, number]> = {
-  glass: ['#122231', 0.48, 0.14],
+  glass: ['#213346', 0.65, 0.18],
   alloy: ['#bfc8cf', 0.82, 0.3],
   steel: ['#687381', 0.62, 0.4],
   trim: ['#191b20', 0.1, 0.58],
@@ -215,9 +215,9 @@ export default function Vehicle({
             {key === 'enamel' && !fleet ? (
               <meshPhysicalMaterial
                 color={color}
-                roughness={0.29}
+                roughness={0.23}
                 metalness={0.28}
-                clearcoat={0.68}
+                clearcoat={0.85}
                 clearcoatRoughness={0.13}
               />
             ) : (

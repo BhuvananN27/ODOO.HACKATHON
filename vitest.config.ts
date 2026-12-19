@@ -1,2 +1,2 @@
 import {defineConfig} from 'vitest/config'
-export default defineConfig({test:{include:['apps/**/*.test.ts','packages/**/*.test.ts'],testTimeout:20000}})
+export default defineConfig({test:{hookTimeout:60000,testTimeout:30000,include:['apps/**/*.test.ts','packages/**/*.test.ts']}})

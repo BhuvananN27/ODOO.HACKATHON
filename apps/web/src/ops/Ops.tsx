@@ -70,7 +70,7 @@ const nav: Record<string, Record<string, any>> = {
 function Wordmark() {
   return (
     <a className="op-logo" href="#home">
-      <i />
+      <img src="/mark.svg" width="32" height="28" alt="" />
       FirstGear
     </a>
   );
@@ -89,7 +89,7 @@ function Login({
       <section>
         <Wordmark />
         <div>
-          <div className="op-kicker">First light / Pune</div>
+          <div className="op-kicker">FirstGear · Pune</div>
           <h1>Welcome back.</h1>
           <form onSubmit={(e) => login(dataOf(e))}>
             <label>
@@ -121,8 +121,8 @@ function Login({
       </section>
       <section>
         <div className="op-kicker">Demo access</div>
-        <h2>Choose a role</h2>
-        <p>Try a sample account with saved school data.</p>
+        <h2>Step inside.</h2>
+        <p>Explore a role with sample data. Changes stay in this local school.</p>
         {Object.keys(nav).map((role) => (
           <button
             key={role}
@@ -132,7 +132,7 @@ function Login({
               login({ email: role + "@firstgear.test", password: "FirstGear!" })
             }
           >
-            {words(role)} <ArrowRight size={17} />
+            <div><strong>{words(role)}</strong><small aria-hidden="true">{{admin:"Schedule & fleet recovery",owner:"Revenue & payroll",instructor:"Lessons & assessments",parent:"Progress & invoices",learner:"Bookings & practice"}[role]}</small></div> <ArrowRight size={17} />
           </button>
         ))}
       </section>
@@ -178,7 +178,7 @@ export default function Ops() {
   const shared = route.startsWith("share/");
   const auth = useQuery({
     queryKey: ["opauth"],
-    queryFn: () => api("session").catch(() => null),
+    queryFn: () => api("session"),
     retry: false,
     enabled: !shared,
     staleTime: Infinity,
@@ -229,6 +229,7 @@ export default function Ops() {
     try {
       const r = await api(path, body);
       if (path === "login" || path === "logout") {
+        close(); setMenu(false);
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
         client.setQueryData(["opauth"], path === "logout" ? null : r);
@@ -286,6 +287,8 @@ export default function Ops() {
           </main>
         ) : auth.isFetching && !me ? (
           <p>Checking access…</p>
+        ) : auth.isError ? (
+          <main className="op-public"><Warning>School service unavailable. Check the local API.</Warning><button onClick={()=>void auth.refetch()}>Try again</button></main>
         ) : !me ? (
           <Login
             busy={busy}
@@ -313,7 +316,7 @@ export default function Ops() {
             )}
             <aside className={menu ? "expanded" : ""}>
               <Wordmark />
-              <div className="op-kicker">{me.role} / Pune</div>
+              <div className="op-kicker">{me.role} / Demo</div>
               <nav>
                 {Object.entries(links).map(([id, [title, Icon]]) => (
                   <a
