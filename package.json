@@ -2,6 +2,9 @@
   "name": "firstgear",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -10,6 +13,7 @@
     "dev": "concurrently -k \"npm run api\" \"npm run web\"",
     "web": "vite --config vite.config.ts",
     "api": "tsx apps/api/server.ts",
+    "start": "tsx apps/api/server.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",

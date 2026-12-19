@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: firstgear
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATA_PATH
+        value: /data/school.sqlite
+      - key: SESSION_SECRET
+        generateValue: true
+    disk:
+      name: firstgear-data
+      mountPath: /data
+      sizeGB: 1

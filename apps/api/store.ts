@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import { type School, seed } from "./data";
@@ -10,7 +11,7 @@ const schools = sqliteTable("schools", {
   state: text({ mode: "json" }).$type<School>().notNull(),
 });
 export function store(path = "data/school.sqlite", today?: string) {
-  if (path !== ":memory:") mkdirSync("data", { recursive: true });
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   const orm = drizzle(db);
