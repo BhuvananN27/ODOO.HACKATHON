@@ -19,6 +19,7 @@ export type User = {
   role: Role;
   learnerId?: number;
   instructorId?: number;
+  approved?: boolean;
 };
 export type Account = User & { hash: string };
 export type Learner = {
@@ -50,6 +51,7 @@ export type Enquiry = {
   status: string;
   date: string;
   learnerId?: number;
+  userId?: number;
   followUp?: string;
 };
 export type Invoice = ReturnType<typeof bill> & {

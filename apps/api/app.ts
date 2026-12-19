@@ -129,6 +129,13 @@ export async function createApp(path?: string, now = Date.now) {
   ) {
     const key = randomBytes(32).toString("hex");
     sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
+    const latestEnquiry = [...school.read().enquiries]
+      .reverse()
+      .find(
+        (e) =>
+          e.userId === user.id ||
+          (user.learnerId && e.learnerId === user.learnerId),
+      );
     const isHttps =
       req.protocol === "https" ||
       String(req.headers["x-forwarded-proto"] || "")
@@ -143,7 +150,12 @@ export async function createApp(path?: string, now = Date.now) {
         path: base,
         maxAge: 43200,
       })
-      .send(user);
+      .send({
+        ...user,
+        approved: user.approved !== false,
+        enquiryStatus: latestEnquiry?.status ?? null,
+        enquiryId: latestEnquiry?.id ?? null,
+      });
   }
   app.post(base + "/setup", limits, async (req, res) => {
     const p = z
@@ -215,35 +227,11 @@ export async function createApp(path?: string, now = Date.now) {
           "An account with this email already exists",
           409,
         );
-        const enquiry = add(state.enquiries, {
-          name: p.name,
-          phone: p.phone,
-          courseId: p.courseId,
-          channel: "Web",
-          time: "07:00",
-          address: p.address,
-          hasLL: false,
-          trial: true,
-          status: "Trial",
-          date: today,
-        });
-        const learnerRow = add(state.learners, {
-          name: p.name,
-          phone: p.phone,
-          address: p.address,
-          time: "07:00",
-          courseId: p.courseId,
-          enquiryId: enquiry.id,
-          enrolled: false,
-          date: today,
-          fullLicence: false,
-        });
-        enquiry.learnerId = learnerRow.id;
         const account = add(state.users, {
           name: p.name,
           email: p.email,
           role: "learner" as const,
-          learnerId: learnerRow.id,
+          approved: false,
           hash: hash(p.password),
         });
         add(state.audit, {
@@ -251,7 +239,7 @@ export async function createApp(path?: string, now = Date.now) {
           time: clock(now()).now,
           actor: p.name,
           action: "/register",
-          detail: JSON.stringify({ userId: account.id, learnerId: learnerRow.id }),
+          detail: JSON.stringify({ userId: account.id, phone: p.phone, courseId: p.courseId, address: p.address }),
         });
         const { hash: unused, ...user } = account;
         return user;
@@ -309,18 +297,33 @@ export async function createApp(path?: string, now = Date.now) {
       const user: User | undefined = account
         ? (({ hash, ...u }) => u)(account)
         : undefined;
-      if (route === "/session" && req.method === "GET")
-        return res.send(user ?? null);
-      const publicForm = route === "/enquiries" && req.method === "POST";
-      requireThat(user || publicForm, "Please sign in", 401);
+      if (route === "/session" && req.method === "GET") {
+        if (!user) return res.send(null);
+        const latestEnquiry = [...s.enquiries]
+          .reverse()
+          .find(
+            (e) =>
+              e.userId === user.id ||
+              (user.learnerId && e.learnerId === user.learnerId),
+          );
+        return res.send({
+          ...user,
+          approved: user.approved !== false,
+          enquiryStatus: latestEnquiry?.status ?? null,
+          enquiryId: latestEnquiry?.id ?? null,
+        });
+      }
+      requireThat(user, "Please sign in to continue", 401);
       if (req.method === "POST") {
-        const actor = user || {
-          id: 0,
-          name: "Public",
-          email: "",
-          role: "learner" as const,
-        };
-        requireThat(actor.role !== "parent" || publicForm, "Read only", 403);
+        const actor = user;
+        const isPendingUser = actor.role === "learner" && actor.approved === false;
+        const allowedWhilePending = route === "/enquiries";
+        requireThat(
+          !isPendingUser || allowedWhilePending,
+          "Waiting for owner confirmation before accessing this feature",
+          403,
+        );
+        requireThat(actor.role !== "parent", "Read only", 403);
         if (route === "/instructors") {
           requireThat(staff(actor), "Office access required", 403);
           const p = z
@@ -491,7 +494,14 @@ export async function createApp(path?: string, now = Date.now) {
       }
       requireThat(user, "Please sign in", 401);
       if (route === "/me") return user;
-      if (route === "/state") return view(s, user, c);
+      if (route === "/state") {
+        requireThat(
+          user.approved !== false,
+          "Your enquiry is awaiting owner confirmation.",
+          403,
+        );
+        return view(s, user, c);
+      }
       if (route === "/availability")
         return availability(s, user, ms, req.query);
       const instGet = handleInstructorGet(s, user, c, route, req.query);

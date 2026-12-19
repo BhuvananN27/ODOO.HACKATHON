@@ -245,6 +245,7 @@ export function mutate(
       status: "New",
       date: today,
       followUp: days(today, 1),
+      ...(user.id ? { userId: user.id } : {}),
     });
     return { id: e.id };
   }
@@ -399,7 +400,7 @@ export function mutate(
       Object.assign(e, p);
       return { id: e.id, ...p };
     }
-    requireThat(["trial", "enrol"].includes(verb), "Unknown action", 400);
+    requireThat(["trial", "enrol", "approve"].includes(verb), "Unknown action", 400);
     const l = e.learnerId
       ? find(s.learners, e.learnerId)
       : add(s.learners, {
@@ -414,6 +415,24 @@ export function mutate(
           enrolled: false,
         });
     e.learnerId = l.id;
+    // Approve linked self-registered user account when owner confirms/enrols.
+    const linkedUser = e.userId
+      ? s.users.find((u) => u.id === e.userId)
+      : undefined;
+    if (verb === "approve") {
+      if (e.status === "New" || e.status === "Contacted") e.status = "Trial";
+      if (linkedUser) {
+        linkedUser.approved = true;
+        linkedUser.learnerId = l.id;
+      }
+      notify(
+        s,
+        c,
+        e.name,
+        "Your enquiry has been confirmed by the owner. You can now sign in to access FirstGear.",
+      );
+      return { learnerId: l.id, approved: true };
+    }
     if (verb === "trial") {
       e.trial = true;
       e.status = "Trial";
@@ -437,6 +456,10 @@ export function mutate(
         enrolled: true,
         fullLicence: p.fullLicence,
       });
+      if (linkedUser) {
+        linkedUser.approved = true;
+        linkedUser.learnerId = l.id;
+      }
       if (p.signature) upload(l, "Signature", p.signature);
       if (p.email || p.password) {
         requireThat(

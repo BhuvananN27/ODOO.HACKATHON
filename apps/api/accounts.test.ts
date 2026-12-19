@@ -45,7 +45,15 @@ it("exposes public courses and fleet counts without leaking PII", async () => {
   expect(json.demoMode).toBe(true);
 });
 
-it("registers a real learner account in SQLite and allows normal sign-in", async () => {
+it("registers a real learner account, gates enquiry behind sign-in, and unlocks full app after owner confirmation", async () => {
+  // Unauthenticated enquiry is rejected
+  await req(
+    "/enquiries",
+    "",
+    { name: "Anon", phone: "9876543210", courseId: 2 },
+    401,
+  );
+
   const reg = await req("/register", "", {
     name: "Rohan Verma",
     email: "rohan.verma@example.com",
@@ -55,8 +63,25 @@ it("registers a real learner account in SQLite and allows normal sign-in", async
     address: "Baner, Pune",
   });
   expect(reg.json.role).toBe("learner");
+  expect(reg.json.approved).toBe(false);
   expect(reg.json.hash).toBeUndefined();
   expect(reg.cookie).toContain("fg=");
+
+  // Before owner confirmation, user CANNOT open the full app state
+  await req("/state", reg.cookie, undefined, 403);
+
+  // Signed-in pending user CAN submit their enquiry
+  const enq = await req("/enquiries", reg.cookie, {
+    name: "Rohan Verma",
+    phone: "9876543210",
+    courseId: 2,
+    address: "Baner, Pune",
+    trial: true,
+  });
+  expect(enq.json.id).toBeGreaterThan(0);
+
+  // Still locked until owner confirms the enquiry
+  await req("/state", reg.cookie, undefined, 403);
 
   // Duplicate email rejected
   await req(
@@ -72,12 +97,20 @@ it("registers a real learner account in SQLite and allows normal sign-in", async
     409,
   );
 
-  // Can sign in later via standard /login
+  // Non-staff cannot self-approve
+  await req(`/enquiries/${enq.json.id}/approve`, reg.cookie, {}, 403);
+
+  // Owner confirms & approves the enquiry
+  await req(`/enquiries/${enq.json.id}/approve`, ownerCookie, {});
+
+  // Now the learner signs in with their real credentials and opens full app!
   const loginRes = await req("/login", "", {
     email: "rohan.verma@example.com",
     password: "StrongPassword9",
   });
   expect(loginRes.json.name).toBe("Rohan Verma");
+  expect(loginRes.json.approved).toBe(true);
+  await req("/state", loginRes.cookie, undefined, 200);
 });
 
 it("enforces RBAC on /users and allows creating a real linked instructor account", async () => {

@@ -25,17 +25,26 @@ function formatCourse(c:LiveCourse){
  info:c.info,
  }
 }
-function Enquiry({trial,courseList}:{trial:boolean,courseList:typeof gears}){
+type SessionUser={id:number,name:string,email:string,role:string,approved?:boolean,enquiryStatus?:string|null,enquiryId?:number|null}
+function Enquiry({trial,courseList,session,onSent}:{trial:boolean,courseList:typeof gears,session:SessionUser|null|undefined,onSent:()=>void}){
  const gear=useTour(s=>s.gear)
  const send=useMutation({mutationFn:async (data:FormData)=>{
  const res=await fetch('/api/v1/enquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...Object.fromEntries(data),phone:String(data.get('phone')).trim(),hasLL:data.has('hasLL'),trial:data.has('trial'),courseId:gear+1,channel:'Web'})})
  const json=await res.json();if(!res.ok)throw new Error(json.error);return json
- }})
- return send.isSuccess?<div role="status"><Check size={42}/><h2>You're on<br/>the list.</h2><p>Enquiry #{send.data.id} received. The school can now follow up to confirm your slot.</p><button className="cta" onClick={()=>send.reset()}>New enquiry <ArrowRight/></button></div>:
- <form onSubmit={e=>{e.preventDefault();send.mutate(new FormData(e.currentTarget))}}>
- <div className="kicker">FirstGear · Pune</div>
+ },onSuccess:()=>onSent()})
+ if(!session){
+ return <div role="status"><div className="kicker">Account required</div><h2>Sign in to<br/><em>enquire.</em></h2><p>Create an account or sign in first to send your enquiry. Once the owner confirms it, your login unlocks the full FirstGear app.</p><div style={{display:'flex',flexWrap:'wrap',gap:'12px',marginTop:'20px'}}><a className="cta" href="#/signup">Sign up <ArrowUpRight/></a><a className="signin" href="#/login">Sign in <ArrowRight/></a></div></div>
+ }
+ if(send.isSuccess){
+ return <div role="status"><Check size={42}/><h2>Enquiry<br/>received.</h2><p>Enquiry #{send.data.id} is waiting for owner confirmation. Once confirmed, sign in with your email and password to access FirstGear.</p><a className="cta" href="#/app">Check status <ArrowRight/></a></div>
+ }
+ if(session.role==='learner'&&session.approved===false&&session.enquiryId){
+ return <div role="status"><Check size={42}/><h2>Waiting for<br/><em>approval.</em></h2><p>Enquiry #{session.enquiryId} ({session.enquiryStatus||'Pending'}) is with the owner. Once confirmed, your login unlocks the full FirstGear app.</p><a className="cta" href="#/app">Check status <ArrowRight/></a></div>
+ }
+ return <form onSubmit={e=>{e.preventDefault();send.mutate(new FormData(e.currentTarget))}}>
+ <div className="kicker">Signed in as {session.name}</div>
  <h2>{trial?'Book a trial.':'Get in touch.'}</h2>
- <div className="inputs"><label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={80}/></label>
+ <div className="inputs"><label>Full name<input name="name" required defaultValue={session.name} autoComplete="name" minLength={2} maxLength={80}/></label>
  <label>Mobile number<input name="phone" required type="tel" pattern="[0-9]{10}" inputMode="tel" autoComplete="tel" placeholder="10 digits"/></label>
  <label>Course<select value={gear} onChange={e=>useTour.setState({gear:+e.target.value})}>{courseList.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
  <label>Preferred time<input type="time" name="time" min="06:00" max="20:00" defaultValue="07:00" required/></label>
@@ -44,13 +53,15 @@ function Enquiry({trial,courseList}:{trial:boolean,courseList:typeof gears}){
  <label className="check"><input key={String(trial)} type="checkbox" name="trial" defaultChecked={trial}/> Request a free trial lesson</label>
  {send.isError&&<p role="alert">{send.error.message}</p>}
  <button className="cta" disabled={send.isPending}>{send.isPending?'Sending…':'Send enquiry'}<ArrowUpRight/></button>
- <small>Our team will call to confirm availability.</small>
+ <small>Once confirmed by the owner, your login opens the full app.</small>
  </form>
 }
 export default function Landing(){
  const [menu,setMenu]=useState(false),[trial,setTrial]=useState(false)
  const [live,setLive]=useState(false),[ready,setReady]=useState(false)
  const catalog=useQuery<PublicCatalog>({queryKey:['public-courses'],queryFn:async()=>{const r=await fetch('/api/v1/public/courses');if(!r.ok)throw new Error('offline');return r.json()},staleTime:60000,retry:false})
+ const sessionQuery=useQuery<SessionUser|null>({queryKey:['opauth'],queryFn:async()=>{const r=await fetch('/api/v1/session');if(!r.ok)return null;return r.json()},staleTime:30000,retry:false})
+ const session=sessionQuery.data
  const courseList=catalog.data?.courses?.length?catalog.data.courses.map(formatCourse):gears
  const schoolMeta=catalog.data?.school
  const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear),course=courseList[gear]||courseList[0]
@@ -85,7 +96,7 @@ export default function Landing(){
  <div className="shade"/>
  <header><button className="wordmark" onClick={()=>go(0)}><img src="/mark.svg" alt=""/>FirstGear</button>
  <nav className={menu?'open':''}>{['Courses','Training','Licence','Enquire'].map((n,i)=><button key={n} aria-current={stage===i+1?'step':undefined} onClick={()=>go(i+1)}>{n}</button>)}</nav>
- <a className="signin" href="#/login">Sign in <ArrowUpRight size={18}/></a>
+ <a className="signin" href={session?'#/app':'#/login'}>{session?(session.approved===false?'Status':'Open app'):'Sign in / Sign up'} <ArrowUpRight size={18}/></a>
  <button className="menu" aria-label="Menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button></header>
  <main ref={copy} key={stage} className="story">
  {stage===0?<><div className="kicker"><span/>Driving school <i/> Pune, India</div>
@@ -99,7 +110,7 @@ export default function Landing(){
  stage===2?<><div className="kicker">On the road</div><h2>Make every<br/>turn <em>yours.</em></h2><p>Practise junctions, hill starts and reverse parking with an instructor. Keep track of each skill as you go.</p><div className="spec">{schoolMeta?`${schoolMeta.hours}  /  ${schoolMeta.cars} cars · ${schoolMeta.scooters} scooters · ${schoolMeta.instructors} instructors`:'06:00 – 20:00  /  Pune'}</div><button className="cta" onClick={()=>go(3)}>Your licence journey <ArrowRight/></button></>:
  stage===3?<><div className="kicker">Road to your licence</div><h2>Ready for<br/><em>test day.</em></h2><p>Collect your documents, take a practice test and apply for your learner’s licence.</p>
  <div className="rules"><div><strong>30</strong> days<br/>Minimum wait for the driving test</div><div><strong>6</strong> months<br/>Learner’s licence validity</div></div>
- <button className="cta" onClick={()=>go(4)}>Start learning <ArrowUpRight/></button></>:<Enquiry trial={trial} courseList={courseList}/>}
+ <button className="cta" onClick={()=>go(4)}>Start learning <ArrowUpRight/></button></>:<Enquiry trial={trial} courseList={courseList} session={session} onSent={()=>void sessionQuery.refetch()}/>}
  </main>
  <div className="clock"><Sunrise size={18}/><span>{['06:00','06:09','06:24','06:36','06:45'][stage]} AM</span> IST</div>
  <footer>

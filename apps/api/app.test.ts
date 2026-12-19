@@ -58,7 +58,18 @@ it("scopes parent, learner, staff and teacher permissions", async () => {
   await request("/shares", admin, { range: "day" }, 403);
 });
 it("takes an enquiry through trial and enrolment to assessment", async () => {
-  const { id } = await request("/enquiries", "", {
+  await request(
+    "/enquiries",
+    "",
+    {
+      name: "Guest Blocked",
+      phone: "9000000000",
+      courseId: 2,
+      trial: true,
+    },
+    401,
+  );
+  const { id } = await request("/enquiries", admin, {
     name: "Test Learner",
     phone: "9000000000",
     courseId: 2,

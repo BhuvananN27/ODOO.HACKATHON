@@ -96,7 +96,9 @@ function Login({
   error: string;
   busy: boolean;
 }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(
+    location.hash === "#/signup" ? "signup" : "signin",
+  );
   const catalog = useQuery({
     queryKey: ["public-courses"],
     queryFn: () => api("public/courses").catch(() => null),
@@ -286,7 +288,7 @@ function Login({
               {error && <Warning>{error}</Warning>}
               <button className="op-hot" disabled={busy}>
                 <UserPlus size={18} />
-                Create learner account <ArrowRight size={18} />
+                Create account & continue <ArrowRight size={18} />
               </button>
             </form>
           )}
@@ -534,10 +536,11 @@ export default function Ops() {
     staleTime: Infinity,
   });
   const me = auth.data;
+  const isPendingApproval = me?.role === "learner" && me?.approved === false;
   const state = useQuery({
     queryKey: ["opstate", me?.id],
     queryFn: () => api("state"),
-    enabled: !!me && !shared,
+    enabled: !!me && !shared && !isPendingApproval,
     refetchInterval: 60000,
     retry: false,
   });
@@ -653,6 +656,58 @@ export default function Ops() {
             setup={(d) => void post("setup", d)}
             demoLogin={(role) => void post("demo-login", { role })}
           />
+        ) : isPendingApproval ? (
+          <div className="op-login">
+            <section>
+              <Wordmark />
+              <div>
+                <div className="op-kicker">
+                  {me.enquiryId ? `Enquiry #${me.enquiryId}` : "Next step"}
+                </div>
+                <h1>
+                  {me.enquiryId
+                    ? "Waiting for confirmation."
+                    : "Send your enquiry."}
+                </h1>
+                <p>
+                  {me.enquiryId
+                    ? `Your enquiry (${me.enquiryStatus || "New"}) is with the owner. Once confirmed, refresh this page or sign in again to access FirstGear.`
+                    : `Welcome, ${me.name}! Your account is ready. Head back to the school landing page to submit your course enquiry.`}
+                </p>
+                <div className="op-bar" style={{ marginTop: 20 }}>
+                  <a className="op-hot" href="#home" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44, padding: "9px 18px", borderRadius: 5, background: "var(--tone)", color: "var(--bg)", fontWeight: 600 }}>
+                    {me.enquiryId ? "View landing page" : "Go to enquiry form"} <ArrowRight size={18} />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void auth.refetch()}
+                  >
+                    Refresh status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void post("logout")}
+                  >
+                    <LogOut size={16} /> Sign out
+                  </button>
+                </div>
+              </div>
+              <a href="#home">← Return to school</a>
+            </section>
+            <section>
+              <div className="op-kicker">Account</div>
+              <h2>{me.name}</h2>
+              <p>{me.email}</p>
+              <p>
+                Status:{" "}
+                <strong>
+                  {me.enquiryId
+                    ? `Pending owner approval (${me.enquiryStatus || "New"})`
+                    : "Enquiry not sent yet"}
+                </strong>
+              </p>
+            </section>
+          </div>
         ) : (
           <>
             <header className="op-mobile">

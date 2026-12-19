@@ -222,6 +222,22 @@ export function Intake() {
           )}
           {!["Closed", "Enrolled"].includes(r.status) && (
             <>
+              {r.userId && (
+                <Action
+                  click={async () => {
+                    if (
+                      await post(
+                        "enquiries/" + r.id + "/approve",
+                        {},
+                        "Enquiry confirmed & login approved",
+                      )
+                    )
+                      close();
+                  }}
+                >
+                  Confirm & approve login
+                </Action>
+              )}
               <form
                 onSubmit={async (e) => {
                   const d = dataOf(e);
