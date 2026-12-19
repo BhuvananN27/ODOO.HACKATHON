@@ -87,6 +87,12 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - Live tracking Playwright verification (`verify-live-learner.mjs` at `06:00 IST` with instructor GPS seeded via `POST /api/v1/instructor/location`): **PASSED** at `390` and `1440` (`mapVisible: true`, `chipText: 'Live · 3.7 km · ~10m'`, `themeAttr: 'dark'`, `homeToggleCount: 0`, `bnavVisible: true` at `390` / `false` at `1440`, zero overflow).
 - Visual polish fixes applied after first screenshot pass and re-verified: shortened section label to `Live instructor` (no wrapping on `390px`), trimmed redundant timestamp from map chip (`Live · 3.7 km · ~10m` unclipped on `390px`), and replaced stretched SVG circles in `SessionHeroCard` with crisp absolute-positioned CSS dots (`left: 0` / `left: 100%` on a `calc(100% - 12px)` route wrap).
 
+## 2026-12-20 Owner & Officer Tactile Redesign QA
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `5.83s` (`2,339` modules).
+- `verify-owner-officer.mjs` (Owner + Officer at `1440` and `390`, including Owner `Account & appearance` modal and Officer `Enquiries CRM` + `RTO pipeline`): **PASSED** (exit `0`, `theme: 'dark'`, `toggleCount: 0` on both homepages, `bnavDisplay: 'grid'` at `390` / `'none'` at `1440`, zero horizontal overflow, zero page/HTTP errors).
+- Visual inspection fixes applied and re-verified: pinned hero `Reports` / `Enquiries` pills bottom-right on `390px` (`flex-wrap: nowrap`), removed inner double border on `.fg-off-card > button.op-item`, `.fg-off-panel > button.op-item`, and `.fg-t-panel > button.op-item`, shortened RTO search placeholder (`"Search name, phone or LL"`), and fixed singular `"1 LL alert"` copy.
+- `npx tsx apps/web/src/ops/verify.mjs`: timed out waiting for `/Database accounts/` because merged commit `46a454f` renamed the `Accounts` heading to `Registered accounts (6)` (verified via `tmp/opshots/fail1440-lo.png`; left untouched to preserve collaborator changes).
+
 ## 2026-12-19 Fahad Instructor Section Review
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `8.30s` (`2,326` modules).
 - `npm test` (`vitest run`): **PASSED** — 3 test files, **39/39 tests** in `5.02s`:

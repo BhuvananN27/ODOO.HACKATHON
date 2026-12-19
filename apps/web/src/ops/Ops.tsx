@@ -16,8 +16,10 @@ import {
   ClipboardList,
   ChartNoAxesCombined,
   LogOut,
+  Moon,
   TrafficCone,
   Route,
+  Sun,
   UserRoundCheck,
   ShieldAlert,
   UserPlus,
@@ -26,6 +28,7 @@ import {
 } from "lucide-react";
 import {
   Desk,
+  Sheet,
   useDesk,
   adminApi,
   api,
@@ -614,6 +617,88 @@ function Log({ audit }: { audit: boolean }) {
     </>
   );
 }
+function AccountSheet() {
+  const { me, theme, setTheme, post, close } = useDesk();
+  const initials = String(me?.name || "FG")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w: string) => w[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <Sheet
+      title="Account & appearance"
+      sub={`${words(me?.role ?? "staff")} · FirstGear Pune`}
+      onDismiss={close}
+    >
+      <div className="op-stack">
+        <div className="fg-t-profile-head" style={{ alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span className="fg-t-avatar lg">{initials}</span>
+            <div>
+              <strong style={{ fontSize: 20, display: "block" }}>{me?.name}</strong>
+              <small style={{ margin: 0 }}>{me?.email}</small>
+            </div>
+          </div>
+        </div>
+
+        <div className="fg-t-setting-row">
+          <div className="fg-t-setting-left">
+            <span className="fg-t-setting-ico">
+              {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+            </span>
+            <div>
+              <strong>Appearance</strong>
+              <small>
+                {theme === "dark" ? "Dark mode (default)" : "Light mode"}
+              </small>
+            </div>
+          </div>
+          <div
+            className="fg-t-theme-switch"
+            role="group"
+            aria-label="Theme mode"
+          >
+            <button
+              type="button"
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+            >
+              <Moon size={13} /> Dark
+            </button>
+            <button
+              type="button"
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+            >
+              <Sun size={13} /> Light
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="fg-t-setting-row"
+          onClick={() => {
+            close();
+            void post("logout");
+          }}
+        >
+          <span className="fg-t-setting-left">
+            <span className="fg-t-setting-ico">
+              <LogOut size={18} />
+            </span>
+            <span>
+              <strong>Sign out</strong>
+              <small>End session on this device</small>
+            </span>
+          </span>
+          <ArrowRight size={17} style={{ color: "var(--t-subtle)" }} />
+        </button>
+      </div>
+    </Sheet>
+  );
+}
 const adminPaths: Record<string, string> = {
   overview: "", reports: "reports", fleet: "fleet", fleetAlerts: "fleet/alerts", fleetRescue: "fleet/rescue", fines: "fleet/fines",
   billing: "finance", invoices: "finance/invoices", payments: "finance/payments", payroll: "finance/payroll", schedule: "schedule",
@@ -811,8 +896,22 @@ export default function Ops() {
         person: Person,
         bill: Bill,
         removeVehicle: RemoveVehicleDialog,
+        account: AccountSheet,
       } as Record<string, any>
     )[modal?.kind];
+  const isHeroPage =
+    me?.role === "instructor" ||
+    me?.role === "learner" ||
+    me?.role === "parent" ||
+    (me?.role === "owner" && key === "overview") ||
+    (me?.role === "officer" &&
+      ["overview", "enquiries", "kyc", "licences"].includes(key));
+  const isTactileRole =
+    me?.role === "instructor" ||
+    me?.role === "learner" ||
+    me?.role === "parent" ||
+    me?.role === "owner" ||
+    me?.role === "officer";
   return (
     <Desk.Provider
       value={{
@@ -834,11 +933,9 @@ export default function Ops() {
         data-theme={me?.role === "instructor" ? "dark" : theme}
         className={
           "op" +
-          (me?.role === "instructor"
-            ? " op-instructor op-tactile"
-            : me?.role === "learner" || me?.role === "parent"
-              ? " op-tactile"
-              : "")
+          (me?.role === "instructor" ? " op-instructor" : "") +
+          (isTactileRole ? " op-tactile" : "") +
+          (isHeroPage ? " op-hero-page" : "")
         }
       >
         {shared ? (

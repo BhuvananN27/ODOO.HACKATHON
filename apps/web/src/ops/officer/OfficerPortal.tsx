@@ -2,14 +2,21 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarClock,
+  CalendarRange,
   CheckCircle2,
+  ChevronRight,
+  Contact,
   Download,
   ExternalLink,
   FileCheck2,
+  Home,
   IdCard,
   MessageSquarePlus,
+  Navigation,
   Plus,
+  Star,
   UserCheck,
   XCircle,
 } from "lucide-react";
@@ -28,7 +35,83 @@ import {
   words,
   type Row,
 } from "../elements";
+import { LiveRouteMap } from "../LiveRouteMap";
 import "./officer.css";
+
+function initialsOf(name: string) {
+  const parts = String(name || "FG")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? ""))
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function greetingOf(nowHHMM: string) {
+  const h = Number(String(nowHHMM || "09:00").slice(0, 2));
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function OfficerPriorityCard({
+  kicker,
+  title,
+  subtitle,
+  meta,
+  ctaLabel,
+  onCta,
+}: {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  meta: string;
+  ctaLabel: string;
+  onCta: () => void;
+}) {
+  return (
+    <section className="fg-l-session-card" aria-label="Desk priority">
+      <div className="fg-l-session-top">
+        <div className="fg-l-session-copy">
+          <span className="fg-l-session-kicker">{kicker}</span>
+          <h2 className="fg-l-session-title">{title}</h2>
+          <span className="fg-l-session-sub">{subtitle}</span>
+        </div>
+        <span className="fg-l-session-pin" aria-hidden="true">
+          <UserCheck size={20} />
+        </span>
+      </div>
+
+      <div className="fg-l-session-route-wrap" aria-hidden="true">
+        <svg
+          className="fg-l-session-route"
+          viewBox="0 0 320 36"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M 0 22 C 106 22, 165 26, 215 16 C 252 9, 286 12, 320 12"
+            fill="none"
+            stroke="var(--t-accent)"
+            strokeWidth="2.8"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeDasharray="6 7"
+          />
+        </svg>
+        <span className="fg-l-route-dot fg-l-route-dot-start" />
+        <span className="fg-l-route-dot fg-l-route-dot-end" />
+      </div>
+
+      <div className="fg-l-session-foot">
+        <span className="fg-l-session-meta">{meta}</span>
+        <button type="button" className="fg-t-map-cta" onClick={onCta}>
+          {ctaLabel}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 const csvCell = (val: unknown) => {
   const s = String(val ?? "");
@@ -110,8 +193,11 @@ const RTO_STAGES = [
 ] as const;
 
 export function OfficerPortal({ view }: { view: string }) {
-  const { s, post, open, go, notify } = useDesk();
+  const { s, me, post, open, go, notify } = useDesk();
   const qc = useQueryClient();
+
+  const [heroMode, setHeroMode] = useState<"card" | "map">("card");
+  const [quickOpen, setQuickOpen] = useState(false);
 
   const [enqSearch, setEnqSearch] = useState("");
   const [enqTab, setEnqTab] = useState("active");
@@ -328,141 +414,262 @@ export function OfficerPortal({ view }: { view: string }) {
       refresh();
   };
 
+  const firstName = String(me?.name || "Officer").split(/\s+/)[0];
+  const initials = initialsOf(me?.name || "Officer");
+  const pendingApprovalCount = dash?.enquiries?.pendingApprovalCount ?? 0;
+  const kycPendingCount = dash?.kyc?.pendingVerificationCount ?? 0;
+  const llAlertsCount =
+    (dash?.rto?.llExpiringSoonCount ?? 0) + (dash?.rto?.llExpiredCount ?? 0);
+  const openIncidentsCount = dash?.operations?.openIncidents?.length ?? 0;
+  const pendingLeaveCount = dash?.operations?.pendingLeaveRequests?.length ?? 0;
+  const totalUrgent =
+    pendingApprovalCount + kycPendingCount + llAlertsCount + openIncidentsCount;
+  const activeTab = ["enquiries", "kyc", "licences"].includes(view)
+    ? view
+    : "overview";
+
   return (
-    <div className="fg-off">
+    <div className="fg-off fg-t-stack">
       {dashQuery.isError && <Warning>{dashQuery.error.message}</Warning>}
 
       {/* ===================== TAB 1: OFFICER DESK OVERVIEW ===================== */}
-      {(view === "overview" ||
-        !["enquiries", "kyc", "licences"].includes(view)) && (
+      {activeTab === "overview" && (
         <>
-          <div className="fg-off-kpis">
+          <header className="fg-t-hero">
+            <div>
+              <h1>
+                {greetingOf(s.now)},
+                <br />
+                {firstName}
+              </h1>
+              <p className="fg-t-sub">
+                {day(s.today, true)} · Front desk ·{" "}
+                {dash?.operations?.lessonsToday ?? 0} lesson(s) today
+              </p>
+            </div>
             <button
               type="button"
-              className="fg-off-kpi"
-              data-tone={(dash?.enquiries?.pendingApprovalCount ?? 0) > 0 ? "warn" : "good"}
-              onClick={() => go("enquiries")}
+              className="fg-t-avatar-btn"
+              aria-label="Account & appearance"
+              onClick={() => open("account")}
             >
-              <span>Pending approvals</span>
-              <strong>{dash?.enquiries?.pendingApprovalCount ?? 0}</strong>
-              <small>
-                {dash?.enquiries?.newCount ?? 0} new ·{" "}
-                {dash?.enquiries?.followUpsDueCount ?? 0} follow-ups due
-              </small>
+              <span className="fg-t-avatar">{initials}</span>
             </button>
-            <button
-              type="button"
-              className="fg-off-kpi"
-              data-tone={(dash?.kyc?.pendingVerificationCount ?? 0) > 0 ? "warn" : "good"}
-              onClick={() => go("kyc")}
-            >
-              <span>KYC awaiting review</span>
-              <strong>{dash?.kyc?.pendingVerificationCount ?? 0}</strong>
-              <small>
-                {dash?.kyc?.missingDocsCount ?? 0} incomplete ·{" "}
-                {dash?.kyc?.rejectedCount ?? 0} rejected
-              </small>
-            </button>
-            <button
-              type="button"
-              className="fg-off-kpi"
-              data-tone={
-                (dash?.rto?.llExpiredCount ?? 0) > 0
-                  ? "alert"
-                  : (dash?.rto?.llExpiringSoonCount ?? 0) > 0
-                    ? "warn"
-                    : "good"
-              }
-              onClick={() => go("licences")}
-            >
-              <span>LL alerts (≤30 days)</span>
-              <strong>
-                {(dash?.rto?.llExpiringSoonCount ?? 0) +
-                  (dash?.rto?.llExpiredCount ?? 0)}
-              </strong>
-              <small>
-                {dash?.rto?.eligibleCount ?? 0} eligible for RTO test
-              </small>
-            </button>
-            <button
-              type="button"
-              className="fg-off-kpi"
-              data-tone={
-                (dash?.operations?.openIncidents?.length ?? 0) > 0
-                  ? "alert"
-                  : undefined
-              }
-              onClick={() => go("schedule")}
-            >
-              <span>Today's desk</span>
-              <strong>{dash?.operations?.lessonsToday ?? 0}</strong>
-              <small>
-                {dash?.operations?.openIncidents?.length ?? 0} open incidents ·{" "}
-                {dash?.operations?.pendingLeaveRequests?.length ?? 0} leave reqs
-              </small>
-            </button>
+          </header>
+
+          <div className="fg-t-home-grid">
+            <div style={{ display: "grid", gap: 14 }}>
+              <div>
+                <div className="fg-t-section-label">
+                  <span>{heroMode === "map" ? "RTO hub" : "Desk priority"}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="fg-t-mode-pill"
+                      aria-pressed={heroMode === "map"}
+                      onClick={() =>
+                        setHeroMode(heroMode === "map" ? "card" : "map")
+                      }
+                    >
+                      <Navigation size={11} />
+                      {heroMode === "map" ? "Desk card" : "Live map"}
+                    </button>
+                    <small>{day(s.today)}</small>
+                  </div>
+                </div>
+
+                {heroMode === "map" ? (
+                  <LiveRouteMap
+                    kicker="Academy → Pune RTO"
+                    title="FirstGear RTO Desk"
+                    subtitle={`${dash?.rto?.eligibleCount ?? 0} eligible · ${llAlertsCount} LL alert(s) ≤30 days`}
+                    destinationAddress="RTO Pune"
+                    destinationLabel="Pune RTO"
+                    originLabel="Your location"
+                    metaText={`${dash?.operations?.lessonsToday ?? 0} lessons · ${openIncidentsCount} incident(s)`}
+                    ctaLabel="RTO"
+                    onCta={() => go("licences")}
+                    ariaLabel="Academy to Pune RTO map"
+                  />
+                ) : (
+                  <OfficerPriorityCard
+                    kicker="Front desk · Action queue"
+                    title={
+                      totalUrgent > 0
+                        ? `${totalUrgent} action${totalUrgent === 1 ? "" : "s"} due`
+                        : "All caught up!"
+                    }
+                    subtitle={`${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} · ${kycPendingCount} KYC · ${llAlertsCount} LL alert${llAlertsCount === 1 ? "" : "s"}`}
+                    meta={`${dash?.operations?.lessonsToday ?? 0} lessons · ${openIncidentsCount} inc · ${pendingLeaveCount} leave`}
+                    ctaLabel={
+                      pendingApprovalCount > 0
+                        ? "Approve"
+                        : kycPendingCount > 0
+                          ? "Review KYC"
+                          : "Enquiries"
+                    }
+                    onCta={() =>
+                      go(
+                        pendingApprovalCount > 0
+                          ? "enquiries"
+                          : kycPendingCount > 0
+                            ? "kyc"
+                            : "enquiries",
+                      )
+                    }
+                  />
+                )}
+              </div>
+
+              {/* Primary Amber Action Banner */}
+              <button
+                type="button"
+                className="fg-t-cta"
+                onClick={() => go("enquiries")}
+              >
+                <span className="fg-t-cta-copy">
+                  <strong>Enquiries &amp; approvals</strong>
+                  <small>
+                    {dash?.enquiries?.newCount ?? 0} new lead(s) ·{" "}
+                    {dash?.enquiries?.followUpsDueCount ?? 0} follow-up(s) due
+                  </small>
+                </span>
+                <span className="fg-t-cta-circle">
+                  <ArrowRight size={20} />
+                </span>
+              </button>
+
+              {/* 2-Column Split KPI Cards */}
+              <div className="fg-t-kpis">
+                <button
+                  type="button"
+                  className="fg-t-kpi"
+                  onClick={() => go("enquiries")}
+                >
+                  <strong>{pendingApprovalCount}</strong>
+                  <span>Pending approvals</span>
+                  <small>
+                    {dash?.enquiries?.newCount ?? 0} new ·{" "}
+                    {dash?.enquiries?.followUpsDueCount ?? 0} follow-ups
+                  </small>
+                </button>
+
+                <button
+                  type="button"
+                  className="fg-t-kpi"
+                  data-dark="true"
+                  onClick={() => go("kyc")}
+                >
+                  <strong>
+                    <Star
+                      size={19}
+                      style={{ color: "var(--t-accent-hi)" }}
+                      fill="var(--t-accent-hi)"
+                    />
+                    {kycPendingCount}
+                  </strong>
+                  <span>KYC awaiting review</span>
+                  <small>
+                    {dash?.kyc?.missingDocsCount ?? 0} incomplete ·{" "}
+                    {dash?.kyc?.rejectedCount ?? 0} rejected
+                  </small>
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: 14 }}>
+              <div className="fg-t-kpis">
+                <button
+                  type="button"
+                  className="fg-t-kpi"
+                  onClick={() => go("licences")}
+                >
+                  <strong>{llAlertsCount}</strong>
+                  <span>LL alerts (≤30 days)</span>
+                  <small>
+                    {dash?.rto?.eligibleCount ?? 0} eligible for RTO test
+                  </small>
+                </button>
+
+                <button
+                  type="button"
+                  className="fg-t-kpi"
+                  onClick={() => go("schedule")}
+                >
+                  <strong>{dash?.operations?.lessonsToday ?? 0}</strong>
+                  <span>Today&apos;s desk</span>
+                  <small>
+                    {openIncidentsCount} incidents · {pendingLeaveCount} leave
+                    reqs
+                  </small>
+                </button>
+              </div>
+
+              <section className="fg-off-panel">
+                <h3>
+                  <UserCheck size={19} /> Login approvals queue
+                </h3>
+                {dash?.enquiries?.pendingApprovals?.length ? (
+                  dash.enquiries.pendingApprovals.map((e: Row) => (
+                    <article className="op-log" key={e.id}>
+                      <div className="fg-off-badges">
+                        <span className="fg-off-pill" data-tone="amber">
+                          {e.channel}
+                        </span>
+                        <span className="fg-off-pill">{e.status}</span>
+                      </div>
+                      <strong>{e.name}</strong>
+                      <small>
+                        {e.phone} · {find(s.courses, e.courseId)?.name} ·{" "}
+                        {day(e.date)}
+                      </small>
+                      <div className="fg-off-actions">
+                        <Action click={() => void approveEnquiry(e.id)}>
+                          Confirm &amp; approve login
+                        </Action>
+                        <button
+                          type="button"
+                          onClick={() => open("lead", e.id)}
+                        >
+                          Open enquiry
+                        </button>
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <Empty>
+                    No self-registered accounts waiting for approval.
+                  </Empty>
+                )}
+              </section>
+
+              <section className="fg-off-panel">
+                <h3>
+                  <CalendarClock size={19} /> Follow-ups due today
+                </h3>
+                {dash?.enquiries?.followUpsDue?.length ? (
+                  dash.enquiries.followUpsDue.map((e: Row) => (
+                    <LinkRow
+                      key={e.id}
+                      onClick={() => open("lead", e.id)}
+                      sub={`${e.phone} · Due ${day(e.followUp)}`}
+                      extra={e.status}
+                    >
+                      {e.name}
+                    </LinkRow>
+                  ))
+                ) : (
+                  <Empty>All follow-ups are up to date.</Empty>
+                )}
+              </section>
+            </div>
           </div>
 
           <div className="fg-off-grid">
             <section className="fg-off-panel">
               <h3>
-                <UserCheck size={19} /> Login approvals queue
-              </h3>
-              {dash?.enquiries?.pendingApprovals?.length ? (
-                dash.enquiries.pendingApprovals.map((e: Row) => (
-                  <article className="op-log" key={e.id}>
-                    <div className="fg-off-badges">
-                      <span className="fg-off-pill" data-tone="amber">
-                        {e.channel}
-                      </span>
-                      <span className="fg-off-pill">{e.status}</span>
-                    </div>
-                    <strong>{e.name}</strong>
-                    <small>
-                      {e.phone} · {find(s.courses, e.courseId)?.name} ·{" "}
-                      {day(e.date)}
-                    </small>
-                    <div className="fg-off-actions">
-                      <Action click={() => void approveEnquiry(e.id)}>
-                        Confirm & approve login
-                      </Action>
-                      <button
-                        type="button"
-                        onClick={() => open("lead", e.id)}
-                      >
-                        Open enquiry
-                      </button>
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <Empty>No self-registered accounts waiting for approval.</Empty>
-              )}
-            </section>
-
-            <section className="fg-off-panel">
-              <h3>
-                <CalendarClock size={19} /> Follow-ups due today
-              </h3>
-              {dash?.enquiries?.followUpsDue?.length ? (
-                dash.enquiries.followUpsDue.map((e: Row) => (
-                  <LinkRow
-                    key={e.id}
-                    onClick={() => open("lead", e.id)}
-                    sub={`${e.phone} · Due ${day(e.followUp)}`}
-                    extra={e.status}
-                  >
-                    {e.name}
-                  </LinkRow>
-                ))
-              ) : (
-                <Empty>All follow-ups are up to date.</Empty>
-              )}
-            </section>
-
-            <section className="fg-off-panel">
-              <h3>
-                <AlertTriangle size={19} /> Instructor alerts & leave requests
+                <AlertTriangle size={19} /> Instructor alerts &amp; leave
+                requests
               </h3>
               {dash?.operations?.openIncidents?.map((inc: Row) => (
                 <article className="op-log" key={"inc-" + inc.id}>
@@ -521,7 +728,7 @@ export function OfficerPortal({ view }: { view: string }) {
 
             <section className="fg-off-panel">
               <h3>
-                <IdCard size={19} /> LL expiry alerts & RTO tests
+                <IdCard size={19} /> LL expiry alerts &amp; RTO tests
               </h3>
               {dash?.rto?.llExpiringSoon?.map((l: Row) => (
                 <LinkRow
@@ -555,8 +762,25 @@ export function OfficerPortal({ view }: { view: string }) {
       )}
 
       {/* ===================== TAB 2: ENQUIRIES CRM ===================== */}
-      {view === "enquiries" && (
+      {activeTab === "enquiries" && (
         <>
+          <header className="fg-t-hero">
+            <div>
+              <h1>Enquiries CRM</h1>
+              <p className="fg-t-sub">
+                {enquiriesList.length} lead(s) · {pendingApprovalCount} awaiting
+                approval
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-t-avatar-btn"
+              aria-label="Account & appearance"
+              onClick={() => open("account")}
+            >
+              <span className="fg-t-avatar">{initials}</span>
+            </button>
+          </header>
           <div className="op-bar">
             <div className="op-bar">
               <input
@@ -717,8 +941,24 @@ export function OfficerPortal({ view }: { view: string }) {
       )}
 
       {/* ===================== TAB 3: KYC & DOCUMENT VERIFICATION ===================== */}
-      {view === "kyc" && (
+      {activeTab === "kyc" && (
         <>
+          <header className="fg-t-hero">
+            <div>
+              <h1>KYC &amp; docs</h1>
+              <p className="fg-t-sub">
+                {kycRows.length} learner(s) · {kycPendingCount} awaiting review
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-t-avatar-btn"
+              aria-label="Account & appearance"
+              onClick={() => open("account")}
+            >
+              <span className="fg-t-avatar">{initials}</span>
+            </button>
+          </header>
           <div className="op-bar">
             <input
               type="search"
@@ -887,13 +1127,29 @@ export function OfficerPortal({ view }: { view: string }) {
       )}
 
       {/* ===================== TAB 4: RTO LICENCE PIPELINE ===================== */}
-      {view === "licences" && (
+      {activeTab === "licences" && (
         <>
+          <header className="fg-t-hero">
+            <div>
+              <h1>RTO pipeline</h1>
+              <p className="fg-t-sub">
+                {rtoRows.length} learner(s) · {llAlertsCount} LL alert(s) ≤30d
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-t-avatar-btn"
+              aria-label="Account & appearance"
+              onClick={() => open("account")}
+            >
+              <span className="fg-t-avatar">{initials}</span>
+            </button>
+          </header>
           <div className="op-bar">
             <input
               type="search"
               aria-label="Search RTO pipeline"
-              placeholder="Search name, phone or LL number"
+              placeholder="Search name, phone or LL"
               value={rtoSearch}
               onChange={(e) => setRtoSearch(e.target.value)}
             />
@@ -964,6 +1220,110 @@ export function OfficerPortal({ view }: { view: string }) {
             <Empty>No learners in this RTO stage.</Empty>
           )}
         </>
+      )}
+
+      {/* ===================== MOBILE-ONLY FLOATING BOTTOM QUICK BAR ===================== */}
+      <nav className="fg-t-bnav" aria-label="Quick navigation">
+        <a
+          href="#/overview"
+          aria-current={activeTab === "overview" ? "page" : undefined}
+        >
+          <Home size={20} />
+          Desk
+        </a>
+        <a
+          href="#/enquiries"
+          aria-current={activeTab === "enquiries" ? "page" : undefined}
+        >
+          <Contact size={20} />
+          CRM
+        </a>
+        <button
+          type="button"
+          className="fg-t-plus"
+          aria-label="Quick actions"
+          onClick={() => setQuickOpen(true)}
+        >
+          <Plus size={22} />
+        </button>
+        <a
+          href="#/kyc"
+          aria-current={activeTab === "kyc" ? "page" : undefined}
+        >
+          <UserCheck size={20} />
+          KYC
+        </a>
+        <a
+          href="#/licences"
+          aria-current={activeTab === "licences" ? "page" : undefined}
+        >
+          <IdCard size={20} />
+          RTO
+        </a>
+      </nav>
+
+      {quickOpen && (
+        <div
+          className="fg-t-quick-mask"
+          role="dialog"
+          aria-label="Quick actions"
+          onClick={() => setQuickOpen(false)}
+        >
+          <div
+            className="fg-t-quick-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Quick actions</h3>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                open("lead");
+              }}
+            >
+              <span>New enquiry</span>
+              <Plus size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                void exportBatch();
+              }}
+            >
+              <span>Export RTO batch CSV</span>
+              <Download size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                go("schedule");
+              }}
+            >
+              <span>Day schedule</span>
+              <CalendarRange size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                open("account");
+              }}
+            >
+              <span>Account &amp; appearance</span>
+              <ChevronRight size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickOpen(false)}
+              className="op-hot"
+              style={{ justifyContent: "center" }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
