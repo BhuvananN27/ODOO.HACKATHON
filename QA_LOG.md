@@ -105,3 +105,9 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** (`1440`, `768`, `390`) — including Instructor grading flow and Parent handover visibility.
 - `npx tsx tmp/verify-instructor.mjs`: **PASSED** (`1440`, `390`) — verified all 4 Instructor tabs and live incident submission into Admin rescue queue.
 - Visually inspected `shift-1440.png`, `shift-390.png`, `learners-1440.png`, `incidents-submitted-1440.png`, `payleave-1440.png`, and `assessment1440-lo.png`. Fixed mobile timeline label clipping (`6:3` at `390px`) and alert row spacing in `instructor.css`.
+
+## 2026-12-20 Instructor Light Mode Fix
+- Fixed `apps/web/src/ops/instructor/instructor.css` so dark palette overrides only apply to `:not([data-theme="light"])` and added explicit light `color-scheme` and scrollbar styling.
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `6.00s` (`2,354` modules).
+- Playwright verification (`1440` & `390`): default `dark` (`rgb(11, 13, 15)`), switches to `light` (`rgb(255, 255, 255)`, ink `rgb(17, 17, 17)`), persists across reload, zero console/page/HTTP errors, zero horizontal overflow.
+- Visually inspected `light-shift-1440.png`, `light-home-1440.png`, `light-shift-390.png`, and `light-home-390.png`.
