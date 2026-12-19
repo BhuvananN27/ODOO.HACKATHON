@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { utc } from "../../../../packages/shared/rules";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronRight, ChevronLeft } from "lucide-react";
 import {
@@ -496,10 +497,7 @@ export function Lesson() {
     p = find(s.learners, l.learnerId)!;
   const [scores, rate] = useState<Record<string, number>>({}),
     [cancel, ask] = useState(false);
-  const delta =
-    (Date.parse(l.date + "T" + l.time + "Z") -
-      Date.parse(s.today + "T" + s.now + "Z")) /
-    60000;
+  const delta = (utc(l.date, l.time) - utc(s.today, s.now)) / 60000;
   const canEdit =
     l.kind !== "test" && l.status === "scheduled" && me.role !== "parent";
   const skills = s.skills.filter(

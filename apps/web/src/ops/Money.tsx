@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Action,
   day,
+  dateTime,
   find,
   words,
   useDesk,
@@ -114,7 +115,7 @@ export function Money() {
         <LinkRow
           key={r.id}
           onClick={() => open("bill", r.id)}
-          sub={"#" + r.id + " · " + r.stream + " · " + day(r.date, true)}
+          sub={"#" + r.id + " · " + r.stream + " · " + (r.createdAt ? dateTime(r.createdAt) : day(r.date, true))}
           extra={due(r) ? rupee(due(r)) + " due" : "Paid"}
         >
           {find(s.learners, r.learnerId)?.name}
@@ -134,7 +135,7 @@ export function Payments() {
       {outstanding.map((r: Row) => <LinkRow key={r.id} onClick={() => open("bill", r.id)} sub={`Invoice #${r.id} · ${day(r.date, true)}`} extra={rupee(r.total - r.paid)}>{find(s.learners, r.learnerId)?.name}</LinkRow>)}
       <h2>Payment history</h2>
       {!recent.length && <Empty>No payments recorded yet.</Empty>}
-      {recent.map((p: Row) => <LinkRow key={p.id} onClick={() => open("bill", p.invoiceId)} sub={`${day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>{find(s.learners, p.learnerId)?.name}</LinkRow>)}
+      {recent.map((p: Row) => <LinkRow key={p.id} onClick={() => open("bill", p.invoiceId)} sub={`${p.paidAt ? dateTime(p.paidAt) : day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>{find(s.learners, p.learnerId)?.name}</LinkRow>)}
     </>
   );
 }
@@ -157,7 +158,7 @@ export function Bill() {
           .filter((p: Row) => p.invoiceId === r.id)
           .map((p: Row) => (
             <LinkRow key={p.id} extra={"−" + rupee(p.amount)}>
-              {p.method} · {day(p.date, true)}
+              {p.method} · {p.paidAt ? dateTime(p.paidAt) : day(p.date, true)}
             </LinkRow>
           ))}
         <LinkRow extra={rupee(due(r))}>Balance</LinkRow>

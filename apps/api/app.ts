@@ -6,7 +6,7 @@ import { z } from "zod";
 import { store } from "./store";
 import { hash, add, courses, type User } from "./data";
 import { report, view, staff, reminders } from "./views";
-import { clock, pay } from "../../packages/shared/rules";
+import { calendarDaysBetween, clock, deadlineStatus, pay } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 
 export async function createApp(path?: string, now = Date.now) {
@@ -111,10 +111,34 @@ export async function createApp(path?: string, now = Date.now) {
       const s = school.read();
       const c = clock(msNow);
       const route = req.url.split("?")[0].slice("/api/admin".length);
+      const vehicleAssignments = route.match(/^\/vehicles\/(\d+)\/assignments$/);
+      const vehicleHistory = route.match(/^\/vehicles\/(\d+)\/history$/);
+      const endAssignment = route.match(/^\/vehicle-assignments\/(\d+)$/);
+      if (req.method === "GET" && route === "/instructors")
+        return s.instructors.map((i) => ({ ...i, status: i.active === false ? "inactive" : "active" }));
+      if (req.method === "GET" && vehicleAssignments) {
+        const vehicleId = Number(vehicleAssignments[1]);
+        requireThat(s.vehicles.some((v) => v.id === vehicleId), "Vehicle not found", 404);
+        return s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) }));
+      }
+      if (req.method === "GET" && vehicleHistory) {
+        const vehicleId = Number(vehicleHistory[1]);
+        requireThat(s.vehicles.some((v) => v.id === vehicleId), "Vehicle not found", 404);
+        return s.vehicleHistory.filter((h) => h.vehicleId === vehicleId).slice().reverse();
+      }
+      if (req.method === "GET" && route === "/vehicles")
+        return s.vehicles.map((v) => ({ ...v, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === v.id && !a.endDate).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })) }));
+      const detailedVehicle = route.match(/^\/vehicles\/(\d+)$/);
+      if (req.method === "GET" && detailedVehicle) {
+        const vehicleId = Number(detailedVehicle[1]);
+        const vehicle = s.vehicles.find((v) => v.id === vehicleId);
+        requireThat(vehicle, "Vehicle not found", 404);
+        return { ...vehicle, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId && !a.endDate).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })), assignments: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })), history: s.vehicleHistory.filter((h) => h.vehicleId === vehicleId).slice().reverse(), lessons: s.lessons.filter((l) => l.vehicleId === vehicleId), services: s.services.filter((x) => x.vehicleId === vehicleId), breakdowns: s.breakdowns.filter((x) => x.vehicleId === vehicleId) };
+      }
       const query = z.object({
         period: z.enum(["today", "week", "month"]).optional(),
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        from: z.iso.date().optional(),
+        to: z.iso.date().optional(),
         range: z.enum(["day", "week", "month"]).optional(),
       }).parse(req.query);
       if (req.method !== "GET") {
@@ -127,20 +151,55 @@ export async function createApp(path?: string, now = Date.now) {
           const vehicleExpense = route.match(/^\/vehicles\/(\d+)\/expenses$/);
           const rescue = route.match(/^\/incidents\/(\d+)\/rescue$/);
           const invoicePayment = route.match(/^\/invoices\/(\d+)\/payments$/);
+          const assignmentCreate = route.match(/^\/vehicles\/(\d+)\/assignments$/);
           if (route === "/vehicles" && req.method === "POST") {
-            const p = z.object({ registration: z.string().trim().min(3).max(20), type: z.enum(["car", "scooter"]), status: z.enum(["active", "garage", "breakdown"]).default("active"), rc_expiry: z.iso.date().optional(), insurance_expiry: z.iso.date().optional(), pucc_expiry: z.iso.date().optional(), last_service: z.iso.date().optional(), gearbox: z.string().trim().max(30).default("Manual") }).parse(body);
-            requireThat(!state.vehicles.some((x) => x.plate.toUpperCase() === p.registration.toUpperCase()), "Registration number already exists", 409);
-            const vehicle = add(state.vehicles, { name: p.registration, plate: p.registration, type: p.type, gearbox: p.gearbox, status: p.status === "garage" ? "in_garage" : "operational", rc: p.rc_expiry ?? c.today, insurance: p.insurance_expiry ?? c.today, puc: p.pucc_expiry ?? c.today, service: p.last_service ?? c.today });
-            result = p.status === "breakdown" ? mutate(state, actor, c, msNow, `/vehicles/${vehicle.id}/breakdown`, { reason: "Reported during vehicle registration" }, school) : vehicle;
+            const p = z.object({ registration: z.string().trim().min(3).max(20), make: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(60), display_name: z.string().trim().max(60).optional(), type: z.enum(["car", "scooter", "other"]), transmission: z.enum(["Manual", "Automatic"]).default("Manual"), fuel_type: z.enum(["Petrol", "Diesel", "Electric", "Hybrid"]).default("Petrol"), colour: z.string().trim().max(40).optional(), model_year: z.coerce.number().int().min(1950).max(new Date().getFullYear() + 1).optional(), odometer: z.coerce.number().nonnegative().optional(), status: z.enum(["available", "maintenance", "inactive"]).default("available"), notes: z.string().trim().max(1000).optional(), rc_expiry: z.iso.date().optional(), insurance_expiry: z.iso.date().optional(), pucc_expiry: z.iso.date().optional(), last_service: z.iso.date().optional(), service_due: z.iso.date().optional() }).parse(body);
+            const plate = p.registration.toUpperCase().replace(/\s+/g, " ").trim();
+            requireThat(!state.vehicles.some((x) => x.plate.toUpperCase().replace(/\s+/g, " ").trim() === plate), "Registration number already exists", 409);
+            const vehicle = add(state.vehicles, { name: p.display_name || `${p.make} ${p.model}`, plate, make: p.make, model: p.model, type: p.type, gearbox: p.transmission, fuelType: p.fuel_type, colour: p.colour, modelYear: p.model_year, odometer: p.odometer, status: p.status === "maintenance" ? "in_garage" : p.status === "inactive" ? "retired" : "operational", active: p.status !== "inactive", notes: p.notes, rc: p.rc_expiry || "", insurance: p.insurance_expiry || "", puc: p.pucc_expiry || "", lastService: p.last_service, service: p.service_due, createdAt: new Date(msNow).toISOString(), updatedAt: new Date(msNow).toISOString() });
+            state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n, h) => Math.max(n, h.id), 0) + 1, vehicleId: vehicle.id, date: c.today, time: c.now, actorId: actor.id, action: "registered", detail: `Vehicle ${plate} added to fleet` });
+            result = vehicle;
+          } else if (assignmentCreate && req.method === "POST") {
+            const vehicleId = Number(assignmentCreate[1]);
+            const vehicle = state.vehicles.find((v) => v.id === vehicleId);
+            requireThat(vehicle, "Vehicle not found", 404);
+            requireThat(vehicle.status === "operational", "Only available vehicles can be assigned", 409);
+            const p = z.object({ instructor_id: id, assignment_type: z.enum(["primary", "additional"]).default("primary") }).parse(body);
+            const instructor = state.instructors.find((i) => i.id === p.instructor_id);
+            requireThat(instructor && instructor.active !== false, "Select an active instructor", 400);
+            const openPrimary = state.vehicleAssignments.find((a) => a.vehicleId === vehicleId && a.assignmentType === "primary" && !a.endDate);
+            if (p.assignment_type === "primary" && openPrimary) { openPrimary.endDate = c.today; openPrimary.updatedAt = new Date(msNow).toISOString(); }
+            result = state.vehicleAssignments.push ? (() => { const row = { id: state.vehicleAssignments.reduce((n,a)=>Math.max(n,a.id),0)+1, vehicleId, instructorId: instructor.id, assignmentType: p.assignment_type, startDate: c.today, assignedBy: actor.id, createdAt: new Date(msNow).toISOString(), updatedAt: new Date(msNow).toISOString() }; state.vehicleAssignments.push(row); state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n,h)=>Math.max(n,h.id),0)+1, vehicleId, date:c.today,time:c.now,actorId:actor.id,action:"instructor_assigned",detail:`${instructor.name} assigned as ${p.assignment_type}` }); return row; })() : null;
+          } else if (endAssignment && ["PATCH", "POST"].includes(req.method)) {
+            const assignment = state.vehicleAssignments.find((a) => a.id === Number(endAssignment[1]) && !a.endDate);
+            requireThat(assignment, "Active assignment not found", 404);
+            assignment.endDate = c.today; assignment.updatedAt = new Date(msNow).toISOString();
+            const instructor = state.instructors.find((i) => i.id === assignment.instructorId);
+            state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n,h)=>Math.max(n,h.id),0)+1, vehicleId: assignment.vehicleId, date:c.today,time:c.now,actorId:actor.id,action:"instructor_removed",detail:`${instructor?.name ?? "Instructor"} assignment ended` });
+            result = assignment;
           } else if (vehicleStatus && req.method === "PATCH") {
             const status = z.enum(["active", "garage", "breakdown"]).parse(body.status);
             result = mutate(state, actor, c, msNow, `/vehicles/${vehicleStatus[1]}`, { status: status === "active" ? "operational" : status === "garage" ? "in_garage" : "broken_down" }, school);
-          } else if (vehicleUpdate && req.method === "PUT") {
-            const mapped: Record<string, unknown> = { ...body, insurance: body.insurance_expiry ?? body.insurance, puc: body.pucc_expiry ?? body.puc, service: body.last_service ?? body.service };
+          } else if (vehicleUpdate && ["PUT", "PATCH", "POST"].includes(req.method)) {
+            const requestedStatus = body.status;
+            const mapped: Record<string, unknown> = { ...body, insurance: body.insurance_expiry ?? body.insurance, puc: body.pucc_expiry ?? body.puc, lastService: body.last_service ?? body.lastService, service: body.service_due ?? body.service };
+            if (requestedStatus === "inactive") mapped.active = false;
+            if (requestedStatus === "available") mapped.active = true;
+            if (mapped.status === "available") mapped.status = "operational";
+            if (mapped.status === "maintenance") mapped.status = "in_garage";
+            if (mapped.status === "inactive") mapped.status = "retired";
+            if (typeof mapped.registration === "string") {
+              const plate = mapped.registration.trim().toUpperCase().replace(/\s+/g, " ");
+              requireThat(!state.vehicles.some((x) => x.id !== Number(vehicleUpdate[1]) && x.plate.toUpperCase().replace(/\s+/g, " ") === plate), "Registration number already exists", 409);
+              mapped.plate = plate;
+              delete mapped.registration;
+            }
             if (mapped.status === "active") mapped.status = "operational";
             if (mapped.status === "garage") mapped.status = "in_garage";
             if (mapped.status === "breakdown") mapped.status = "broken_down";
             result = mutate(state, actor, c, msNow, route, mapped, school);
+            const updated = state.vehicles.find((v) => v.id === Number(vehicleUpdate[1]));
+            if (updated) { updated.updatedAt = new Date(msNow).toISOString(); state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n,h)=>Math.max(n,h.id),0)+1, vehicleId: updated.id, date:c.today,time:c.now,actorId:actor.id,action:"vehicle_updated",detail:`Vehicle information updated; status: ${updated.status}` }); }
           } else if (route === "/incidents" && req.method === "POST") {
             const p = z.object({ vehicle_id: id, reason: z.string().trim().min(1).max(500) }).parse(body);
             result = mutate(state, actor, c, msNow, `/vehicles/${p.vehicle_id}/breakdown`, { reason: p.reason }, school);
@@ -218,13 +277,13 @@ export async function createApp(path?: string, now = Date.now) {
         conversion_percent: periodEnquiries.length ? Math.round(periodEnrollments.length * 1000 / periodEnquiries.length) / 10 : null,
         rto: { first_attempts: periodAttempts.length, passed: periodPassed.length, later_passes: s.tests.filter((x) => within(x) && x.result === "Passed" && x.attempt > 1).length, failed: s.tests.filter((x) => within(x) && x.result === "Failed").length },
       };
-      if (route === "/vehicles") return s.vehicles.map((v) => ({ id: v.id, registration: v.plate, type: v.type, status: v.status, insurance_expiry: v.insurance, pucc_expiry: v.puc, last_service: v.service }));
+      if (route === "/vehicles") return s.vehicles.map((v) => ({ id: v.id, registration: v.plate, type: v.type, status: v.status, insurance_expiry: v.insurance, pucc_expiry: v.puc, last_service: v.lastService ?? s.services.filter((x) => x.vehicleId === v.id).sort((a, b) => b.date.localeCompare(a.date))[0]?.date, service_due: v.service }));
       const vehicleDetail = route.match(/^\/vehicles\/(\d+)$/);
       if (vehicleDetail) {
         const vehicleId = Number(vehicleDetail[1]);
         const v = s.vehicles.find((x) => x.id === vehicleId);
         requireThat(v, "Vehicle not found", 404);
-        return { ...v, expenses: [...s.fuel.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "fuel" })), ...s.services.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "maintenance" }))].sort((a, b) => b.date.localeCompare(a.date)), lessons: s.lessons.filter((x) => x.vehicleId === vehicleId), fines: s.fines.filter((x) => x.vehicleId === vehicleId), breakdowns: s.breakdowns.filter((x) => x.vehicleId === vehicleId) };
+        return { ...v, last_service: v.lastService ?? s.services.filter((x) => x.vehicleId === vehicleId).sort((a, b) => b.date.localeCompare(a.date))[0]?.date, service_due: v.service, expenses: [...s.fuel.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "fuel" })), ...s.services.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "maintenance" }))].sort((a, b) => b.date.localeCompare(a.date)), lessons: s.lessons.filter((x) => x.vehicleId === vehicleId), fines: s.fines.filter((x) => x.vehicleId === vehicleId), breakdowns: s.breakdowns.filter((x) => x.vehicleId === vehicleId) };
       }
       const expenses = route.match(/^\/vehicles\/(\d+)\/expenses$/);
       if (expenses) {
@@ -232,10 +291,16 @@ export async function createApp(path?: string, now = Date.now) {
         requireThat(s.vehicles.some((x) => x.id === vehicleId), "Vehicle not found", 404);
         return [...s.fuel.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "fuel" })), ...s.services.filter((x) => x.vehicleId === vehicleId).map((x) => ({ ...x, expense_type: "maintenance" }))].sort((a, b) => b.date.localeCompare(a.date));
       }
-      if (route === "/fleet/alerts") return s.vehicles.flatMap((v) => (["insurance", "puc", "service"] as const).map((field) => ({ vehicle_id: v.id, registration: v.plate, type: field, due_date: v[field], days_remaining: Math.ceil((Date.parse(v[field] + "T00:00:00Z") - Date.parse(c.today + "T00:00:00Z")) / 86400000) })).filter((a) => a.days_remaining <= 30)).sort((a, b) => a.days_remaining - b.days_remaining);
+      if (route === "/fleet/alerts") return s.vehicles.flatMap((v) => (["insurance", "puc", "service"] as const).flatMap((field) => {
+        const dueDate = v[field];
+        if (!dueDate) return [];
+        const daysRemaining = calendarDaysBetween(c.today, dueDate);
+        const status = deadlineStatus(dueDate, c.today);
+        return status === "valid" ? [] : [{ vehicle_id: v.id, registration: v.plate, type: field, due_date: dueDate, days_remaining: daysRemaining, status }];
+      })).sort((a, b) => a.days_remaining - b.days_remaining);
       if (route === "/incidents") return [
-        ...s.breakdowns.map((x) => ({ id: x.id, kind: "breakdown", vehicle_id: x.vehicleId, date: x.date, status: x.applied ? "reassigned" : "pending", reason: x.reason, affected_lessons: x.items.length })),
-        ...s.fines.map((x) => ({ id: x.id, kind: "fine", vehicle_id: x.vehicleId, date: x.date, status: x.driver === "Unresolved" ? "manual_review" : "matched", amount: x.cost, attribution: x.driver })),
+        ...s.breakdowns.map((x) => ({ id: x.id, kind: "breakdown", vehicle_id: x.vehicleId, date: x.date, reported_at: x.reportedAt, status: x.applied ? "reassigned" : "pending", reason: x.reason, affected_lessons: x.items.length })),
+        ...s.fines.map((x) => ({ id: x.id, kind: "fine", vehicle_id: x.vehicleId, date: x.date, violation_at: x.violationAt, status: x.driver === "Unresolved" ? "manual_review" : "matched", amount: x.cost, attribution: x.driver })),
       ];
       const rescueOptions = route.match(/^\/incidents\/(\d+)\/rescue-options$/);
       if (rescueOptions) {
@@ -359,12 +424,12 @@ export async function createApp(path?: string, now = Date.now) {
           instructorId: i.id,
           name: i.name,
           rate: i.rate,
-          ...pay(
+            ...pay(
             s.lessons.filter(
-              (x) => x.instructorId === i.id && x.date.startsWith(month),
+              (x) => x.instructorId === i.id && x.date.startsWith(month) && x.status === "completed",
             ),
             i.rate,
-            s.config.payLate,
+            false,
           ),
         }));
       }

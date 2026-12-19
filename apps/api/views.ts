@@ -8,6 +8,7 @@ import {
 } from "./data";
 import {
   type Clock,
+  calendarDaysBetween,
   remaining,
   days,
   licence,
@@ -83,7 +84,7 @@ export function notify(
 }
 export function reminders(s: School, c: Clock) {
   function alert(name: string, date: string) {
-    const left = (Date.parse(date) - Date.parse(c.today)) / 86400000;
+    const left = calendarDaysBetween(c.today, date);
     if (left > 30) return;
     const window = left <= 0 ? 0 : left <= 7 ? 7 : left <= 14 ? 14 : 30;
     notify(
@@ -100,7 +101,7 @@ export function reminders(s: School, c: Clock) {
   for (const v of s.vehicles)
     if (v.status !== "retired")
       for (const k of ["insurance", "rc", "puc", "service"] as const)
-        alert(v.name + " " + k.toUpperCase(), v[k]);
+        if (v[k]) alert(v.name + " " + k.toUpperCase(), v[k]!);
   for (const l of s.learners)
     if (
       l.issued &&

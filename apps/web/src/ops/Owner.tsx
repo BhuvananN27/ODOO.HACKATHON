@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useDesk, adminApi, Stat, Tabs, rupee, day, find, LinkRow, Empty, type Row } from "./elements";
+import { useDesk, adminApi, Stat, Tabs, rupee, day, dateTime, find, LinkRow, Empty, type Row } from "./elements";
+import { calendarDaysBetween, deadlineStatus } from "../../../../packages/shared/rules";
 
 const pct = (n: number, d: number) => d ? `${Math.round(100 * n / d)}%` : "—";
 
@@ -55,10 +56,15 @@ export function OwnerOverview() {
     unpaid: periodInvoices.filter((i: Row) => i.paid <= 0).length,
   };
   const fleetCost = current?.vehicles.reduce((sum: number, v: Row) => sum + v.cost, 0) ?? 0;
-  const alerts = s.vehicles.flatMap((v: Row) =>
-    ["insurance", "puc", "service"].filter((key) => v[key] <= new Date(Date.parse(s.today + "T12:00:00") + 30 * 86400000).toISOString().slice(0, 10))
-      .map((key) => ({ vehicle: v, key, date: v[key] })),
-  ).sort((a: Row, b: Row) => a.date.localeCompare(b.date)).slice(0, 5);
+  const alerts = s.vehicles.flatMap((vehicle: Row) =>
+    ["insurance", "puc", "service"].flatMap((key) => {
+      const date = vehicle[key];
+      const status = deadlineStatus(date, s.today);
+      return status === "valid" || status === "missing"
+        ? []
+        : [{ vehicle, key, date, status, daysRemaining: calendarDaysBetween(s.today, date) }];
+    }),
+  ).sort((a: Row, b: Row) => a.daysRemaining - b.daysRemaining).slice(0, 5);
   return (
     <>
       <div className="op-bar">
@@ -104,7 +110,7 @@ export function OwnerOverview() {
           </div>
           <h2>Recent payments</h2>
           {[...s.payments].filter(inPeriod).reverse().slice(0, 5).map((p: Row) => (
-            <LinkRow key={p.id} sub={`${day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>
+            <LinkRow key={p.id} sub={`${p.paidAt ? dateTime(p.paidAt) : day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>
               {find(s.learners, p.learnerId)?.name ?? "Learner"}
             </LinkRow>
           ))}
@@ -121,8 +127,8 @@ export function OwnerOverview() {
           {!dueInvoices.length && <Empty>All invoices are settled.</Empty>}
           <button onClick={() => go("billing")}>Review invoices →</button>
           <h2>Fleet deadlines</h2>
-          {alerts.map((a: Row) => <LinkRow key={`${a.vehicle.id}-${a.key}`} sub={`${a.key.toUpperCase()} · ${day(a.date, true)}`} extra={a.date < s.today ? "Overdue" : "Due soon"}>{a.vehicle.name} · {a.vehicle.plate}</LinkRow>)}
-          {!alerts.length && <Empty>No compliance or service deadlines within 30 days.</Empty>}
+          {alerts.map((a: Row) => <LinkRow key={`${a.vehicle.id}-${a.key}`} sub={`${a.key.toUpperCase()} · ${day(a.date, true)}`} extra={a.status === "expired" ? "Expired" : "Due Soon"}>{a.vehicle.name} · {a.vehicle.plate}</LinkRow>)}
+          {!alerts.length && <Empty>No compliance or service deadlines need attention.</Empty>}
           <button onClick={() => go("fleet")}>Open fleet →</button>
         </section>
       </div>}

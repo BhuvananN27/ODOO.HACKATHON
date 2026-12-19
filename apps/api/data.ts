@@ -56,6 +56,7 @@ export type Invoice = ReturnType<typeof bill> & {
   id: number;
   learnerId: number;
   date: string;
+  createdAt?: string;
   stream: string;
   paid: number;
   void?: boolean;
@@ -65,6 +66,7 @@ export type Fault = {
   vehicleId: number;
   reason: string;
   date: string;
+  reportedAt?: string;
   applied: boolean;
   items: Proposal[];
   original: string;
@@ -126,6 +128,8 @@ export type School = {
   learners: Learner[];
   enquiries: Enquiry[];
   vehicles: Vehicle[];
+  vehicleAssignments: { id: number; vehicleId: number; instructorId: number; assignmentType: "primary" | "additional"; startDate: string; endDate?: string; assignedBy: number; createdAt: string; updatedAt: string }[];
+  vehicleHistory: { id: number; vehicleId: number; date: string; time: string; actorId: number; action: string; detail: string }[];
   lessons: Lesson[];
   instructors: Instructor[];
   leave: {
@@ -164,6 +168,7 @@ export type School = {
     id: number;
     vehicleId: number;
     date: string;
+    recordedAt?: string;
     note: string;
     cost: number;
   }[];
@@ -171,6 +176,7 @@ export type School = {
     id: number;
     vehicleId: number;
     date: string;
+    recordedAt?: string;
     litres: number;
     cost: number;
   }[];
@@ -179,6 +185,7 @@ export type School = {
     vehicleId: number;
     date: string;
     time: string;
+    violationAt?: string;
     cost: number;
     driver: string;
   }[];
@@ -188,6 +195,7 @@ export type School = {
     invoiceId: number;
     learnerId: number;
     date: string;
+    paidAt?: string;
     amount: number;
     method: string;
   }[];
@@ -236,6 +244,8 @@ export function seed(today = clock().today): School {
     learners: [],
     enquiries: [],
     vehicles: [],
+    vehicleAssignments: [],
+    vehicleHistory: [],
     instructors: [],
     lessons: [],
     leave: [],
@@ -456,14 +466,6 @@ export function seed(today = clock().today): School {
     book([1, 2, 3, 4][i], 7, i + 1, ago(-1), at(420 + i * 75), false, i === 0);
   book(8, 1, 5, ago(-1), "07:00", false);
   book(9, 2, 4, ago(-1), "07:00", false);
-  for (const vehicleId of [3, 8])
-    add(s.fines, {
-      vehicleId,
-      date: ago(3),
-      time: "21:05",
-      cost: 500,
-      driver: "Unresolved",
-    });
   for (const [role, name] of Object.entries({
     admin: "Neha Shah",
     owner: "Vijay Patil",

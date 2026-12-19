@@ -21,7 +21,14 @@ export function store(path = "data/school.sqlite", today?: string) {
  UNIQUE(learner_id,slot_start), UNIQUE(vehicle_id,slot_start), UNIQUE(instructor_id,slot_start));
  `);
   const insert = db.prepare("INSERT INTO lesson_slots VALUES (?,?,?,?,?)");
-  const read = () => orm.select().from(schools).get()?.state;
+  const read = () => {
+    const state = orm.select().from(schools).get()?.state;
+    if (state) {
+      state.vehicleAssignments ??= [];
+      state.vehicleHistory ??= [];
+    }
+    return state;
+  };
   function commit(state: School, previous?: School) {
     // Reset the index only for the initial migration. Reindex changed lessons as
     // a batch, retiring all old slots before any inserts so swaps stay atomic.

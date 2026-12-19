@@ -181,6 +181,7 @@ export function mutate(
       learnerId: l.id,
       stream,
       date: today,
+      createdAt: new Date(ms).toISOString(),
       paid: 0,
       ...bill(fee, government, s.config.gst),
     });
@@ -656,7 +657,12 @@ export function mutate(
       "Payment exceeds outstanding balance",
     );
     b.paid = round(b.paid + p.amount);
-    return add(s.payments, { ...p, date: today, learnerId: b.learnerId });
+    return add(s.payments, {
+      ...p,
+      date: today,
+      paidAt: new Date(ms).toISOString(),
+      learnerId: b.learnerId,
+    });
   }
   if (resource === "shares") {
     access(user.role === "owner");
@@ -685,14 +691,14 @@ export function mutate(
       const { service, ...row } = base
         .extend({ service: date.optional(), note: str, cost: money })
         .parse(body);
-      v.service = service ?? days(row.date, 90);
-      return add(s.services, row);
+      if (service) v.service = service;
+      return add(s.services, { ...row, recordedAt: new Date(ms).toISOString() });
     }
     if (resource === "fuel")
-      return add(
-        s.fuel,
-        base.extend({ litres: z.number().positive(), cost: money }).parse(body),
-      );
+      return add(s.fuel, {
+        ...base.extend({ litres: z.number().positive(), cost: money }).parse(body),
+        recordedAt: new Date(ms).toISOString(),
+      });
     if (resource === "usage") {
       const p = base.extend({ time, end: time, driver: str }).parse(body);
       const conflict = (x: { date: string; vehicleId: number }) =>
@@ -728,7 +734,11 @@ export function mutate(
         find(s.instructors, lesson.instructorId).name
       : (s.usage.find((x) => cover(x) && p.time < x.end)?.driver ??
         "Unresolved");
-    return add(s.fines, { ...p, driver });
+    return add(s.fines, {
+      ...p,
+      violationAt: new Date(utc(p.date, p.time)).toISOString(),
+      driver,
+    });
   }
   function affected(v: number) {
     return s.lessons.filter(
@@ -763,6 +773,7 @@ export function mutate(
       const { reason } = z.object({ reason: str }).parse(body);
       requireThat(v.status === "operational", "Vehicle is already unavailable");
       v.status = "broken_down";
+      s.vehicleHistory.push({ id: s.vehicleHistory.reduce((n,h)=>Math.max(n,h.id),0)+1, vehicleId:v.id, date:today, time:c.now, actorId:user.id, action:"breakdown_reported", detail:reason });
       const note = v.name + " breakdown · " + reason;
       notify(s, c, "Office", note);
       for (const l of affected(v.id))
@@ -776,6 +787,7 @@ export function mutate(
         add(s.breakdowns, {
           vehicleId: v.id,
           date: today,
+          reportedAt: new Date(ms).toISOString(),
           reason,
           applied: false,
           items: [],
@@ -789,10 +801,26 @@ export function mutate(
         insurance: date.optional(),
         puc: date.optional(),
         service: date.optional(),
-        status: z.enum(["operational", "in_garage", "retired"]).optional(),
+        lastService: date.optional(),
+        plate: z.string().trim().min(3).max(20).optional(),
+        name: z.string().trim().min(1).max(100).optional(),
+        make: z.string().trim().max(60).optional(),
+        model: z.string().trim().max(60).optional(),
+        type: z.enum(["car", "scooter", "other"]).optional(),
+        gearbox: z.enum(["Manual", "Automatic"]).optional(),
+        fuelType: z.enum(["Petrol", "Diesel", "Electric", "Hybrid"]).optional(),
+        colour: z.string().trim().max(40).optional(),
+        modelYear: z.coerce.number().int().min(1950).max(new Date().getFullYear()+1).optional(),
+        odometer: z.coerce.number().nonnegative().optional(),
+        notes: z.string().trim().max(1000).optional(),
+        active: z.boolean().optional(),
+        status: z.enum(["operational", "in_garage", "retired", "broken_down"]).optional(),
       })
       .parse(body);
-    Object.assign(v, p);
+    Object.assign(
+      v,
+      Object.fromEntries(Object.entries(p).filter(([, value]) => value !== undefined)),
+    );
     for (const l of affected(v.id))
       requireThat(
         (v.status === "operational" || v.status === "broken_down") &&
@@ -858,6 +886,7 @@ export function mutate(
       );
     }
     f.applied = true;
+    s.vehicleHistory.push({ id:s.vehicleHistory.reduce((n,h)=>Math.max(n,h.id),0)+1, vehicleId:f.vehicleId, date:today, time:c.now, actorId:user.id, action:"breakdown_resolved", detail:`Breakdown #${f.id} recovery applied` });
     return { id: f.id, items: f.items };
   }
   throw Object.assign(new Error("Unknown action"), { statusCode: 404 });
