@@ -24,13 +24,13 @@ export const api = async (path: string, body?: Row) => {
   if (!r.ok) throw new Error(data?.error || "Unable to reach the school");
   return data;
 };
-export const adminApi = async (path: string, body?: Row) => {
+export const adminApi = async (path: string, body?: Row, method = "POST") => {
   const r = await fetch(
     "/api/admin/" + path,
     body === undefined
       ? {}
       : {
-          method: "POST",
+          method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
@@ -83,7 +83,7 @@ export function useDesk() {
 export const Desk = createContext<{
   s: Row;
   me: Row;
-  post: (path: string, body?: Row, success?: string) => Promise<any>;
+  post: (path: string, body?: Row, success?: string, method?: string) => Promise<any>;
   busy: boolean;
   open: (kind: string, id?: number, extras?: Row) => void;
   close: () => void;

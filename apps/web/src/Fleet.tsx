@@ -6,7 +6,7 @@ import {Kit,Parts,Sign,Soft,Tarmac,ink,yellow,cream} from './Set'
 import Vehicle from './Vehicle'
 import {SafeScene,canRender} from './Landing'
 type ID=number|string
-type Props={vehicles:{id:ID,type:string,name:string,status:string,plate?:string,instructorName?:string}[],selected:ID|null,onSelect:(id:any)=>void}
+type Props={vehicles:{id:ID,type:string,name:string,status:string,plate?:string,instructorName?:string}[],selected:ID|null|undefined,onSelect:(id:any)=>void}
 const bay=(i:number)=>[(i%6-2.5)*3.2,Math.floor(i/6)*6.1-6.1]
 function Workshop({vehicles,selected,onSelect,focus,setFocus}:Props&{focus:boolean,setFocus:(v:boolean)=>void}){
  const kit=useMemo(()=>{

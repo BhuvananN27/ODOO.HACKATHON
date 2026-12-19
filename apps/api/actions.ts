@@ -844,6 +844,7 @@ export function mutate(
         status: z.enum(["operational", "in_garage", "retired", "broken_down"]).optional(),
       })
       .parse(body);
+    requireThat(p.status !== "retired", "Use the Remove Vehicle confirmation to safely deactivate this vehicle", 409);
     Object.assign(
       v,
       Object.fromEntries(Object.entries(p).filter(([, value]) => value !== undefined)),
