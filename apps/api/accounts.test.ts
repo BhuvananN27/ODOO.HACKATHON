@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
 import { utc } from "../../packages/shared/rules";
@@ -27,7 +28,7 @@ async function req(
 
 beforeAll(async () => {
   api = await createApp(":memory:", () => ms);
-  adminCookie = (await req("/demo-login", "", { role: "admin" })).cookie;
+  adminCookie = await testLogin(api, "admin");
   ownerCookie = (await req("/demo-login", "", { role: "owner" })).cookie;
   learnerCookie = (await req("/demo-login", "", { role: "learner" })).cookie;
 });
@@ -43,6 +44,11 @@ it("exposes public courses and fleet counts without leaking PII", async () => {
   expect(json.school.scooters).toBeGreaterThanOrEqual(1);
   expect(json.school.instructors).toBe(10);
   expect(json.demoMode).toBe(true);
+  expect(json.demoRoles.sort()).toEqual(["instructor","learner","officer","owner"]);
+  for (const role of ["parent","admin"]) {
+    await req("/demo-login", "", {role}, 400);
+    await req("/login", "", {email: role+"@firstgear.test", password:"FirstGear!"}, 401);
+  }
 });
 
 it("registers a real learner account, gates enquiry behind sign-in, and unlocks full app after owner confirmation", async () => {

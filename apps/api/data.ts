@@ -27,7 +27,7 @@ export type User = {
   instructorId?: number;
   approved?: boolean;
 };
-export type Account = User & { hash: string };
+export type Account = User & { hash: string; demo?: boolean };
 export type Learner = {
   id: number;
   name: string;
@@ -543,19 +543,18 @@ export function seed(today = clock().today): School {
   book(8, 1, 5, ago(-1), "07:00", false);
   book(9, 2, 4, ago(-1), "07:00", false);
   for (const [role, name] of Object.entries({
-    admin: "Neha Shah",
     owner: "Vijay Patil",
     officer: "Pooja Deshmukh",
     learner: s.learners[0].name,
-    parent: "Anil Gokhale",
     instructor: names[0],
   }))
     add(s.users, {
       role: role as Role,
+      demo: true,
       name,
       email: role + "@firstgear.test",
       hash: hash("FirstGear!"),
-      learnerId: ["learner", "parent"].includes(role) ? 1 : undefined,
+      learnerId: role === "learner" ? 1 : undefined,
       instructorId: role === "instructor" ? 1 : undefined,
     });
   return s;

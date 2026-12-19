@@ -92,9 +92,11 @@ export async function createApp(path?: string, now = Date.now) {
   app.get(base + "/public/courses", async () => {
     const s = school.read();
     const needsSetup = s.users.length === 0;
+    const demoRoles = demoEnabled ? s.users.filter(u => u.demo && u.role !== "parent" && u.role !== "admin").map(u => u.role) : [];
     return {
       needsSetup,
-      demoMode: demoEnabled && !needsSetup,
+      demoMode: demoRoles.length > 0,
+      demoRoles,
       school: {
         name: "FirstGear",
         city: "Pune, India",
@@ -226,17 +228,10 @@ export async function createApp(path?: string, now = Date.now) {
     requireThat(demoEnabled, "Demo login is disabled", 404);
     const { role } = z
       .object({
-        role: z.enum([
-          "admin",
-          "owner",
-          "officer",
-          "instructor",
-          "learner",
-          "parent",
-        ]),
+        role: z.enum(["owner", "officer", "instructor", "learner"]),
       })
       .parse(req.body);
-    const row = school.read().users.find((u) => u.role === role);
+    const row = school.read().users.find((u) => u.demo && u.role === role);
     requireThat(row, "No account found for this role", 404);
     const { hash: unused, ...user } = row;
     return issueSession(req, res, user);
