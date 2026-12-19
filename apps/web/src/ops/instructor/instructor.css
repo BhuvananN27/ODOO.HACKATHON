@@ -4,8 +4,9 @@
    pins instructor pages to the Owner portal's dark palette.
    ===================================================================== */
 
-/* Instructor workspace follows the Owner portal's shared dark palette. */
-.op.op-instructor.op-tactile {
+/* Instructor workspace follows the Owner portal's shared dark palette in dark mode
+   and inherits the shared tactile light palette when data-theme="light". */
+.op.op-instructor.op-tactile:not([data-theme="light"]) {
   --t-bg: #0b0d0f;
   --t-aside: #14171c;
   --t-surface: #14171c;
@@ -45,28 +46,33 @@
   --t-map-cta-ink: #0b0d0f;
 }
 
-.op.op-instructor {
+.op.op-instructor:not([data-theme="light"]) {
   color-scheme: dark;
   scrollbar-color: #454b53 #14171c;
 }
 
-.op.op-instructor ::-webkit-scrollbar {
+.op.op-instructor:not([data-theme="light"]) ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-.op.op-instructor ::-webkit-scrollbar-track {
+.op.op-instructor:not([data-theme="light"]) ::-webkit-scrollbar-track {
   background: #14171c;
 }
 
-.op.op-instructor ::-webkit-scrollbar-thumb {
+.op.op-instructor:not([data-theme="light"]) ::-webkit-scrollbar-thumb {
   background: #454b53;
   border: 2px solid #14171c;
   border-radius: 999px;
 }
 
-.op.op-instructor ::-webkit-scrollbar-thumb:hover {
+.op.op-instructor:not([data-theme="light"]) ::-webkit-scrollbar-thumb:hover {
   background: #626a74;
+}
+
+.op.op-instructor[data-theme="light"] {
+  color-scheme: light;
+  scrollbar-color: #c8c4bc #f6f5f2;
 }
 
 .fg-inst {
