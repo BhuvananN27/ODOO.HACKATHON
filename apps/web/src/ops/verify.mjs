@@ -212,6 +212,7 @@ try {
           if (role === "Parent") {
             await btn(p, "Progress").click();
             await p
+              .locator("dialog")
               .getByText("Confident stops. Continue with reverse parking.")
               .waitFor();
             await snap(p, "handover");
