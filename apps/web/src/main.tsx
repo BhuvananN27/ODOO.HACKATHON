@@ -3,6 +3,8 @@ import {createRoot} from 'react-dom/client'
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
 import './base.css'
 import Landing from './Landing'
+import {applyPalette} from './palette'
+applyPalette()
 const Ops=lazy(()=>import('./ops/Ops'))
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}})
 function App(){

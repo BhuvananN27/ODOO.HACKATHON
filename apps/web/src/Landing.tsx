@@ -1,120 +1,23 @@
-import {
-  Component,
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  Box,
-  Lightbulb,
-  SlidersHorizontal,
-  ArrowDown,
-  ArrowRight,
-  ArrowLeft,
-  ArrowUpRight,
-  Sunrise,
-  Check,
-  Menu,
-  X,
-  ChevronDown,
-} from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { gears, useTour, stops } from "./scene";
-import "./landing.css";
-gsap.registerPlugin(ScrollTrigger);
-const World = lazy(() => import("./World"));
-export class SafeScene extends Component<
-  { children: ReactNode; onError?: () => void },
-  { failed: boolean }
-> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onError?.();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
+import {Component,lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
+import {ArrowDown,ArrowRight,ArrowLeft,ArrowUpRight,Sun,Sunrise,Sunset,Moon,Check,Menu,X,ChevronDown} from 'lucide-react'
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
+import {gsap} from 'gsap'
+import {ScrollTrigger} from 'gsap/ScrollTrigger'
+import {gears,useTour,stops} from './scene'
+import './landing.css'
+gsap.registerPlugin(ScrollTrigger)
+import {canvasEnabled,stopsInTour,railProgress,chapter as openingAt,skies} from './dawn/timeline'
+import {PrintedFrames} from './dawn/PrintedFrames'
+const World=lazy(()=>import('./World'))
+export class SafeScene extends Component<{children:ReactNode,onError?:()=>void},{failed:boolean}>{
+ state={failed:false};static getDerivedStateFromError(){return {failed:true}}
+ componentDidCatch(){this.props.onError?.()}
+ render(){return this.state.failed?null:this.props.children}
 }
-export function canRender() {
-  try {
-    return (
-      !!window.WebGL2RenderingContext &&
-      !!document.createElement("canvas").getContext("webgl2")
-    );
-  } catch {
-    return false;
-  }
+export function canRender(){
+ try{return !!window.WebGL2RenderingContext&&!!document.createElement('canvas').getContext('webgl2')}catch{return false}
 }
-
-function DawnDial({ stage, go }: { stage: number; go: (i: number) => void }) {
-  const dial = useRef<HTMLInputElement>(null);
-  const time = useRef<HTMLTimeElement>(null);
-  useEffect(() => {
-    function sync() {
-      const { progress } = useTour.getState();
-      const minutes = Math.round(45 * progress);
-      const label = "06:" + String(minutes).padStart(2, "0");
-      if (time.current) time.current.textContent = label;
-      if (dial.current) {
-        dial.current.value = String(Math.round(progress * 1000));
-        dial.current.setAttribute(
-          "aria-valuetext",
-          label + " · " + chapter[useTour.getState().stage],
-        );
-      }
-    }
-    sync();
-    return useTour.subscribe(sync);
-  }, []);
-  return (
-    <div className="dawn">
-      <div className="readout">
-        <Sunrise size={20} />
-        <time ref={time}>06:00</time> IST
-      </div>
-      <div className="ticks">
-        <input
-          aria-label="Scrub the morning drive"
-          ref={dial}
-          type="range"
-          min="0"
-          max="1000"
-          step="1"
-          defaultValue="0"
-          onChange={(e) =>
-            scrollTo({
-              top:
-                (+e.target.value / 1000) *
-                (document.documentElement.scrollHeight - innerHeight),
-              behavior: "instant",
-            })
-          }
-        />
-        {chapter.map((c, i) => (
-          <button
-            key={c}
-            aria-label={"Jump to " + c}
-            aria-current={i === stage ? "step" : undefined}
-            style={{ left: stops[i] * 100 + "%" }}
-            onClick={() => go(i)}
-          >
-            <span>0{i + 1}</span>
-            <small>{c}</small>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-const chapter = ["First light", "Courses", "Training", "Licence", "Enquire"];
+const chapter=['First light','Courses','Training','Licence','Enquire']
 type LiveCourse = {
   id: number;
   name: string;
@@ -359,18 +262,9 @@ function Enquiry({
     </form>
   );
 }
-export default function Landing() {
-  const [menu, setMenu] = useState(false),
-    [trial, setTrial] = useState(false);
-  const [enabled, enable] = useState(true),
-    [supported, support] = useState(false);
-  const [live, setLive] = useState(false),
-    [ready, setReady] = useState(false);
-  const [quality, setQuality] = useState(
-    () => sessionStorage.getItem("fgQuality") || "Auto",
-  );
-  const [lights, switchLights] = useState(true);
-  const client = useQueryClient();
+export default function Landing(){
+ const hour=useTour(s=>s.hour)
+ const client = useQueryClient();
   const catalog = useQuery<PublicCatalog>({
     queryKey: ["public-courses"],
     queryFn: async () => {
@@ -395,82 +289,38 @@ export default function Landing() {
   const courseList = catalog.data?.courses?.length
     ? catalog.data.courses.map(formatCourse)
     : gears;
-  const schoolMeta = catalog.data?.school;
-  const stage = useTour((s) => s.stage),
-    gear = useTour((s) => s.gear),
-    course = courseList[gear] || courseList[0];
 
-  const el = useRef<HTMLDivElement>(null),
-    copy = useRef<HTMLDivElement>(null);
-  const [sound, setSound] = useState(false),
-    ac = useRef<AudioContext | null>(null);
-  function click() {
-    const ctx = ac.current;
-    if (!ctx) return;
-    const o = ctx.createOscillator(),
-      v = ctx.createGain();
-    o.frequency.setValueAtTime(260, ctx.currentTime);
-    o.frequency.exponentialRampToValueAtTime(65, ctx.currentTime + 0.085);
-    v.gain.setValueAtTime(0.12, ctx.currentTime);
-    v.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
-    o.connect(v).connect(ctx.destination);
-    o.start();
-    o.stop(ctx.currentTime + 0.15);
-  }
-  function go(i: number, t = false) {
-    if (i === 4) setTrial(t);
-    setMenu(false);
-    if (sound) click();
-    const to = stops[i] * (el.current!.offsetHeight - innerHeight);
-    scrollTo({
-      top: to,
-      behavior:
-        matchMedia("(prefers-reduced-motion:reduce)").matches ||
-        Math.abs(useTour.getState().stage - i) > 1
-          ? "instant"
-          : "smooth",
-    });
-  }
-  useEffect(() => {
-    const mq = matchMedia(
-      "(min-width: 761px) and (prefers-reduced-motion:no-preference)",
-    );
-    function update() {
-      const ok = mq.matches && canRender();
-      if (!ok) setReady(false);
-      support(ok);
-      const lite =
-        !new URLSearchParams(location.search).has("live") &&
-        (((navigator.hardwareConcurrency <= 4 || innerWidth < 1000) &&
-          sessionStorage.getItem("tour") !== "live") ||
-          sessionStorage.getItem("tour") === "still");
-      enable(!lite);
-      setLive(ok && !lite);
-    }
-    update();
-    mq.addEventListener("change", update);
-    const sync = () => {
-      let p = Math.max(
-        0,
-        Math.min(
-          1,
-          scrollY / Math.max(1, el.current!.offsetHeight - innerHeight),
-        ),
-      );
-      useTour.setState({
-        progress: p,
-        stage:
-          p < 0.145 ? 0 : p < 0.356 ? 1 : p < 0.605 ? 2 : p < 0.811 ? 3 : 4,
-      });
-      el.current!.style.setProperty("--p", String(p));
-    };
-    const st = ScrollTrigger.create({
-      trigger: el.current,
-      start: "top top",
-      end: "bottom bottom",
-      onUpdate: sync,
-      onRefresh: sync,
-    });
+ const quality=useTour(s=>s.quality)
+ const [menu,setMenu]=useState(false),[trial,setTrial]=useState(false)
+ const [live,setLive]=useState(false),[ready,setReady]=useState(false)
+ const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear),course=courseList[gear] || courseList[0]
+ const el=useRef<HTMLDivElement>(null),copy=useRef<HTMLDivElement>(null)
+ const [sound,setSound]=useState(false),ac=useRef<AudioContext|null>(null)
+ function failed(){setReady(false);setLive(false)}
+ function click(){
+ const ctx=ac.current;if(!ctx)return
+ const o=ctx.createOscillator(),v=ctx.createGain()
+ o.frequency.setValueAtTime(260,ctx.currentTime);o.frequency.exponentialRampToValueAtTime(65,ctx.currentTime+.085)
+ v.gain.setValueAtTime(.12,ctx.currentTime);v.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.14);o.connect(v).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)
+ }
+ function go(i:number,t=false){
+ if(t)setTrial(true);setMenu(false);if(sound)click()
+ const to=stopsInTour(stops[i])*(el.current!.offsetHeight-innerHeight)
+ scrollTo({top:to,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches||Math.abs(stage-i)>1?'instant':'smooth'})
+ }
+ useEffect(()=>{
+ const mq=matchMedia('(min-width: 761px) and (prefers-reduced-motion:no-preference)')
+ function update(){setReady(false);setLive(mq.matches&&canRender())} update();mq.addEventListener('change',update)
+ const sync=()=>{
+   const node=el.current!
+   const scroll=Math.max(0,Math.min(1,scrollY/Math.max(1,node.offsetHeight-innerHeight)))
+   const p=railProgress(scroll)
+   useTour.setState({progress:p,stage:p<.145?0:p<.356?1:p<.605?2:p<.811?3:4})
+   node.style.setProperty('--p',String(scroll))
+   node.style.setProperty('--paper-weight',String(1-Math.min(1,openingAt(p)*1.8)))
+   node.dataset.illustrated=String(openingAt(p)<.39)
+ }
+ const st=ScrollTrigger.create({trigger:el.current,start:'top top',end:'bottom bottom',onUpdate:sync,onRefresh:sync})
     if (location.hash === "#enquiry") {
       const user = client.getQueryData<SessionUser>(["opauth"]);
       const registration = client.getQueryData<{ courseId: number }>([
@@ -483,344 +333,50 @@ export default function Landing() {
       if (gears[selected]) useTour.setState({ gear: selected });
       go(4, sessionStorage.getItem("fgTrial") === "1");
     }
-    sync();
-    function keys(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenu(false);
-      if (e.target !== document.body) return;
-      const s = useTour.getState().stage;
-      if (e.key === "ArrowRight" && s < 4) go(s + 1);
-      if (e.key === "ArrowLeft" && s > 0) go(s - 1);
-    }
-    window.addEventListener("keydown", keys);
-    return () => {
-      st.kill();
-      mq.removeEventListener("change", update);
-      window.removeEventListener("keydown", keys);
-      ac.current?.close();
-    };
-  }, []);
-  useEffect(() => {
-    const story = copy.current!;
-    story.scrollTop = 0;
-    if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-    // Animate transform independently so the responsive CSS translate remains intact.
-    const motion = story.animate(
-      [
-        { opacity: 0, transform: "translateY(12px)" },
-        { opacity: 1, transform: "translateY(0)" },
-      ],
-      { duration: 410, easing: "cubic-bezier(.16,1,.3,1)" },
-    );
-    return () => motion.cancel();
-  }, [stage]);
-  return (
-    <div ref={el} className="tour">
-      <div className={"screen s" + stage}>
-        <div
-          className="still"
-          style={{
-            backgroundImage:
-              "url(/" +
-              (stage === 0
-                ? "hero"
-                : stage === 1
-                  ? ["scooter", "car", "licence", "refresher"][gear]
-                  : stage === 2
-                    ? "road" + (gear === 1 ? "" : gear)
-                    : stage === 3
-                      ? "test" + (gear === 1 ? "" : gear)
-                      : "school") +
-              ".webp)",
-          }}
-        />
-        {live && (
-          <div className={"world " + (ready ? "loaded" : "")} aria-hidden>
-            <SafeScene
-              onError={() => {
-                setLive(false);
-                support(false);
-              }}
-            >
-              <Suspense fallback={null}>
-                <World
-                  lights={lights}
-                  quality={quality}
-                  onReady={() => setReady(true)}
-                  onFail={() => {
-                    setLive(false);
-                    support(false);
-                  }}
-                />
-              </Suspense>
-            </SafeScene>
-          </div>
-        )}
-        <div className="shade" />
-        <header>
-          <button className="wordmark" onClick={() => go(0)}>
-            <img src="/mark.svg" alt="" />
-            FirstGear
-          </button>
-          <nav className={menu ? "open" : ""}>
-            {["Courses", "Training", "Licence", "Enquire"].map((n, i) => (
-              <button
-                key={n}
-                aria-current={stage === i + 1 ? "step" : undefined}
-                onClick={() => go(i + 1)}
-              >
-                {n}
-              </button>
-            ))}
-          </nav>
-          <a className="signin" href={session ? "#/app" : "#/login"}>
-            {session
-              ? session.approved === false
-                ? "Status"
-                : "Open app"
-              : "Sign in"}{" "}
-            <ArrowUpRight size={18} />
-          </a>
-          <button
-            className="menu"
-            aria-label="Menu"
-            aria-expanded={menu}
-            onClick={() => setMenu(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
-        </header>
-        <main ref={copy} className="story" aria-label={chapter[stage]}>
-          {stage === 0 ? (
-            <>
-              <div className="kicker">
-                <span />
-                Driving school <i /> Pune, India
-              </div>
-              <h1>
-                Your first
-                <br />
-                <em>gear.</em>
-              </h1>
-              <p>
-                Learn to drive on Pune roads, from your first turn to your
-                driving test.
-              </p>
-              <button className="cta" onClick={() => go(4, true)}>
-                Book a trial lesson <ArrowUpRight size={21} />
-              </button>
-              <button className="discover" onClick={() => go(1)}>
-                Explore courses <ArrowDown size={17} />
-              </button>
-            </>
-          ) : stage === 1 ? (
-            <>
-              <div className="kicker">Four courses · Pune</div>
-              <h2>
-                Choose your
-                <br />
-                <em>gear.</em>
-              </h2>
-              <div className="gears" role="radiogroup" aria-label="Course">
-                {courseList.map((g, i) => (
-                  <label key={i}>
-                    <input
-                      type="radio"
-                      name="gear"
-                      checked={gear === i}
-                      aria-label={g.name}
-                      onChange={() => {
-                        useTour.setState({ gear: i });
-                        if (sound) click();
-                      }}
-                    />
-                    <b>{i === 3 ? "R" : i + 1}</b>
-                  </label>
-                ))}
-              </div>
-              <div aria-live="polite">
-                <h3>{course.name}</h3>
-                <div className="spec">
-                  ₹{course.price} &nbsp; / &nbsp; {course.length}
-                </div>
-                <p>{course.info}</p>
-              </div>
-              <button className="cta" onClick={() => go(4)}>
-                Enquire now <ArrowRight />
-              </button>
-            </>
-          ) : stage === 2 ? (
-            <>
-              <div className="kicker">On the road</div>
-              <h2>
-                Make every
-                <br />
-                turn <em>yours.</em>
-              </h2>
-              <p>
-                Practise junctions, hill starts and reverse parking with an
-                instructor. Keep track of each skill as you go.
-              </p>
-              <div className="spec">
-                {schoolMeta
-                  ? `${schoolMeta.hours}  /  ${schoolMeta.cars} cars · ${schoolMeta.scooters} scooters · ${schoolMeta.instructors} instructors`
-                  : "06:00 – 20:00  /  Pune"}
-              </div>
-              <button className="cta" onClick={() => go(3)}>
-                Your licence journey <ArrowRight />
-              </button>
-            </>
-          ) : stage === 3 ? (
-            <>
-              <div className="kicker">Road to your licence</div>
-              <h2>
-                Ready for
-                <br />
-                <em>test day.</em>
-              </h2>
-              <p>
-                Collect your documents, take a practice test and apply for your
-                learner’s licence.
-              </p>
-              <div className="rules">
-                <div>
-                  <strong>30</strong> days
-                  <br />
-                  Minimum wait for the driving test
-                </div>
-                <div>
-                  <strong>6</strong> months
-                  <br />
-                  Learner’s licence validity
-                </div>
-              </div>
-              <button className="cta" onClick={() => go(4)}>
-                Start learning <ArrowUpRight />
-              </button>
-            </>
-          ) : null}
-          <div hidden={stage !== 4}>
-            <Enquiry
-              trial={trial}
-              courseList={courseList}
-              session={session}
-              onSent={() => void sessionQuery.refetch()}
-            />
-          </div>
-        </main>
-        <div className="caption">
-          <span />{" "}
-          {
-            [
-              "Bay 07 · First light",
-              course.name,
-              "Training circuit",
-              "Test route",
-              "FirstGear Academy",
-            ][stage]
-          }
-        </div>
-        {live && (
-          <div className="scene-controls">
-            {!ready ? (
-              <small role="status">Loading 3D…</small>
-            ) : (
-              <>
-                {stage < 4 && (
-                  <button
-                    type="button"
-                    title={
-                      lights ? "Switch headlights off" : "Switch headlights on"
-                    }
-                    aria-label="Headlights"
-                    aria-pressed={lights}
-                    onClick={() => {
-                      switchLights(!lights);
-                      if (sound) click();
-                    }}
-                  >
-                    <Lightbulb size={17} />
-                  </button>
-                )}
-                <label title="3D quality">
-                  <SlidersHorizontal size={15} />
-                  <select
-                    aria-label="3D quality"
-                    value={quality}
-                    onChange={(e) => {
-                      sessionStorage.setItem("fgQuality", e.target.value);
-                      setQuality(e.target.value);
-                    }}
-                  >
-                    {["Auto", "Cinematic", "Balanced", "Light"].map((q) => (
-                      <option key={q}>{q}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-          </div>
-        )}
-        <footer>
-          <div className="options">
-            <button
-              className="sound"
-              aria-pressed={sound}
-              onClick={() => {
-                if (!sound) {
-                  ac.current ??= new AudioContext();
-                  click();
-                }
-                setSound(!sound);
-              }}
-            >
-              <span>
-                {[5, 13, 19, 10, 15, 6].map((v, i) => (
-                  <b key={i} style={{ height: v }} />
-                ))}
-              </span>
-              Sound {sound ? "on" : "off"}
-            </button>
-            {supported && (
-              <button
-                className="graphics"
-                aria-pressed={enabled}
-                title={enabled ? "Use still images" : "Start live 3D"}
-                onClick={() => {
-                  sessionStorage.setItem("tour", enabled ? "still" : "live");
-                  setReady(false);
-                  setLive(!enabled);
-                  enable(!enabled);
-                }}
-              >
-                <Box size={16} />
-                3D {enabled ? "on" : "off"}
-              </button>
-            )}
-          </div>
-          <DawnDial stage={stage} go={go} />
-          <div className="pager">
-            <span>0{stage + 1}</span>
-            <div>
-              <i />
-            </div>
-            05
-            <button
-              aria-label="Previous scene"
-              title={chapter[(stage + 4) % 5]}
-              onClick={() => go((stage + 4) % 5)}
-            >
-              <ArrowLeft size={19} />
-            </button>
-            <button
-              aria-label="Next scene"
-              title={chapter[(stage + 1) % 5]}
-              onClick={() => go((stage + 1) % 5)}
-            >
-              <ArrowRight size={19} />
-            </button>
-          </div>
-        </footer>
-      </div>
-    </div>
-  );
+ sync()
+ function keys(e:KeyboardEvent){if(e.key==='Escape')setMenu(false);if(e.target!==document.body&&e.target!==copy.current)return;const s=useTour.getState().stage;if(e.key==='ArrowRight'&&s<4)go(s+1);if(e.key==='ArrowLeft'&&s>0)go(s-1)}
+ window.addEventListener('keydown',keys)
+ return ()=>{st.kill();mq.removeEventListener('change',update);window.removeEventListener('keydown',keys);ac.current?.close()}
+ },[])
+ useEffect(()=>{if(!matchMedia('(prefers-reduced-motion:reduce)').matches)gsap.fromTo(copy.current,{opacity:0},{opacity:1,duration:.48,ease:'power3.out',overwrite:true});copy.current!.scrollTop=0;if(stage===4&&document.activeElement===document.body)copy.current!.focus({preventScroll:true})},[stage])
+ return <div ref={el} className={canvasEnabled?"tour canvas-tour":"tour"}>
+ <div className={'screen s'+stage}>
+ <div className="still" style={{backgroundImage:'url(/'+(stage===0?'hero':stage===1?(gear===0?'scooter':'car'):stage===2?'road':'school')+'.webp)'}}/>
+ {canvasEnabled&&stage===0&&(!ready||!live)&&<PrintedFrames/>}
+ {live&&<div className={'world '+(ready?'loaded':'')} aria-hidden><SafeScene onError={failed}><Suspense fallback={null}><World onReady={()=>setReady(true)} onFail={failed}/></Suspense></SafeScene></div>}
+ <div className="shade"/>
+ <header><button className="wordmark" onClick={()=>go(0)}><img src="/mark.svg" alt=""/>FirstGear</button>
+ <nav className={menu?'open':''}>{['Courses','Training','Licence','Enquire'].map((n,i)=><button key={n} aria-current={stage===i+1?'step':undefined} onClick={()=>go(i+1)}>{n}</button>)}</nav>
+ <a className="signin" href={session?"#/app":"#/login"}>{session?(session.approved===false?"Status":"Open app"):"Sign in"} <ArrowUpRight size={18}/></a>
+ <button className="menu" aria-label="Menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button></header>
+ <main ref={copy} tabIndex={-1} className="story">
+ {stage===0?<><div className="kicker"><span/>Driving school <i/> Pune, India</div>
+ <h1>Your first<br/><em>gear.</em></h1>
+ <p>Learn to drive with confidence, from your first lesson to your licence.</p>
+ <button className="cta" onClick={()=>go(4,true)}>Book a trial lesson <ArrowUpRight size={21}/></button></>:
+ stage===1?<><div className="kicker">01 — 03 + R &nbsp; / &nbsp; Courses</div><h2>Choose your<br/><em>gear.</em></h2>
+ <div className="gears" role="radiogroup" aria-label="Course">{courseList.map((g,i)=><label key={i}><input type="radio" name="gear" checked={gear===i} aria-label={g.name} onChange={()=>{useTour.setState({gear:i});if(sound)click()}}/><b>{i===3?'R':i+1}</b></label>)}</div>
+ <div aria-live="polite"><h3>{course.name}</h3><div className="spec">₹{course.price} &nbsp; / &nbsp; {course.length}</div><p>{course.info}</p></div>
+ <button className="cta" onClick={()=>go(4)}>Enquire now <ArrowRight/></button></>:
+ stage===2?<><div className="kicker">On the road</div><h2>Make every<br/>turn <em>yours.</em></h2><p>Practise junctions, hill starts and reverse parking with an instructor. Keep track of each skill as you go.</p><div className="spec">06:00 – 20:00 &nbsp; / &nbsp; Pune</div><button className="cta" onClick={()=>go(3)}>Your licence journey <ArrowRight/></button></>:
+ stage===3?<><div className="kicker">Road to your licence</div><h2>Ready for<br/><em>test day.</em></h2><p>Collect your documents, take a practice test and apply for your learner’s licence.</p>
+ <div className="rules"><div><strong>30</strong> days<br/>Minimum wait for the driving test</div><div><strong>6</strong> months<br/>Learner’s licence validity</div></div>
+ <button className="cta" onClick={()=>go(4)}>Start learning <ArrowUpRight/></button></>:null}
+ <div hidden={stage!==4}><Enquiry trial={trial} courseList={courseList} session={session} onSent={()=>void sessionQuery.refetch()}/></div>
+ </main>
+ {canvasEnabled&&stage===0&&<div className="hours" role="group" aria-label="Light at the workshop">
+ {[Sun,Sunset,Moon].map((Icon,i)=><button key={i} aria-label={skies[i]} aria-pressed={hour===i} onClick={()=>useTour.setState({hour:i})}><Icon size={18}/><span>{skies[i]}</span></button>)}
+ </div>}
+ <div className="clock"><Sunrise size={18}/><span>{['06:00','06:09','06:24','06:36','06:45'][stage]} AM</span> IST</div>
+ <footer>
+ <div className="instruments"><button className="sound" aria-pressed={sound} onClick={()=>{if(!sound){ac.current??=new AudioContext();click()}setSound(!sound)}}><span>{[5,13,19,10,15,6].map((v,i)=><b key={i} style={{height:v}}/>)}</span>Sound {sound?'on':'off'}</button>
+ {live&&<label className="quality">3D<select value={quality} aria-label="3D quality" onChange={e=>{
+ const quality=e.target.value;useTour.setState({quality})
+ try{localStorage.setItem('fg-quality',quality)}catch{}
+ }}><option value="auto">Auto</option><option value="cinema">Cinematic</option><option value="high">High</option><option value="light">Light</option></select></label>}
+ </div>
+ <button className="explore" onClick={()=>go((stage+1)%5)}>{stage<4?<><ArrowDown size={17}/>Scroll to explore</>:<>Back to start <ChevronDown style={{transform:'rotate(180deg)'}}/></>}</button>
+ <div className="pager"><span>0{stage+1}</span><div><i/></div>05<button aria-label="Previous scene" title={chapter[(stage+4)%5]} onClick={()=>go((stage+4)%5)}><ArrowLeft size={19}/></button><button aria-label="Next scene" title={chapter[(stage+1)%5]} onClick={()=>go((stage+1)%5)}><ArrowRight size={19}/></button></div>
+ </footer></div>
+ </div>
 }

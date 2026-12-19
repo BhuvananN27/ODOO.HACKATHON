@@ -48,6 +48,8 @@ import { UserPortal } from "./user/UserPortal";
 import { OwnerOverview } from "./Owner";
 import "./ops.css";
 import "./tactile.css";
+import Showroom from "./Access";
+import "./access.css";
 const staff = {
   schedule: ["Day board", CalendarRange],
   enquiries: ["Enquiries", Contact],
@@ -145,7 +147,7 @@ function RoleRegistrationForm({
       <div className="op-kicker">{words(role)} registration</div>
       <label>Full name<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>
       <label>Email address<input type="email" name="email" required autoComplete="email" /></label>
-      <label>Phone number<input type="tel" name="phone" required pattern="[+0-9 ()-]{7,24}" title="Enter a valid phone number" autoComplete="tel" /></label>
+      <label>Phone number<input type="tel" name="phone" required pattern="[+0-9 \(\)\-]{7,24}" title="Enter a valid phone number" autoComplete="tel" /></label>
       {role === "admin" && <label>Admin invitation code<input name="invitationCode" required minLength={16} maxLength={160} autoComplete="one-time-code" /></label>}
       {role === "owner" && <>
         <label>Driving school / institution name<input name="institutionName" required maxLength={120} /></label>
@@ -299,28 +301,13 @@ function Login({
     );
   }
   return (
-    <div className="op-login">
-      <section>
+    <div className="access-page">
+      <Showroom />
+      <section className="access-form">
         <Wordmark />
         <div>
-          <div className="op-kicker">FirstGear · Pune</div>
-          <h1>{mode === "signin" ? "Welcome back." : "Create account."}</h1>
-          <div className="op-tabs">
-            <button
-              type="button"
-              aria-pressed={mode === "signin"}
-              onClick={() => { setMode("signin"); setSignupRole(""); setSignupResult(null); }}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "signup"}
-              onClick={() => { setMode("signup"); setSignupRole(""); setSignupResult(null); }}
-            >
-              Sign up
-            </button>
-          </div>
+          <h1>{mode === "signin" ? "Sign in" : "Join FirstGear"}</h1>
+          {mode === "signin" && <p>Access your driving school account.</p>}
           {mode === "signin" ? (
             <form onSubmit={(e) => login(dataOf(e))}>
               <label>
@@ -369,57 +356,33 @@ function Login({
                 ["instructor", "Instructor", UserRoundCheck, "Submit instructor qualifications for review."],
                 ["officer", "Officer", Contact, "Request an office account for review."],
               ] as const).map(([id, title, Icon, description]) => (
-                <button type="button" className="op-item op-signup-role" key={id} onClick={() => setSignupRole(id)}>
+                <button type="button" className="op-signup-role" key={id} onClick={() => setSignupRole(id)}>
                   <Icon size={21} /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={17} />
                 </button>
               ))}
             </div>
           )}
+          {!signupRole && !signupResult && <button className="access-link" type="button" onClick={() => {
+            setMode(mode === "signin" ? "signup" : "signin");
+            setSignupRole("");
+            setSignupResult(null);
+          }}>{mode === "signin" ? "Create account" : "Already registered? Sign in"}</button>}
+          {demoMode && mode === "signin" && (
+            <div className="demo-entry"><span>Explore the demo</span><div>
+              {Object.keys(nav).filter(role => catalog.data?.demoRoles?.includes(role)).map(role => (
+                <button key={role} disabled={busy} onClick={() => demoLogin(role)}>
+                  {role === "owner" ? "Admin & Owner" : words(role)}
+                </button>
+              ))}
+            </div></div>
+          )}
         </div>
-        <a href="#home">← Return to school</a>
-      </section>
-      <section>
-        <div className="op-kicker">
-          {demoMode ? "Demo access" : "Account access"}
-        </div>
-          <h2>{demoMode ? "Step inside." : "Registration & access"}</h2>
-        <p>
-          {demoMode
-            ? "Explore a role with sample data. Changes stay in this school."
-            : "Select a role to apply. Accounts requiring approval remain locked until administration approves the request."}
-        </p>
-        {demoMode && (
-          <details open>
-            <summary>Demo accounts</summary>
-            {Object.keys(nav).filter(role => catalog.data?.demoRoles?.includes(role)).map((role) => (
-              <button
-                key={role}
-                className="op-item"
-                disabled={busy}
-                onClick={() => demoLogin(role)}
-              >
-                <div>
-                  <strong>{role === "owner" ? "Admin & Owner" : words(role)}</strong>
-                  <small aria-hidden="true">
-                    {
-                      {
-                        owner: "Scheduling, fleet, revenue & payroll",
-                        instructor: "Lessons & assessments",
-                        officer: "Enquiries & licences",
-                        learner: "Bookings & practice",
-                      }[role]
-                    }
-                  </small>
-                </div>{" "}
-                <ArrowRight size={17} />
-              </button>
-            ))}
-          </details>
-        )}
+        <a className="access-return" href="#home">← Back to the school</a>
       </section>
     </div>
   );
 }
+
 function Accounts() {
   const { s, me, post } = useDesk();
   const client = useQueryClient();
