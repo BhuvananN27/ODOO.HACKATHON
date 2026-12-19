@@ -1,0 +1,261 @@
+import {
+  type School,
+  type User,
+  type Learner,
+  add,
+  courses,
+  skills,
+} from "./data";
+import {
+  type Clock,
+  remaining,
+  days,
+  licence,
+  round,
+  pay,
+  minute,
+} from "../../packages/shared/rules";
+
+export const staff = (u: User) => ["admin", "owner"].includes(u.role);
+export function account(s: School, l: Learner, today: string) {
+  const tests = s.tests.filter((x) => x.learnerId === l.id),
+    last = tests.at(-1);
+  const practice = s.attempts.filter((a) => a.learnerId === l.id).slice(-3);
+  const ready =
+    practice.length === 3 &&
+    practice.reduce((n, a) => n + a.score, 0) * 100 >= s.config.ready * 45;
+  const dates = l.issued ? licence(l.issued) : undefined;
+  const docs = s.documents.filter((d) => d.learnerId === l.id);
+  const stage = !l.enrolled
+    ? "Trial"
+    : last?.result === "Passed"
+      ? "Passed"
+      : dates && today >= dates.expires
+        ? "Expired"
+        : last?.result === "Booked"
+          ? "Booked"
+          : dates && today < dates.earliest
+            ? "Waiting"
+            : last?.result === "Failed"
+              ? "Failed"
+              : dates
+                ? "Eligible"
+                : l.applied
+                  ? "Applied"
+                  : ["ID", "Address", "Photo"].every((k) =>
+                        docs.some((d) => d.kind === k),
+                      )
+                    ? "Documents"
+                    : "Enrolled";
+  return {
+    ...l,
+    ...dates,
+    stage,
+    ready,
+    signature: docs.some((d) => d.kind === "Signature"),
+    remaining: remaining(
+      courses[l.courseId - 1].count,
+      s.lessons.filter((x) => x.learnerId === l.id),
+    ),
+    owed: round(
+      s.invoices
+        .filter((x) => x.learnerId === l.id && !x.void)
+        .reduce((a, b) => a + b.total - b.paid, 0),
+    ),
+  };
+}
+export function notify(
+  s: School,
+  c: Clock,
+  to: string,
+  message: string,
+  sendOn = c.today,
+  lessonId?: number,
+) {
+  if (
+    !lessonId &&
+    s.outbox.some(
+      (x) => x.to === to && x.message === message && x.sendOn === sendOn,
+    )
+  )
+    return;
+  add(s.outbox, { date: c.today, time: c.now, to, message, sendOn, lessonId });
+}
+export function reminders(s: School, c: Clock) {
+  function alert(name: string, date: string) {
+    const left = (Date.parse(date) - Date.parse(c.today)) / 86400000;
+    if (left > 30) return;
+    const window = left <= 0 ? 0 : left <= 7 ? 7 : left <= 14 ? 14 : 30;
+    notify(
+      s,
+      c,
+      "Office",
+      name +
+        " due " +
+        date +
+        (window ? " · " + window + "-day alert" : " · due or overdue"),
+      days(date, -window),
+    );
+  }
+  for (const v of s.vehicles)
+    if (v.status !== "retired")
+      for (const k of ["insurance", "rc", "puc", "service"] as const)
+        alert(v.name + " " + k.toUpperCase(), v[k]);
+  for (const l of s.learners)
+    if (
+      l.issued &&
+      !s.tests.some((x) => x.learnerId === l.id && x.result === "Passed")
+    )
+      alert(l.name + " LL expiry", licence(l.issued).expires);
+  for (const e of s.enquiries)
+    if (e.followUp && !["Closed", "Enrolled"].includes(e.status))
+      notify(
+        s,
+        c,
+        "Office",
+        "Follow up with " + e.name + " · " + e.phone,
+        e.followUp,
+      );
+}
+export function view(s: School, user: User, c: Clock) {
+  const { users, quizzes, ...safe } = s;
+  const learners = s.learners.map((l) => account(s, l, c.today));
+  const common = { ...c, user, courses, skills, config: s.config };
+  if (staff(user))
+    return {
+      ...safe,
+      ...common,
+      learners,
+      invoices: s.invoices.filter((x) => !x.void),
+      shares:
+        user.role === "owner"
+          ? s.shares.map(({ report, ...link }) => link)
+          : [],
+      breakdowns: s.breakdowns.map(({ original, ...b }) => b),
+      outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
+    };
+  const teacher = user.role === "instructor";
+  const own = (x: { learnerId: number }) => x.learnerId === user.learnerId;
+  const visible = learners.filter((l) => teacher || l.id === user.learnerId);
+  const lessons = teacher
+    ? s.lessons.filter(
+        (x) => x.instructorId === user.instructorId || x.status === "completed",
+      )
+    : s.lessons.filter(own);
+  const routes = new Set(
+    lessons
+      .filter(
+        (x) => x.instructorId === user.instructorId && x.status === "scheduled",
+      )
+      .map((x) => x.learnerId),
+  );
+  return {
+    ...common,
+    learners: teacher
+      ? visible.map((l) => ({
+          ...l,
+          phone: routes.has(l.id) ? l.phone : "",
+          address: routes.has(l.id) ? l.address : "",
+          ll: undefined,
+          owed: 0,
+        }))
+      : visible,
+    lessons,
+    vehicles: s.vehicles,
+    instructors: s.instructors.map((i) => ({
+      ...i,
+      rate: i.id === user.instructorId ? i.rate : 0,
+    })),
+    leave: s.leave.filter((x) => x.instructorId === user.instructorId),
+    invoices: s.invoices.filter((x) => own(x) && !x.void),
+    payments: s.payments.filter(own),
+    documents: user.role === "learner" ? s.documents.filter(own) : [],
+    attempts: s.attempts.filter(own),
+    tests: s.tests.filter(own),
+    reviews: s.reviews.filter(own),
+    enquiries: [],
+    outbox: [],
+    audit: [],
+    services: [],
+    usage: [],
+    fuel: [],
+    fines: [],
+    breakdowns: [],
+    shares: [],
+  };
+}
+export function report(s: School, range: string, to: string) {
+  const from =
+    range === "day"
+      ? to
+      : range === "week"
+        ? days(to, -((new Date(to).getUTCDay() + 6) % 7))
+        : to.slice(0, 7) + "-01";
+  const period = (x: { date: string }) => x.date >= from && x.date <= to;
+  const payments = s.payments.filter(period);
+  const sum = (a: number[]) => round(a.reduce((x, y) => x + y, 0));
+  function group(key: (p: School["payments"][number]) => string) {
+    const r: Record<string, number> = {};
+    for (const p of payments) {
+      const k = key(p);
+      r[k] = round((r[k] || 0) + p.amount);
+    }
+    return r;
+  }
+  const first = s.tests.filter(
+    (t) => t.attempt === 1 && period(t) && t.result !== "Booked",
+  );
+  const enquiries = s.enquiries.filter(period);
+  const vehicles = s.vehicles.map((v) => ({
+    name: v.name,
+    cost: sum(
+      [...s.services, ...s.fuel]
+        .filter((x) => period(x) && x.vehicleId === v.id)
+        .map((x) => x.cost),
+    ),
+    breakdowns: s.breakdowns.filter((x) => x.vehicleId === v.id && period(x))
+      .length,
+  }));
+  const instructors = s.instructors.map((i) => {
+    const { hours } = pay(
+      s.lessons.filter((l) => l.instructorId === i.id && period(l)),
+      0,
+      false,
+    );
+    let shifts = 0;
+    for (let day = from; day <= to; day = days(day, 1))
+      if (
+        !s.leave.some(
+          (x) => x.instructorId === i.id && x.from <= day && x.to >= day,
+        )
+      )
+        shifts++;
+    return {
+      name: i.name,
+      hours,
+      utilisation: shifts
+        ? round((6000 * hours) / (shifts * (minute(i.end) - minute(i.start))))
+        : 0,
+    };
+  });
+  return {
+    range,
+    from,
+    to,
+    income: sum(payments.map((p) => p.amount)),
+    receivables: sum(
+      s.invoices.filter((x) => !x.void).map((x) => x.total - x.paid),
+    ),
+    byCourse: group(
+      (p) => courses[s.learners[p.learnerId - 1].courseId - 1].name,
+    ),
+    byStream: group((p) => s.invoices[p.invoiceId - 1].stream),
+    byMethod: group((p) => p.method),
+    passed: first.filter((t) => t.result === "Passed").length,
+    firstAttempts: first.length,
+    enquiries: enquiries.length,
+    enrolled: enquiries.filter((x) => x.status === "Enrolled").length,
+    vehicles,
+    instructors,
+  };
+}
