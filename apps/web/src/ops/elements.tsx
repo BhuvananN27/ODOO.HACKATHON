@@ -108,16 +108,23 @@ export function Sheet({
   sub,
   children,
   back,
+  onDismiss,
   wide = false,
 }: {
   title: string;
   sub: string;
   children: ReactNode;
   back?: () => void;
+  onDismiss?: () => void;
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { error, close, busy } = useDesk();
+  function dismiss() {
+    if (busy) return;
+    close();
+    onDismiss?.();
+  }
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
@@ -129,7 +136,7 @@ export function Sheet({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        dismiss();
       }}
       aria-label={title}
     >
@@ -143,7 +150,7 @@ export function Sheet({
           <div className="op-kicker">{sub}</div>
           <h2>{title}</h2>
         </div>
-        <button aria-label="Close" onClick={close} disabled={busy}>
+        <button aria-label="Close" onClick={dismiss} disabled={busy}>
           <X size={19} />
         </button>
       </div>

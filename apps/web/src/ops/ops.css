@@ -787,3 +787,416 @@ body:has(.op dialog[open]) {
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
 }
+
+/* Dispatch and the public route share one metal, enamel and paper palette. */
+.op {
+  --panel: #13171d;
+  --bg: #0c0f13;
+  --in: #1a2028;
+  --edge: #303740;
+  --low: #b7c0c9;
+  --line: 1px solid var(--edge);
+}
+.op .op-logo {
+  letter-spacing: -0.055em;
+}
+.op .op-header h1 {
+  font-weight: 780;
+  font-size: clamp(31px, 3.4vw, 52px);
+  letter-spacing: -0.05em;
+}
+.op .op-header h1:after {
+  content: ".";
+  color: var(--tone);
+}
+.op .op-login {
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.op .op-login section {
+  padding: clamp(36px, 6.4vw, 120px) clamp(38px, 8vw, 156px);
+}
+.op .op-login section + section {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: var(--panel);
+  justify-content: end;
+  padding-top: clamp(200px, 34vh, 440px);
+}
+.op .op-login section + section:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 54%;
+  z-index: -1;
+  background:
+    linear-gradient(transparent 15%, var(--panel) 96%),
+    url(/hero.webp) 94% 62% / cover;
+}
+.op .op-login .op-item {
+  padding: 12px 0;
+  background: transparent;
+}
+.op .op-login h2 {
+  font-size: clamp(34px, 3.5vw, 58px);
+  margin: 6px 0;
+}
+.op .op-login p {
+  margin-bottom: 12px;
+}
+.op .op-login .op-hot {
+  min-height: 52px;
+  margin-top: 8px;
+}
+.op .op-login .op-item:hover {
+  padding-left: 10px;
+}
+.op .op-login .op-item small {
+  margin: 0;
+  font-size: 13px;
+}
+.op nav a[aria-current] {
+  background: #302719;
+}
+.op .op-account span {
+  font-size: 15px;
+}
+.op .op-header {
+  margin-bottom: 22px;
+}
+.op .op-strip {
+  gap: 4px;
+  border-block: var(--line);
+  padding: 8px 0;
+  margin: 16px 0 20px;
+}
+.op .op-strip button {
+  flex-direction: row;
+  gap: 10px;
+  text-transform: uppercase;
+}
+.op .op-strip b {
+  font-size: 18px;
+}
+.op .op-dispatch {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-block: 2px 10px;
+}
+.op-dispatch div {
+  display: grid;
+  gap: 3px;
+  padding-inline: clamp(8px, 2vw, 32px);
+  border-left: var(--line);
+}
+.op-dispatch div:first-child {
+  border: 0;
+  padding-left: 0;
+}
+.op-dispatch span,
+.op .op-line b small {
+  font: 500 11px/1.45 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--low);
+}
+.op-dispatch b {
+  font: 650 27px/1.25 var(--mono);
+}
+.op-dispatch div:first-child b,
+.op .op-stat:first-child b {
+  color: var(--tone);
+}
+.op .op-main input[aria-label="Filter day board"] {
+  width: min(100%, 290px);
+  font-size: 15px;
+}
+.op .op-line b {
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+}
+.op .op-line b small {
+  font-size: 10px;
+  margin-top: 3px;
+}
+.op .op-board {
+  margin-top: 15px;
+}
+.op .op-line button {
+  background: #473618;
+  color: #ffd98f;
+  box-shadow: inset 0 0 0 1px #855e25;
+}
+.op .op-line button[data-status="completed"] {
+  background: #15392b;
+  color: #a1edc2;
+  box-shadow: inset 0 0 0 1px #235e41;
+}
+.op .op-line button:hover:not(:disabled) {
+  color: var(--bg);
+}
+.op .op-bar + p {
+  font-size: 14px;
+  margin: 5px 0;
+}
+.op .op-stats {
+  background: var(--panel);
+  padding: 22px;
+  gap: 22px;
+  margin: 16px 0;
+  border-radius: 5px;
+  border: var(--line);
+}
+.op .op-stat b {
+  display: block;
+  margin-top: 5px;
+  letter-spacing: -0.04em;
+  font-family: var(--display);
+  font-weight: 720;
+}
+.op .op-fleet-totals {
+  padding-block: 0 12px;
+  color: var(--low);
+  border-bottom: var(--line);
+}
+.op-fleet-totals strong {
+  color: var(--paper);
+}
+.op .op-summary .op-item {
+  padding-block: 10px;
+}
+.op .op-summary .op-item small {
+  display: inline;
+  margin-left: 12px;
+}
+.op .op-chart i {
+  transform-origin: left;
+  animation: fill-chart 0.6s var(--ease-out) both;
+}
+@keyframes fill-chart {
+  from {
+    transform: scaleX(0);
+  }
+}
+.op .op-item:focus-visible {
+  outline-offset: -2px;
+}
+.op .op-item:hover svg {
+  transform: translate(1px, -1px);
+}
+.op .op-garage .op-panel {
+  padding: 20px;
+}
+.op .op-legend {
+  font-size: 11px;
+}
+.op .op-world {
+  height: clamp(340px, 36vw, 545px);
+}
+.op .op-recovery article {
+  padding: 10px 14px;
+  background: var(--in);
+  margin-bottom: 10px;
+}
+.op .op-recovery article p {
+  font-size: 14px;
+}
+.op .op-recovery article small {
+  font-size: 13px;
+}
+.op .op-recovery.confirmed article {
+  border-color: var(--signal);
+}
+.op .op-recovery.confirmed .op-move {
+  color: #70e7aa;
+}
+.op .op-move svg {
+  animation: handoff 0.6s var(--ease-out) both;
+}
+@keyframes handoff {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+.op .op-world .op-bays {
+  height: 100%;
+  padding: clamp(8px, 2vw, 28px);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 18px 4px;
+  background: linear-gradient(155deg, #313b48, #141a22);
+}
+.op .op-bays button {
+  background: #151b23a8;
+  color: #dce1e9;
+  flex-direction: column;
+  font: 500 11px var(--mono);
+  padding: 6px 0;
+  gap: 8px;
+  border: 1px solid #515c67;
+  border-bottom: 3px solid #52b688;
+}
+.op .op-bays button[aria-pressed="true"] {
+  background: #3b2e17;
+  border-color: var(--tone);
+  color: #ffd583;
+}
+.op .op-bays button.fault {
+  color: #ff9c83;
+  border-color: var(--ember);
+}
+.op .op-bays button.transfer {
+  color: #8dc9ff;
+  border-color: #8dc9ff;
+}
+.op .op-bays svg {
+  width: 80%;
+  max-height: 66px;
+  height: 58%;
+}
+@media (max-width: 800px) {
+  .op .op-login {
+    grid-template-columns: 1fr;
+  }
+  .op .op-login section {
+    padding: 26px;
+  }
+  .op .op-login section + section {
+    padding-top: 148px;
+  }
+  .op .op-login section + section:before {
+    height: 245px;
+  }
+  .op .op-strip button {
+    flex-direction: column;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .op .op-strip {
+    gap: 1px;
+  }
+  .op .op-dispatch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+  .op-dispatch div:nth-child(odd) {
+    padding: 0;
+    border: none;
+  }
+  .op-dispatch div:nth-child(even) {
+    padding-left: 18px;
+  }
+  .op .op-main input[aria-label="Filter day board"] {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .op .op-stats {
+    padding: 15px;
+    gap: 18px 10px;
+  }
+  .op .op-stat span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .op .op-stat b {
+    font-size: 21px;
+  }
+  .op .op-garage .op-panel {
+    padding: 14px;
+  }
+  .op .op-world .op-bays {
+    gap: 12px 2px;
+    padding: 7px;
+  }
+  .op .op-bays button {
+    font-size: 9px;
+    letter-spacing: -0.06em;
+  }
+}
+.op .op-garage .op-world:has(.op-bays) {
+  min-height: 318px;
+}
+.op .op-tabs button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--tone);
+}
+.op .op-header h1:after {
+  display: inline;
+}
+.op .op-login section + section:before {
+  background-position:
+    center,
+    100% 60%;
+}
+.op input::placeholder {
+  color: #99a3af;
+}
+.op .op-bays button[aria-pressed="true"] {
+  outline: 2px solid var(--tone);
+  outline-offset: -2px;
+}
+.op .op-bays button:focus-visible {
+  outline: 3px solid var(--paper);
+}
+.op .op-line button:focus-visible {
+  outline-offset: -2px;
+}
+.op dialog .op-strip button {
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+.op dialog .op-strip b {
+  font-size: 16px;
+}
+
+/* Keep dismissal in reach on a long assessment or booking form. */
+@media screen {
+  .op .op-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--panel);
+    padding-block: 16px;
+  }
+  .op dialog {
+    scroll-padding-top: 110px;
+    overscroll-behavior: contain;
+  }
+  .op :is(button, a, summary, input, textarea, select):focus-visible {
+    outline: 2px solid var(--tone);
+    outline-offset: 2px;
+  }
+  .op .op-login h1 {
+    margin-bottom: 18px;
+  }
+  .op .op-login .op-tabs {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 1100px) {
+  body:has(.op .op-mask) {
+    overflow: hidden;
+  }
+  .op aside.expanded,
+  .op .op-mask {
+    top: calc(64px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 600px) {
+  .op .op-sheet-head {
+    padding-block: 12px;
+  }
+  .op .op-sheet-head h2 {
+    font-size: 23px;
+  }
+  .op .op-login section:first-child {
+    gap: 20px;
+  }
+  .op .op-login section + section {
+    padding-top: 130px;
+  }
+}

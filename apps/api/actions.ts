@@ -246,7 +246,9 @@ export function mutate(
       status: "New",
       date: today,
       followUp: days(today, 1),
-      ...(user.id ? { userId: user.id } : {}),
+      ...(user.role === "learner" && user.approved === false
+        ? { userId: user.id }
+        : {}),
     });
     return { id: e.id };
   }
@@ -416,16 +418,20 @@ export function mutate(
           enrolled: false,
         });
     e.learnerId = l.id;
-    // Approve linked self-registered user account when owner confirms/enrols.
+    // Older staff-entered enquiries can contain the agent’s user ID.
     const linkedUser = e.userId
-      ? s.users.find((u) => u.id === e.userId)
+      ? s.users.find(
+          (u) =>
+            u.id === e.userId &&
+            u.role === "learner" &&
+            (u.approved === false || u.learnerId === l.id),
+        )
       : undefined;
     if (verb === "approve") {
+      requireThat(linkedUser, "This enquiry has no pending learner login", 400);
       if (e.status === "New" || e.status === "Contacted") e.status = "Trial";
-      if (linkedUser) {
-        linkedUser.approved = true;
-        linkedUser.learnerId = l.id;
-      }
+      linkedUser.approved = true;
+      linkedUser.learnerId = l.id;
       notify(
         s,
         c,
