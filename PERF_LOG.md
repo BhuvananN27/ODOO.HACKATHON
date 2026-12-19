@@ -71,6 +71,12 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 - Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
   - `Ops-DaB_YZNc.css`: `74.56 kB` (`18.08 kB` gzip)
   - `Ops-C9vt0bn3.js`: `324.72 kB` (`91.88 kB` gzip)
+
+## 2026-12-20 Post-Learner Bento Build (`npm run build`, Vite v7.3.8)
+- Build duration: **7.11s** (2,339 modules)
+- Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
+  - `Ops--y7DM6Sx.css`: `79.06 kB` (`18.70 kB` gzip)
+  - `Ops-q30aYikq.js`: `331.59 kB` (`93.60 kB` gzip)
   - `Ops-tOEazw27.js`: `91.23 kB` (`27.95 kB` gzip) — up from `63.48 kB` (`20.54 kB` gzip)
   - `index-B27II6qB.js`: `381.16 kB` (`129.24 kB` gzip) — unchanged
   - `Vehicle-ByZ9L3uY.js`: `1,000.27 kB` (`277.21 kB` gzip) — unchanged

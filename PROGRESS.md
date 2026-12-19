@@ -54,3 +54,12 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
   - Added `theme` / `setTheme` to `Desk` context persisted in `localStorage` under `fg-theme` (default `"dark"`).
   - Added an **Appearance** (`Dark` | `Light`) segmented switch strictly inside the **Profile** views (`UserPortal` `profile` and `InstructorPortal` `shift`) — zero theme toggle on either homepage.
 - **Verification:** `npm run build` (`5.93s`, `2,339` modules), `npx tsx apps/web/src/ops/verify.mjs` (`1440`, `768`, `390` — zero errors/overflows), and headless Chrome theme-switch check (`defaultTheme: 'dark'`, `homeToggleCount: 0`, `lightTheme: 'light'`, `persistedTheme: 'light'`, `instDefaultTheme: 'dark'`, `instHomeToggle: 0`, `instProfileToggle: 1`, `errs: []`) all passed.
+
+## 2026-12-20 Learner & Parent Bento Alignment (Instructor Layout, Existing Theme)
+- **Shared bento primitives (`apps/web/src/ops/tactile.css`):** Added `.fg-bento-timeline`, `.fg-bento-card`, `.fg-bento-skillbars`, `.fg-bento-badges`, `.fg-bento-handover`, `.fg-bento-actions`, `.fg-bento-split`, and `.fg-bento-tri` powered strictly by existing `--t-*` colour tokens so the Learner/Parent colour theme stays unchanged in both Dark (default) and Light modes.
+- **Learner/Parent portal (`apps/web/src/ops/user/UserPortal.tsx`):**
+  - **Home:** Kept greeting + top-right avatar + `Today's trip` live Leaflet map + `Book a ride` / `View rides` banner + `Current lesson` & `Practice score` split KPIs on the left; added Instructor-style `DateStrip`, `06:00–20:00` day timeline bar (with clickable lesson slots and IST now marker), filter pill tabs + date picker, and a **Skill & handover snapshot** bento card on the right (with exact `Progress` button). Added full-width rich day-agenda ride cards (`Lesson X/Y`, pick-up/woman-instructor/RTO pills, inline handover note box, rounded action buttons), `Upcoming` section, and a 3-column quick shortcut strip.
+  - **My Trips:** Switched to the same Instructor-style rich rounded ride cards.
+  - **Practice:** Upgraded to a 2-column bento split combining `Quiz` with a full **Driving skills** bar matrix (average score, `Needs focus` pills) and **Recent attempts**.
+  - Replaced remaining hardcoded inline accent/chevron hex colours with `var(--t-accent-hi)`, `var(--t-accent-pill-ink)`, and `var(--t-subtle)`.
+- **Verification:** `npm run build` (`7.11s`, `2,339` modules) and `npx tsx apps/web/src/ops/verify.mjs` (`1440`, `768`, `390`, exit `0`) passed; scoped Parent handover assertion inside `dialog` (`verify.mjs`).

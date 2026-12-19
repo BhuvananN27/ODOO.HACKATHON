@@ -70,6 +70,11 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - Verified dark default, profile-only toggle placement, Light mode switch, and `localStorage` persistence in headless Chrome: `defaultTheme: 'dark'`, `homeToggleCount: 0`, `lightTheme: 'light'`, `persistedTheme: 'light'`, `homeLightToggleCount: 0`, `instDefaultTheme: 'dark'`, `instHomeToggle: 0`, `instProfileToggle: 1`, `errs: []`.
 - Visually inspected Learner Dark Home (`390`), Learner Dark Profile (`390`), Learner Light Profile (`390`, showing active `Light` switch), and Instructor Dark Home (`1440`, showing crisp Pune OpenStreetMap streets under the dark theme).
 
+## 2026-12-20 Learner Bento Alignment QA
+- Initial `verify.mjs` run caught a strict-mode Playwright match on Parent's handover note because the new bento UI surfaces the latest instructor note directly on Home (Skill snapshot card + lesson card) as well as inside the `Progress` dialog; scoped `verify.mjs` to `p.locator("dialog").getByText(...)`.
+- Visually inspected `Learner1440-lo.png`, `Instructor1440-lo.png`, `Learner390-lo.png`, and `practice1440-lo.png`; fixed the clipped `06:30` timeline slot pill (`min-width: 46px` on `.fg-bento-slot`).
+- Final `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** at `1440`, `768`, and `390` with zero `pageerror`, zero HTTP `>= 400`, and zero horizontal overflow.
+
 ## 2026-12-19 Fahad Instructor Section Review
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `8.30s` (`2,326` modules).
 - `npm test` (`vitest run`): **PASSED** — 3 test files, **39/39 tests** in `5.02s`:
