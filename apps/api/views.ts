@@ -18,6 +18,8 @@ import {
 } from "../../packages/shared/rules";
 
 export const staff = (u: User) => ["admin", "owner"].includes(u.role);
+export const office = (u: User) =>
+  ["admin", "owner", "officer"].includes(u.role);
 export function account(s: School, l: Learner, today: string) {
   const tests = s.tests.filter((x) => x.learnerId === l.id),
     last = tests.at(-1);
@@ -134,6 +136,32 @@ export function view(s: School, user: User, c: Clock) {
           : [],
       breakdowns: s.breakdowns.map(({ original, ...b }) => b),
       outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
+    };
+  if (user.role === "officer")
+    return {
+      ...common,
+      learners,
+      enquiries: s.enquiries,
+      documents: s.documents,
+      lessons: s.lessons,
+      tests: s.tests,
+      attempts: s.attempts,
+      reviews: s.reviews,
+      vehicles: s.vehicles,
+      instructors: s.instructors.map((i) => ({ ...i, rate: 0 })),
+      leave: s.leave,
+      leaveRequests: s.leaveRequests ?? [],
+      incidents: s.incidents ?? [],
+      outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
+      invoices: [],
+      payments: [],
+      services: [],
+      usage: [],
+      fuel: [],
+      fines: [],
+      breakdowns: [],
+      audit: [],
+      shares: [],
     };
   const teacher = user.role === "instructor";
   const own = (x: { learnerId: number }) => x.learnerId === user.learnerId;

@@ -12,7 +12,7 @@ import {
   hash,
 } from "./data";
 import { type Store } from "./store";
-import { account, notify, staff, report } from "./views";
+import { account, notify, office, staff, report } from "./views";
 import {
   type Clock,
   type Lesson,
@@ -72,7 +72,7 @@ function access(ok: boolean) {
 }
 function learner(s: School, user: User, key: unknown) {
   const l = find(s.learners, key);
-  access(staff(user) || (user.role === "learner" && user.learnerId === l.id));
+  access(office(user) || (user.role === "learner" && user.learnerId === l.id));
   return l;
 }
 function draft(
@@ -320,7 +320,7 @@ export function mutate(
       }
       requireThat(verb === "move", "Unknown action", 400);
       requireThat(
-        staff(user) || !late(old, ms),
+        office(user) || !late(old, ms),
         "Contact the office to move within three hours",
       );
     }
@@ -387,7 +387,7 @@ export function mutate(
     });
     return { ...attempt, correct };
   }
-  access(staff(user));
+  access(office(user));
   if (resource === "enquiries") {
     const e = find(s.enquiries, key);
     requireThat(e.status !== "Enrolled", "Already enrolled");
@@ -484,6 +484,7 @@ export function mutate(
     return { learnerId: l.id };
   }
   if (resource === "instructors" || resource === "leave") {
+    access(staff(user));
     const leave = resource === "leave";
     const p = leave
       ? z
@@ -654,6 +655,7 @@ export function mutate(
     return test;
   }
   if (route === "/invoices") {
+    access(staff(user));
     const p = z
       .object({
         learnerId: id,
@@ -671,6 +673,7 @@ export function mutate(
     );
   }
   if (route === "/payments") {
+    access(staff(user));
     const p = z
       .object({
         invoiceId: id,
@@ -711,6 +714,7 @@ export function mutate(
     return { token };
   }
   if (["services", "fuel", "usage", "fines"].includes(resource)) {
+    access(staff(user));
     const base = z.object({ vehicleId: id, date });
     const { vehicleId } = base.parse(body);
     const v = find(s.vehicles, vehicleId);
@@ -795,6 +799,7 @@ export function mutate(
     return out;
   }
   if (resource === "vehicles") {
+    access(staff(user));
     const v = find(s.vehicles, key);
     if (verb === "breakdown") {
       const { reason } = z.object({ reason: str }).parse(body);
@@ -857,6 +862,7 @@ export function mutate(
     return { vehicleId: v.id, ...p };
   }
   if (resource === "reassignments") {
+    access(staff(user));
     const f = find(s.breakdowns, key);
     requireThat(
       !f.applied && find(s.vehicles, f.vehicleId).status === "broken_down",

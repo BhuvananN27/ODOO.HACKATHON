@@ -16,7 +16,7 @@ import {
   Stat,
   type Row,
 } from "./elements";
-import { LessonRow, isStaff } from "./Schedule";
+import { LessonRow, isOffice } from "./Schedule";
 export function Leads() {
   const { s, open } = useDesk(),
     [search, set] = useState(""),
@@ -546,13 +546,15 @@ export function Home() {
 export function Person() {
   const { s, me, modal, open, post } = useDesk(),
     p = find(s.learners, modal!.id)!,
-    staff = isStaff(me);
+    staff = isOffice(me);
   const tabs =
     me.role === "instructor"
       ? ["progress"]
-      : me.role === "parent"
-        ? ["progress", "licence", "bills"]
-        : ["progress", "licence", "documents", "bills"];
+      : me.role === "officer"
+        ? ["progress", "licence", "documents"]
+        : me.role === "parent"
+          ? ["progress", "licence", "bills"]
+          : ["progress", "licence", "documents", "bills"];
   const [tab, set] = useState<string>(modal!.tab || "progress"),
     [sig, save] = useState(""),
     [fileErr, setFileErr] = useState("");

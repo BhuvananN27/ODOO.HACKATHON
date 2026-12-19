@@ -26,6 +26,8 @@ const booked = (l: Row) => !["late", "cancelled"].includes(l.status);
 const sortLessons = (a: Row, b: Row) =>
   (a.date + a.time).localeCompare(b.date + b.time);
 export const isStaff = (me: Row) => ["admin", "owner"].includes(me.role);
+export const isOffice = (me: Row) =>
+  ["admin", "owner", "officer"].includes(me.role);
 function DateStrip({
   date,
   set,
@@ -98,7 +100,7 @@ export function LessonRow({ l }: { l: Row }) {
 }
 export function Schedule() {
   const { s, me, open } = useDesk();
-  const staff = isStaff(me),
+  const staff = isOffice(me),
     [date, set] = useState(s.today as string),
     [tab, setTab] = useState(
       staff && !matchMedia("(max-width:600px)").matches
@@ -426,7 +428,7 @@ export function Booking() {
                 <h3>
                   {day(date)} · {time}
                 </h3>
-                {isStaff(me) ? (
+                {isOffice(me) ? (
                   <div className="op-pair">
                     {["instructors", "vehicles"].map((k, i) => {
                       const f = i ? "vehicleId" : "instructorId";

@@ -39,6 +39,7 @@ import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
+import { OfficerPortal } from "./officer/OfficerPortal";
 import { OwnerOverview } from "./Owner";
 import "./ops.css";
 const staff = {
@@ -78,6 +79,15 @@ const nav: Record<string, Record<string, any>> = {
     learners: ["Learners & skills", Users],
     incidents: ["Incidents", ShieldAlert],
     shift: ["Pay & leave", Clock3],
+  },
+  officer: {
+    overview: ["Officer desk", ChartNoAxesCombined],
+    enquiries: ["Enquiries CRM", Contact],
+    kyc: ["KYC & docs", UserRoundCheck],
+    licences: ["RTO pipeline", IdCard],
+    schedule: ["Day schedule", CalendarRange],
+    learners: ["Learners", Users],
+    outbox: ["Outbox", Send],
   },
 };
 function Wordmark() {
@@ -418,16 +428,17 @@ function Accounts() {
             }
           }}
         >
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="instructor">Instructor</option>
-              <option value="learner">Learner</option>
-              <option value="parent">Parent</option>
-              <option value="admin">Admin</option>
-              {me.role === "owner" && <option value="owner">Owner</option>}
-            </select>
-          </label>
+            <label>
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="officer">Officer</option>
+                <option value="instructor">Instructor</option>
+                <option value="learner">Learner</option>
+                <option value="parent">Parent</option>
+                <option value="admin">Admin</option>
+                {me.role === "owner" && <option value="owner">Owner</option>}
+              </select>
+            </label>
           {role === "instructor" &&
             (s.instructors.length ? (
               <label>
@@ -557,7 +568,7 @@ export default function Ops() {
     queryFn: () => api("session").catch(() => null),
     retry: false,
     enabled: !shared,
-    staleTime: Infinity,
+    staleTime: 30000,
   });
   const me = auth.data;
   const isPendingApproval = me?.role === "learner" && me?.approved === false;
@@ -570,7 +581,8 @@ export default function Ops() {
   });
   const s = state.data;
   useEffect(() => {
-    if (state.error?.message === "Please sign in") {
+    const err = state.error as (Error & { status?: number }) | null;
+    if (err?.status === 401 || err?.message?.startsWith("Please sign in")) {
       client.setQueryData(["opauth"], null);
       show(null);
       go("login");
@@ -804,6 +816,11 @@ export default function Ops() {
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />
+                  ) : me.role === "officer" &&
+                    ["overview", "enquiries", "kyc", "licences"].includes(
+                      key,
+                    ) ? (
+                    <OfficerPortal key={key} view={key} />
                   ) : (
                     <Page
                       key={key}

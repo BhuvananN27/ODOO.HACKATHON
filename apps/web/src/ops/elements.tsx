@@ -21,7 +21,12 @@ export const api = async (path: string, body?: Row) => {
         },
   );
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.error || "Unable to reach the school");
+  if (!r.ok) {
+    throw Object.assign(
+      new Error(data?.error || "Unable to reach the school"),
+      { status: r.status },
+    );
+  }
   return data;
 };
 export const adminApi = async (path: string, body?: Row) => {
@@ -36,7 +41,12 @@ export const adminApi = async (path: string, body?: Row) => {
         },
   );
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.error || "Unable to load owner data");
+  if (!r.ok) {
+    throw Object.assign(
+      new Error(data?.error || "Unable to load owner data"),
+      { status: r.status },
+    );
+  }
   return data;
 };
 export const rupee = (n: number) =>
