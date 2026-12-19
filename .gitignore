@@ -1,0 +1,11 @@
+node_modules/
+dist/
+tmp/
+data/
+.env*
+*.sqlite*
+*.db*
+test-results/
+playwright-report/
+*.blend1
+references/

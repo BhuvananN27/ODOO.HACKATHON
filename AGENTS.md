@@ -1,0 +1,2 @@
+# FirstGear
+Read SPEC.md, REQUIREMENTS.md and DECISIONS.md before changes. Preserve existing user work and project-local assets. Track dependencies and licences. Use npm from the root on Node 24. Keep the public form, garage list and all role workflows accessible without WebGL. Test server rules independently of the UI. Verify responsive renders, update PROGRESS.md, QA_LOG.md and PERF_LOG.md with observed results. Only use a separate background Blender workspace. Never sign into real services, send messages or publish from demo code.
