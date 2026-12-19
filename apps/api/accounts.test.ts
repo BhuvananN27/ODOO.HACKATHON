@@ -170,3 +170,76 @@ it("disables demo-login when DISABLE_DEMO_BUTTONS=1", async () => {
     await prodApp.close();
   }
 });
+
+it("boots a fresh empty database into first-time setup and allows adding owner, instructor, and vehicle", async () => {
+  const prev = process.env.FRESH_DB;
+  process.env.FRESH_DB = "1";
+  const freshApp = await createApp(":memory:", () => ms);
+  try {
+    const pub = await freshApp.inject({ url: "/api/v1/public/courses" });
+    expect(pub.json().needsSetup).toBe(true);
+    expect(pub.json().demoMode).toBe(false);
+
+    const setup = await freshApp.inject({
+      method: "POST",
+      url: "/api/v1/setup",
+      payload: {
+        name: "First Owner",
+        email: "owner@realschool.in",
+        password: "OwnerPassword123",
+      },
+    });
+    expect(setup.statusCode).toBe(200);
+    const cookie = "fg=" + setup.cookies[0].value;
+
+    // Setup is permanently locked after first account exists
+    const setupAgain = await freshApp.inject({
+      method: "POST",
+      url: "/api/v1/setup",
+      payload: {
+        name: "Second Owner",
+        email: "hacker@realschool.in",
+        password: "OwnerPassword123",
+      },
+    });
+    expect(setupAgain.statusCode).toBe(409);
+
+    // Owner can add real instructor and real vehicle from scratch
+    const inst = await freshApp.inject({
+      method: "POST",
+      url: "/api/v1/instructors",
+      headers: { cookie },
+      payload: {
+        name: "Real Instructor",
+        woman: true,
+        start: "06:00",
+        end: "13:00",
+        rate: 250,
+      },
+    });
+    expect(inst.statusCode).toBe(200);
+    expect(inst.json().id).toBe(1);
+
+    const veh = await freshApp.inject({
+      method: "POST",
+      url: "/api/v1/vehicles",
+      headers: { cookie },
+      payload: {
+        name: "Car 1",
+        plate: "KL 07 AB 1234",
+        type: "car",
+        gearbox: "Manual",
+        rc: "2029-01-01",
+        insurance: "2028-12-01",
+        puc: "2028-09-01",
+        service: "2028-06-01",
+      },
+    });
+    expect(veh.statusCode).toBe(200);
+    expect(veh.json().id).toBe(1);
+  } finally {
+    if (prev === undefined) delete process.env.FRESH_DB;
+    else process.env.FRESH_DB = prev;
+    await freshApp.close();
+  }
+});

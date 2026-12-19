@@ -253,6 +253,35 @@ export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
 export function hash(password: string, salt = randomBytes(16).toString("hex")) {
   return salt + ":" + scryptSync(password, salt, 64).toString("hex");
 }
+export function emptySchool(): School {
+  return {
+    config: { ...defaults },
+    users: [],
+    learners: [],
+    enquiries: [],
+    vehicles: [],
+    instructors: [],
+    lessons: [],
+    leave: [],
+    documents: [],
+    attempts: [],
+    tests: [],
+    usage: [],
+    services: [],
+    fuel: [],
+    fines: [],
+    invoices: [],
+    payments: [],
+    breakdowns: [],
+    shares: [],
+    outbox: [],
+    audit: [],
+    reviews: [],
+    quizzes: [],
+    incidents: [],
+    leaveRequests: [],
+  };
+}
 export function seed(today = clock().today): School {
   const ago = (n: number) => days(today, -n);
   const s: School = {

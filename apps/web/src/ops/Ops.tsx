@@ -84,12 +84,14 @@ function Wordmark() {
 function Login({
   login,
   register,
+  setup,
   demoLogin,
   error,
   busy,
 }: {
   login: (data: Row) => void;
   register: (data: Row) => void;
+  setup: (data: Row) => void;
   demoLogin: (role: string) => void;
   error: string;
   busy: boolean;
@@ -101,13 +103,77 @@ function Login({
     staleTime: 60000,
     retry: false,
   });
-  const demoMode = catalog.data?.demoMode !== false;
+  const needsSetup = catalog.data?.needsSetup === true;
+  const demoMode = !needsSetup && catalog.data?.demoMode !== false;
   const courseOptions: Row[] = catalog.data?.courses ?? [
     { id: 1, name: "Two-Wheeler" },
     { id: 2, name: "Car Learner" },
     { id: 3, name: "Car + Licence" },
     { id: 4, name: "Refresher" },
   ];
+  if (needsSetup) {
+    return (
+      <div className="op-login">
+        <section>
+          <Wordmark />
+          <div>
+            <div className="op-kicker">Fresh database / First-time setup</div>
+            <h1>Create owner account.</h1>
+            <p>
+              This database has zero accounts yet. Set up the first Owner login
+              to start adding your instructors, vehicles, and learners.
+            </p>
+            <form onSubmit={(e) => setup(dataOf(e))}>
+              <label>
+                Full name
+                <input
+                  name="name"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  autoComplete="name"
+                />
+              </label>
+              <label>
+                Owner email
+                <input
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="email"
+                />
+              </label>
+              <label>
+                Password (min 8 characters)
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+              </label>
+              {error && <Warning>{error}</Warning>}
+              <button className="op-hot" disabled={busy}>
+                <UserPlus size={18} />
+                Create owner & start <ArrowRight size={18} />
+              </button>
+            </form>
+          </div>
+          <a href="#home">← Return to school</a>
+        </section>
+        <section>
+          <div className="op-kicker">Clean start</div>
+          <h2>Fresh school ready</h2>
+          <p>
+            Zero demo users, zero instructors, zero vehicles, and zero sample
+            records are loaded. Everything you add from here saves directly to
+            SQLite.
+          </p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="op-login">
       <section>
@@ -353,30 +419,42 @@ function Accounts() {
               {me.role === "owner" && <option value="owner">Owner</option>}
             </select>
           </label>
-          {role === "instructor" && (
-            <label>
-              Link to instructor profile
-              <select name="instructorId" required>
-                {s.instructors.map((i: Row) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name} ({i.start}–{i.end})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(role === "learner" || role === "parent") && (
-            <label>
-              Link to learner profile
-              <select name="learnerId" required>
-                {s.learners.map((l: Row) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} · {l.phone}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          {role === "instructor" &&
+            (s.instructors.length ? (
+              <label>
+                Link to instructor profile
+                <select name="instructorId" required>
+                  {s.instructors.map((i: Row) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} ({i.start}–{i.end})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <Warning>
+                No instructor profiles exist yet. Add one under Instructors
+                first.
+              </Warning>
+            ))}
+          {(role === "learner" || role === "parent") &&
+            (s.learners.length ? (
+              <label>
+                Link to learner profile
+                <select name="learnerId" required>
+                  {s.learners.map((l: Row) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} · {l.phone}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <Warning>
+                No learners exist yet. Add an enquiry or have the learner sign
+                up first.
+              </Warning>
+            ))}
           <label>
             Full name
             <input name="name" required minLength={2} maxLength={80} />
@@ -395,7 +473,14 @@ function Accounts() {
               autoComplete="new-password"
             />
           </label>
-          <button className="op-hot" type="submit">
+          <button
+            className="op-hot"
+            type="submit"
+            disabled={
+              (role === "instructor" && !s.instructors.length) ||
+              ((role === "learner" || role === "parent") && !s.learners.length)
+            }
+          >
             <UserPlus size={18} />
             Create account
           </button>
@@ -496,12 +581,14 @@ export default function Ops() {
       if (
         path === "login" ||
         path === "register" ||
+        path === "setup" ||
         path === "demo-login" ||
         path === "logout"
       ) {
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
         client.setQueryData(["opauth"], path === "logout" ? null : r);
+        void client.invalidateQueries({ queryKey: ["public-courses"] });
         go(path === "logout" ? "login" : "app");
       } else if (!path.startsWith("practice/start")) {
         await state.refetch();
@@ -563,6 +650,7 @@ export default function Ops() {
             error={error}
             login={(d) => void post("login", d)}
             register={(d) => void post("register", d)}
+            setup={(d) => void post("setup", d)}
             demoLogin={(role) => void post("demo-login", { role })}
           />
         ) : (

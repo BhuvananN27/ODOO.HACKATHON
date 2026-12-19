@@ -143,7 +143,67 @@ export function Garage() {
           ?.scrollIntoView({ block: "start" }),
       );
   };
-  const v = find(s.vehicles, id)!;
+  const v = find(s.vehicles, id) ?? s.vehicles[0];
+  if (!v) {
+    return (
+      <div className="op-panel">
+        <h2>Add first vehicle</h2>
+        <p>No vehicles are in the database yet. Add a car or scooter below.</p>
+        <form
+          onSubmit={async (e) => {
+            const d = dataOf(e);
+            const res = await post("vehicles", d, "Vehicle added");
+            if (res?.id) pick(res.id);
+          }}
+        >
+          <div className="op-pair">
+            <label>
+              Vehicle name
+              <input name="name" placeholder="Car 1" required />
+            </label>
+            <label>
+              Plate number
+              <input name="plate" placeholder="MH 12 FG 4001" required />
+            </label>
+          </div>
+          <div className="op-pair">
+            <label>
+              Type
+              <select name="type">
+                <option value="car">Car</option>
+                <option value="scooter">Scooter</option>
+              </select>
+            </label>
+            <label>
+              Gearbox
+              <input name="gearbox" defaultValue="Manual" required />
+            </label>
+          </div>
+          <div className="op-pair">
+            <DateField name="rc" title="RC expiry" value={plus(s.today, 365)} />
+            <DateField
+              name="insurance"
+              title="Insurance expiry"
+              value={plus(s.today, 180)}
+            />
+          </div>
+          <div className="op-pair">
+            <DateField
+              name="puc"
+              title="PUC expiry"
+              value={plus(s.today, 180)}
+            />
+            <DateField
+              name="service"
+              title="Next service"
+              value={plus(s.today, 90)}
+            />
+          </div>
+          <Action>Add vehicle</Action>
+        </form>
+      </div>
+    );
+  }
   const selected = (k: string): Row[] =>
     s[k].filter((r: Row) => r.vehicleId === id).reverse();
   const pending = selected("lessons")

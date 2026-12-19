@@ -91,8 +91,10 @@ export async function createApp(path?: string, now = Date.now) {
   app.get(base + "/health", async () => ({ ok: true, time: clock(now()) }));
   app.get(base + "/public/courses", async () => {
     const s = school.read();
+    const needsSetup = s.users.length === 0;
     return {
-      demoMode: demoEnabled,
+      needsSetup,
+      demoMode: demoEnabled && !needsSetup,
       school: {
         name: "FirstGear",
         city: "Pune, India",
@@ -143,6 +145,39 @@ export async function createApp(path?: string, now = Date.now) {
       })
       .send(user);
   }
+  app.post(base + "/setup", limits, async (req, res) => {
+    const p = z
+      .object({
+        name: z.string().trim().min(2).max(80),
+        email: z.email().transform((x) => x.toLowerCase()),
+        password: z.string().min(8).max(128),
+      })
+      .parse(req.body);
+    const today = clock(now()).today;
+    const owner = school.change((state) => {
+      requireThat(
+        state.users.length === 0,
+        "School is already set up. Please sign in.",
+        409,
+      );
+      const created = add(state.users, {
+        name: p.name,
+        email: p.email,
+        role: "owner" as const,
+        hash: hash(p.password),
+      });
+      add(state.audit, {
+        date: today,
+        time: clock(now()).now,
+        actor: p.name,
+        action: "/setup",
+        detail: JSON.stringify({ id: created.id, role: "owner" }),
+      });
+      const { hash: unused, ...user } = created;
+      return user;
+    });
+    return issueSession(req, res, owner);
+  });
   app.post(base + "/demo-login", limits, async (req, res) => {
     requireThat(demoEnabled, "Demo login is disabled", 404);
     const { role } = z
@@ -286,6 +321,64 @@ export async function createApp(path?: string, now = Date.now) {
           role: "learner" as const,
         };
         requireThat(actor.role !== "parent" || publicForm, "Read only", 403);
+        if (route === "/instructors") {
+          requireThat(staff(actor), "Office access required", 403);
+          const p = z
+            .object({
+              name: z.string().trim().min(2).max(80),
+              woman: z.boolean().default(false),
+              start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+              end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+              rate: z.number().min(0).max(100000),
+            })
+            .parse(req.body);
+          requireThat(
+            p.start >= "06:00" && p.end <= "20:00" && p.start < p.end,
+            "Shift must fall between 06:00 and 20:00",
+            400,
+          );
+          return school.change((state) => {
+            const row = add(state.instructors, p);
+            add(state.audit, {
+              date: c.today,
+              time: c.now,
+              actor: actor.name,
+              action: "/instructors",
+              detail: JSON.stringify({ id: row.id, name: row.name }),
+            });
+            return row;
+          });
+        }
+        if (route === "/vehicles") {
+          requireThat(staff(actor), "Office access required", 403);
+          const iso = z.iso.date();
+          const p = z
+            .object({
+              name: z.string().trim().min(2).max(60),
+              plate: z.string().trim().min(4).max(24),
+              type: z.enum(["car", "scooter"]),
+              gearbox: z.string().trim().min(2).max(24),
+              rc: iso,
+              insurance: iso,
+              puc: iso,
+              service: iso,
+            })
+            .parse(req.body);
+          return school.change((state) => {
+            const row = add(state.vehicles, {
+              ...p,
+              status: "operational" as const,
+            });
+            add(state.audit, {
+              date: c.today,
+              time: c.now,
+              actor: actor.name,
+              action: "/vehicles",
+              detail: JSON.stringify({ id: row.id, name: row.name }),
+            });
+            return row;
+          });
+        }
         if (route === "/users") {
           requireThat(staff(actor), "Office access required", 403);
           const p = z

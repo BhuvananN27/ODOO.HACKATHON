@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { type School, seed } from "./data";
+import { type School, emptySchool, seed } from "./data";
 import { active, windowOf, utc, at } from "../../packages/shared/rules";
 
 const schools = sqliteTable("schools", {
@@ -58,12 +58,23 @@ export function store(path = "data/school.sqlite", today?: string) {
         commit(seed(today));
       })
       .immediate();
-  if (!read()) reset();
+  const resetEmpty = () =>
+    db
+      .transaction(() => {
+        db.exec("DELETE FROM files");
+        commit(emptySchool());
+      })
+      .immediate();
+  if (!read()) {
+    if (process.env.FRESH_DB === "1") resetEmpty();
+    else reset();
+  }
   const save = db.prepare("INSERT INTO files VALUES (?,?)");
   const load = db.prepare("SELECT data FROM files WHERE id=?");
   return {
     db,
     reset,
+    resetEmpty,
     read: () => read()!,
     save: (id: number, data: string) => save.run(id, data),
     file: (id: number) => (load.get(id) as { data: string }).data,
