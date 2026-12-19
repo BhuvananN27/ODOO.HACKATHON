@@ -1,6 +1,6 @@
 import {Component,lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {ArrowDown,ArrowRight,ArrowLeft,ArrowUpRight,Sunrise,Check,Menu,X,ChevronDown} from 'lucide-react'
-import {useMutation} from '@tanstack/react-query'
+import {useMutation,useQuery} from '@tanstack/react-query'
 import {gsap} from 'gsap'
 import {ScrollTrigger} from 'gsap/ScrollTrigger'
 import {gears,useTour,stops} from './scene'
@@ -15,7 +15,17 @@ export function canRender(){
  try{return !!window.WebGL2RenderingContext&&!!document.createElement('canvas').getContext('webgl2')}catch{return false}
 }
 const chapter=['First light','Courses','Training','Licence','Enquire']
-function Enquiry({trial}:{trial:boolean}){
+type LiveCourse={id:number,name:string,price:number,minutes:number,count:number,type:string,info:string}
+type PublicCatalog={demoMode:boolean,school:{name:string,city:string,hours:string,cars:number,scooters:number,instructors:number},courses:LiveCourse[]}
+function formatCourse(c:LiveCourse){
+ return {
+ name:c.name,
+ price:c.price.toLocaleString('en-IN'),
+ length:c.count>0?`${c.count} × ${c.minutes} min`:`1 × ${c.minutes} min`,
+ info:c.info,
+ }
+}
+function Enquiry({trial,courseList}:{trial:boolean,courseList:typeof gears}){
  const gear=useTour(s=>s.gear)
  const send=useMutation({mutationFn:async (data:FormData)=>{
  const res=await fetch('/api/v1/enquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...Object.fromEntries(data),phone:String(data.get('phone')).trim(),hasLL:data.has('hasLL'),trial:data.has('trial'),courseId:gear+1,channel:'Web'})})
@@ -27,7 +37,7 @@ function Enquiry({trial}:{trial:boolean}){
  <h2>{trial?'Book a trial.':'Get in touch.'}</h2>
  <div className="inputs"><label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={80}/></label>
  <label>Mobile number<input name="phone" required type="tel" pattern="[0-9]{10}" inputMode="tel" autoComplete="tel" placeholder="10 digits"/></label>
- <label>Course<select value={gear} onChange={e=>useTour.setState({gear:+e.target.value})}>{gears.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
+ <label>Course<select value={gear} onChange={e=>useTour.setState({gear:+e.target.value})}>{courseList.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
  <label>Preferred time<input type="time" name="time" min="06:00" max="20:00" defaultValue="07:00" required/></label>
  <label className="wide">Pick-up address (optional)<input name="address" maxLength={160}/></label></div>
  <label className="check"><input type="checkbox" name="hasLL"/> I have a learner’s licence</label>
@@ -40,7 +50,10 @@ function Enquiry({trial}:{trial:boolean}){
 export default function Landing(){
  const [menu,setMenu]=useState(false),[trial,setTrial]=useState(false)
  const [live,setLive]=useState(false),[ready,setReady]=useState(false)
- const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear),course=gears[gear]
+ const catalog=useQuery<PublicCatalog>({queryKey:['public-courses'],queryFn:async()=>{const r=await fetch('/api/v1/public/courses');if(!r.ok)throw new Error('offline');return r.json()},staleTime:60000,retry:false})
+ const courseList=catalog.data?.courses?.length?catalog.data.courses.map(formatCourse):gears
+ const schoolMeta=catalog.data?.school
+ const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear),course=courseList[gear]||courseList[0]
  const el=useRef<HTMLDivElement>(null),copy=useRef<HTMLDivElement>(null)
  const [sound,setSound]=useState(false),ac=useRef<AudioContext|null>(null)
  function click(){
@@ -80,13 +93,13 @@ export default function Landing(){
  <p>Learn to drive with confidence, from your first lesson to your licence.</p>
  <button className="cta" onClick={()=>go(4,true)}>Book a trial lesson <ArrowUpRight size={21}/></button></>:
  stage===1?<><div className="kicker">01 — 03 + R &nbsp; / &nbsp; Courses</div><h2>Choose your<br/><em>gear.</em></h2>
- <div className="gears" role="radiogroup" aria-label="Course">{gears.map((g,i)=><label key={i}><input type="radio" name="gear" checked={gear===i} aria-label={g.name} onChange={()=>{useTour.setState({gear:i});if(sound)click()}}/><b>{i===3?'R':i+1}</b></label>)}</div>
+ <div className="gears" role="radiogroup" aria-label="Course">{courseList.map((g,i)=><label key={i}><input type="radio" name="gear" checked={gear===i} aria-label={g.name} onChange={()=>{useTour.setState({gear:i});if(sound)click()}}/><b>{i===3?'R':i+1}</b></label>)}</div>
  <div aria-live="polite"><h3>{course.name}</h3><div className="spec">₹{course.price} &nbsp; / &nbsp; {course.length}</div><p>{course.info}</p></div>
  <button className="cta" onClick={()=>go(4)}>Enquire now <ArrowRight/></button></>:
- stage===2?<><div className="kicker">On the road</div><h2>Make every<br/>turn <em>yours.</em></h2><p>Practise junctions, hill starts and reverse parking with an instructor. Keep track of each skill as you go.</p><div className="spec">06:00 – 20:00 &nbsp; / &nbsp; Pune</div><button className="cta" onClick={()=>go(3)}>Your licence journey <ArrowRight/></button></>:
+ stage===2?<><div className="kicker">On the road</div><h2>Make every<br/>turn <em>yours.</em></h2><p>Practise junctions, hill starts and reverse parking with an instructor. Keep track of each skill as you go.</p><div className="spec">{schoolMeta?`${schoolMeta.hours}  /  ${schoolMeta.cars} cars · ${schoolMeta.scooters} scooters · ${schoolMeta.instructors} instructors`:'06:00 – 20:00  /  Pune'}</div><button className="cta" onClick={()=>go(3)}>Your licence journey <ArrowRight/></button></>:
  stage===3?<><div className="kicker">Road to your licence</div><h2>Ready for<br/><em>test day.</em></h2><p>Collect your documents, take a practice test and apply for your learner’s licence.</p>
  <div className="rules"><div><strong>30</strong> days<br/>Minimum wait for the driving test</div><div><strong>6</strong> months<br/>Learner’s licence validity</div></div>
- <button className="cta" onClick={()=>go(4)}>Start learning <ArrowUpRight/></button></>:<Enquiry trial={trial}/>}
+ <button className="cta" onClick={()=>go(4)}>Start learning <ArrowUpRight/></button></>:<Enquiry trial={trial} courseList={courseList}/>}
  </main>
  <div className="clock"><Sunrise size={18}/><span>{['06:00','06:09','06:24','06:36','06:45'][stage]} AM</span> IST</div>
  <footer>

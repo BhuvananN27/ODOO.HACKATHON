@@ -1,0 +1,172 @@
+import { it, expect, beforeAll, afterAll } from "vitest";
+import { createApp } from "./app";
+import { utc } from "../../packages/shared/rules";
+
+const today = "2028-03-01";
+const ms = utc(today, "08:00");
+let api: Awaited<ReturnType<typeof createApp>>;
+let adminCookie = "";
+let ownerCookie = "";
+let learnerCookie = "";
+
+async function req(
+  path: string,
+  cookie = "",
+  payload?: object,
+  expected = 200,
+) {
+  const r = await api.inject({
+    url: "/api/v1" + path,
+    headers: { cookie },
+    method: payload ? "POST" : "GET",
+    payload,
+  });
+  expect(r.statusCode, path + " " + r.body.slice(0, 300)).toBe(expected);
+  return { json: r.json(), cookie: r.cookies[0] ? "fg=" + r.cookies[0].value : "" };
+}
+
+beforeAll(async () => {
+  api = await createApp(":memory:", () => ms);
+  adminCookie = (await req("/demo-login", "", { role: "admin" })).cookie;
+  ownerCookie = (await req("/demo-login", "", { role: "owner" })).cookie;
+  learnerCookie = (await req("/demo-login", "", { role: "learner" })).cookie;
+});
+
+afterAll(async () => {
+  await api.close();
+});
+
+it("exposes public courses and fleet counts without leaking PII", async () => {
+  const { json } = await req("/public/courses");
+  expect(json.courses).toHaveLength(4);
+  expect(json.school.cars).toBeGreaterThanOrEqual(1);
+  expect(json.school.scooters).toBeGreaterThanOrEqual(1);
+  expect(json.school.instructors).toBe(10);
+  expect(json.demoMode).toBe(true);
+});
+
+it("registers a real learner account in SQLite and allows normal sign-in", async () => {
+  const reg = await req("/register", "", {
+    name: "Rohan Verma",
+    email: "rohan.verma@example.com",
+    phone: "9876543210",
+    password: "StrongPassword9",
+    courseId: 2,
+    address: "Baner, Pune",
+  });
+  expect(reg.json.role).toBe("learner");
+  expect(reg.json.hash).toBeUndefined();
+  expect(reg.cookie).toContain("fg=");
+
+  // Duplicate email rejected
+  await req(
+    "/register",
+    "",
+    {
+      name: "Duplicate",
+      email: "rohan.verma@example.com",
+      phone: "9876543211",
+      password: "StrongPassword9",
+      courseId: 2,
+    },
+    409,
+  );
+
+  // Can sign in later via standard /login
+  const loginRes = await req("/login", "", {
+    email: "rohan.verma@example.com",
+    password: "StrongPassword9",
+  });
+  expect(loginRes.json.name).toBe("Rohan Verma");
+});
+
+it("enforces RBAC on /users and allows creating a real linked instructor account", async () => {
+  await req("/users", "", undefined, 401);
+  await req("/users", learnerCookie, undefined, 403);
+
+  const list = (await req("/users", adminCookie)).json;
+  expect(list.length).toBeGreaterThanOrEqual(5);
+  expect(list.every((u: any) => u.hash === undefined)).toBe(true);
+
+  // Admin cannot create an owner account
+  await req(
+    "/users",
+    adminCookie,
+    {
+      name: "Bad Owner",
+      email: "bad.owner@example.com",
+      password: "StrongPassword9",
+      role: "owner",
+    },
+    403,
+  );
+
+  // Admin creates real login for Instructor #2
+  const inst = (
+    await req("/users", adminCookie, {
+      name: "Sachin Patil Real",
+      email: "sachin2@example.com",
+      password: "StrongPassword9",
+      role: "instructor",
+      instructorId: 2,
+    })
+  ).json;
+  expect(inst.instructorId).toBe(2);
+  expect(inst.hash).toBeUndefined();
+
+  // Instructor #2 logs in and views their own instructor dashboard
+  const instCookie = (
+    await req("/login", "", {
+      email: "sachin2@example.com",
+      password: "StrongPassword9",
+    })
+  ).cookie;
+  const dash = (await req("/instructor/dashboard", instCookie)).json;
+  expect(dash.profile.id).toBe(2);
+
+  // Password reset works and invalidates old password
+  await req(
+    `/users/${inst.id}/password`,
+    adminCookie,
+    { password: "NewPassword123" },
+    200,
+  );
+  await req(
+    "/login",
+    "",
+    { email: "sachin2@example.com", password: "StrongPassword9" },
+    401,
+  );
+  await req("/login", "", {
+    email: "sachin2@example.com",
+    password: "NewPassword123",
+  });
+
+  // Owner can create another owner account
+  await req("/users", ownerCookie, {
+    name: "Co Owner",
+    email: "coowner@example.com",
+    password: "StrongPassword9",
+    role: "owner",
+  });
+});
+
+it("disables demo-login when DISABLE_DEMO_BUTTONS=1", async () => {
+  const prev = process.env.DISABLE_DEMO_BUTTONS;
+  process.env.DISABLE_DEMO_BUTTONS = "1";
+  const prodApp = await createApp(":memory:", () => ms);
+  try {
+    const pub = await prodApp.inject({ url: "/api/v1/public/courses" });
+    expect(pub.json().demoMode).toBe(false);
+    const demo = await prodApp.inject({
+      method: "POST",
+      url: "/api/v1/demo-login",
+      payload: { role: "admin" },
+    });
+    expect(demo.statusCode).toBe(404);
+  } finally {
+    if (prev === undefined) delete process.env.DISABLE_DEMO_BUTTONS;
+    else process.env.DISABLE_DEMO_BUTTONS = prev;
+    await prodApp.close();
+  }
+});

@@ -20,6 +20,7 @@ import {
   Route,
   UserRoundCheck,
   ShieldAlert,
+  UserPlus,
   X,
 } from "lucide-react";
 import {
@@ -48,6 +49,7 @@ const staff = {
   fines: ["Fine tracing", TrafficCone],
   billing: ["Billing", Wallet],
   outbox: ["Outbox", Send],
+  accounts: ["Accounts", UserPlus],
   audit: ["Audit log", ClipboardList],
 };
 const personal = {
@@ -81,64 +83,323 @@ function Wordmark() {
 }
 function Login({
   login,
+  register,
+  demoLogin,
   error,
   busy,
 }: {
   login: (data: Row) => void;
+  register: (data: Row) => void;
+  demoLogin: (role: string) => void;
   error: string;
   busy: boolean;
 }) {
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const catalog = useQuery({
+    queryKey: ["public-courses"],
+    queryFn: () => api("public/courses").catch(() => null),
+    staleTime: 60000,
+    retry: false,
+  });
+  const demoMode = catalog.data?.demoMode !== false;
+  const courseOptions: Row[] = catalog.data?.courses ?? [
+    { id: 1, name: "Two-Wheeler" },
+    { id: 2, name: "Car Learner" },
+    { id: 3, name: "Car + Licence" },
+    { id: 4, name: "Refresher" },
+  ];
   return (
     <div className="op-login">
       <section>
         <Wordmark />
         <div>
           <div className="op-kicker">First light / Pune</div>
-          <h1>Welcome back.</h1>
-          <form onSubmit={(e) => login(dataOf(e))}>
-            <label>
-              Email
-              <input
-                type="email"
-                name="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                name="password"
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            {error && <Warning>{error}</Warning>}
-            <button className="op-hot" disabled={busy}>
-              <KeyRound size={18} />
-              Sign in <ArrowRight size={18} />
+          <h1>{mode === "signin" ? "Welcome back." : "Create account."}</h1>
+          <div className="op-tabs">
+            <button
+              type="button"
+              aria-pressed={mode === "signin"}
+              onClick={() => setMode("signin")}
+            >
+              Sign in
             </button>
-          </form>
+            <button
+              type="button"
+              aria-pressed={mode === "signup"}
+              onClick={() => setMode("signup")}
+            >
+              Sign up
+            </button>
+          </div>
+          {mode === "signin" ? (
+            <form onSubmit={(e) => login(dataOf(e))}>
+              <label>
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  autoComplete="current-password"
+                />
+              </label>
+              {error && <Warning>{error}</Warning>}
+              <button className="op-hot" disabled={busy}>
+                <KeyRound size={18} />
+                Sign in <ArrowRight size={18} />
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                const d = dataOf(e);
+                register({ ...d, courseId: +d.courseId });
+              }}
+            >
+              <label>
+                Full name
+                <input
+                  name="name"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  autoComplete="name"
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="email"
+                />
+              </label>
+              <label>
+                Mobile number
+                <input
+                  type="tel"
+                  name="phone"
+                  required
+                  placeholder="10 digits"
+                  autoComplete="tel"
+                />
+              </label>
+              <label>
+                Course interest
+                <select name="courseId" defaultValue="2">
+                  {courseOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Pick-up address (optional)
+                <input name="address" maxLength={300} />
+              </label>
+              <label>
+                Password (min 8 characters)
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+              </label>
+              {error && <Warning>{error}</Warning>}
+              <button className="op-hot" disabled={busy}>
+                <UserPlus size={18} />
+                Create learner account <ArrowRight size={18} />
+              </button>
+            </form>
+          )}
         </div>
         <a href="#home">← Return to school</a>
       </section>
       <section>
-        <div className="op-kicker">Demo access</div>
-        <h2>Choose a role</h2>
-        <p>Try a sample account with saved school data.</p>
-        {Object.keys(nav).map((role) => (
-          <button
-            key={role}
-            className="op-item"
-            disabled={busy}
-            onClick={() =>
-              login({ email: role + "@firstgear.test", password: "FirstGear!" })
-            }
-          >
-            {words(role)} <ArrowRight size={17} />
-          </button>
+        <div className="op-kicker">Database access</div>
+        <h2>{demoMode ? "Try a role" : "Staff & learner access"}</h2>
+        <p>
+          {demoMode
+            ? "Sign in with your real account on the left, or toggle the seeded demo accounts below."
+            : "New learners can create an account on the left. Instructors, parents, and staff are provisioned by Admin under Accounts."}
+        </p>
+        {demoMode && (
+          <details open>
+            <summary>Demo accounts (toggle)</summary>
+            {Object.keys(nav).map((role) => (
+              <button
+                key={role}
+                className="op-item"
+                disabled={busy}
+                onClick={() => demoLogin(role)}
+              >
+                {words(role)} <ArrowRight size={17} />
+              </button>
+            ))}
+          </details>
+        )}
+      </section>
+    </div>
+  );
+}
+function Accounts() {
+  const { s, me, post } = useDesk();
+  const client = useQueryClient();
+  const [role, setRole] = useState("instructor");
+  const [resetId, setResetId] = useState<number | null>(null);
+  const usersQuery = useQuery({
+    queryKey: ["opusers", me?.id],
+    queryFn: () => api("users"),
+    retry: false,
+  });
+  const rows: Row[] = usersQuery.data ?? [];
+  return (
+    <div className="op-columns">
+      <section>
+        <h3>Database accounts ({rows.length})</h3>
+        {usersQuery.isError && <Warning>{usersQuery.error.message}</Warning>}
+        {rows.map((u) => (
+          <article className="op-log" key={u.id}>
+            <div className="op-bar">
+              <div>
+                <strong>{u.name}</strong>
+                <small>
+                  {u.email} · {words(u.role)}
+                  {u.instructorId ? ` · Instructor #${u.instructorId}` : ""}
+                  {u.learnerId ? ` · Learner #${u.learnerId}` : ""}
+                </small>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetId(resetId === u.id ? null : u.id)}
+              >
+                {resetId === u.id ? "Cancel" : "Reset password"}
+              </button>
+            </div>
+            {resetId === u.id && (
+              <form
+                onSubmit={async (e) => {
+                  const d = dataOf(e);
+                  if (
+                    await post(
+                      `users/${u.id}/password`,
+                      { password: d.password },
+                      "Password updated",
+                    )
+                  )
+                    setResetId(null);
+                }}
+              >
+                <label>
+                  New password (min 8 chars)
+                  <input
+                    type="password"
+                    name="password"
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+                <button className="op-hot" type="submit">
+                  Save password
+                </button>
+              </form>
+            )}
+          </article>
         ))}
+      </section>
+      <section className="op-panel">
+        <h2>Create account</h2>
+        <p>Add a real database login for an instructor, learner, parent, or staff member.</p>
+        <form
+          onSubmit={async (e) => {
+            const form = e.currentTarget;
+            const d = dataOf(e);
+            const payload: Row = {
+              name: d.name,
+              email: d.email,
+              password: d.password,
+              role,
+            };
+            if (role === "instructor") payload.instructorId = +d.instructorId;
+            if (role === "learner" || role === "parent")
+              payload.learnerId = +d.learnerId;
+            const res = await post("users", payload, "Account created in database");
+            if (res) {
+              form.reset();
+              void client.invalidateQueries({ queryKey: ["opusers"] });
+            }
+          }}
+        >
+          <label>
+            Role
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="instructor">Instructor</option>
+              <option value="learner">Learner</option>
+              <option value="parent">Parent</option>
+              <option value="admin">Admin</option>
+              {me.role === "owner" && <option value="owner">Owner</option>}
+            </select>
+          </label>
+          {role === "instructor" && (
+            <label>
+              Link to instructor profile
+              <select name="instructorId" required>
+                {s.instructors.map((i: Row) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} ({i.start}–{i.end})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(role === "learner" || role === "parent") && (
+            <label>
+              Link to learner profile
+              <select name="learnerId" required>
+                {s.learners.map((l: Row) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} · {l.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Full name
+            <input name="name" required minLength={2} maxLength={80} />
+          </label>
+          <label>
+            Email
+            <input type="email" name="email" required autoComplete="off" />
+          </label>
+          <label>
+            Password (min 8 chars)
+            <input
+              type="password"
+              name="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+            />
+          </label>
+          <button className="op-hot" type="submit">
+            <UserPlus size={18} />
+            Create account
+          </button>
+        </form>
       </section>
     </div>
   );
@@ -232,7 +493,12 @@ export default function Ops() {
     setBusy(true);
     try {
       const r = await api(path, body);
-      if (path === "login" || path === "logout") {
+      if (
+        path === "login" ||
+        path === "register" ||
+        path === "demo-login" ||
+        path === "logout"
+      ) {
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
         client.setQueryData(["opauth"], path === "logout" ? null : r);
@@ -266,6 +532,7 @@ export default function Ops() {
     payroll: Payroll,
     reports: Report,
     outbox: Log,
+    accounts: Accounts,
     audit: Log,
   };
   const Page = pages[key],
@@ -295,6 +562,8 @@ export default function Ops() {
             busy={busy}
             error={error}
             login={(d) => void post("login", d)}
+            register={(d) => void post("register", d)}
+            demoLogin={(role) => void post("demo-login", { role })}
           />
         ) : (
           <>

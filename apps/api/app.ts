@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
-import { hash, add, type User } from "./data";
+import { courses, hash, add, type User } from "./data";
 import { report, view, staff, reminders } from "./views";
 import { clock, pay } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
@@ -44,6 +44,7 @@ export async function createApp(path?: string, now = Date.now) {
   await app.register(rateLimit, { global: false });
   const sessions = new Map<string, { id: number; expiry: number }>();
   const base = "/api/v1";
+  const demoEnabled = process.env.DISABLE_DEMO_BUTTONS !== "1";
   const distDir = resolve(process.env.WEB_DIST || "apps/web/dist");
   const serveWeb =
     process.env.SERVE_WEB !== "0" && existsSync(join(distDir, "index.html"));
@@ -88,21 +89,42 @@ export async function createApp(path?: string, now = Date.now) {
     }
   });
   app.get(base + "/health", async () => ({ ok: true, time: clock(now()) }));
+  app.get(base + "/public/courses", async () => {
+    const s = school.read();
+    return {
+      demoMode: demoEnabled,
+      school: {
+        name: "FirstGear",
+        city: "Pune, India",
+        hours: "06:00 – 20:00",
+        cars: s.vehicles.filter((v) => v.type === "car" && v.status !== "retired").length,
+        scooters: s.vehicles.filter((v) => v.type === "scooter" && v.status !== "retired").length,
+        instructors: s.instructors.length,
+      },
+      courses: courses.map((c) => ({
+        id: c.id,
+        name: c.name,
+        price: c.price,
+        minutes: c.minutes,
+        count: c.count,
+        type: c.type,
+        info:
+          c.id === 1
+            ? "Scooter handling, balance and a road signs class."
+            : c.id === 2
+              ? "Dual-control car, home pick-up, theory and four simulator sessions."
+              : c.id === 3
+                ? "Everything in Car Learner plus licence forms, RTO booking and your test-day car."
+                : "One hour of focused practice for full licence holders.",
+      })),
+    };
+  });
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
-  app.post(base + "/login", limits, async (req, res) => {
-    const { email, password } = z
-      .object({ email: z.email(), password: z.string().max(128) })
-      .parse(req.body);
-    const row = school
-      .read()
-      .users.find((u) => u.email === email.toLowerCase());
-    const check = hash(password, row?.hash.split(":")[0]);
-    requireThat(
-      row && timingSafeEqual(Buffer.from(check), Buffer.from(row.hash)),
-      "Check your email and password",
-      401,
-    );
-    const { hash: unused, ...user } = row;
+  function issueSession(
+    req: { protocol: string; headers: Record<string, unknown> },
+    res: any,
+    user: User,
+  ) {
     const key = randomBytes(32).toString("hex");
     sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
     const isHttps =
@@ -120,6 +142,103 @@ export async function createApp(path?: string, now = Date.now) {
         maxAge: 43200,
       })
       .send(user);
+  }
+  app.post(base + "/demo-login", limits, async (req, res) => {
+    requireThat(demoEnabled, "Demo login is disabled", 404);
+    const { role } = z
+      .object({
+        role: z.enum(["admin", "owner", "instructor", "learner", "parent"]),
+      })
+      .parse(req.body);
+    const row = school.read().users.find((u) => u.role === role);
+    requireThat(row, "No account found for this role", 404);
+    const { hash: unused, ...user } = row;
+    return issueSession(req, res, user);
+  });
+  app.post(
+    base + "/register",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (req, res) => {
+      const p = z
+        .object({
+          name: z.string().trim().min(2).max(80),
+          email: z.email().transform((x) => x.toLowerCase()),
+          phone: z
+            .string()
+            .trim()
+            .regex(/^[+\d\s()-]{7,24}$/)
+            .refine((x) => x.replace(/\D/g, "").length >= 7),
+          password: z.string().min(8).max(128),
+          courseId: id.max(4).default(2),
+          address: z.string().trim().max(300).default(""),
+        })
+        .parse(req.body);
+      const today = clock(now()).today;
+      const created = school.change((state) => {
+        requireThat(
+          !state.users.some((u) => u.email === p.email),
+          "An account with this email already exists",
+          409,
+        );
+        const enquiry = add(state.enquiries, {
+          name: p.name,
+          phone: p.phone,
+          courseId: p.courseId,
+          channel: "Web",
+          time: "07:00",
+          address: p.address,
+          hasLL: false,
+          trial: true,
+          status: "Trial",
+          date: today,
+        });
+        const learnerRow = add(state.learners, {
+          name: p.name,
+          phone: p.phone,
+          address: p.address,
+          time: "07:00",
+          courseId: p.courseId,
+          enquiryId: enquiry.id,
+          enrolled: false,
+          date: today,
+          fullLicence: false,
+        });
+        enquiry.learnerId = learnerRow.id;
+        const account = add(state.users, {
+          name: p.name,
+          email: p.email,
+          role: "learner" as const,
+          learnerId: learnerRow.id,
+          hash: hash(p.password),
+        });
+        add(state.audit, {
+          date: today,
+          time: clock(now()).now,
+          actor: p.name,
+          action: "/register",
+          detail: JSON.stringify({ userId: account.id, learnerId: learnerRow.id }),
+        });
+        const { hash: unused, ...user } = account;
+        return user;
+      });
+      return issueSession(req, res, created);
+    },
+  );
+  app.post(base + "/login", limits, async (req, res) => {
+    const { email, password } = z
+      .object({ email: z.email(), password: z.string().max(128) })
+      .parse(req.body);
+    const row = school
+      .read()
+      .users.find((u) => u.email === email.toLowerCase());
+    const check = hash(password, row?.hash.split(":")[0]);
+    requireThat(
+      row && timingSafeEqual(Buffer.from(check), Buffer.from(row.hash)),
+      "Check your email and password",
+      401,
+    );
+    const { hash: unused, ...user } = row;
+    return issueSession(req, res, user);
   });
   app.post(base + "/logout", async (req, res) => {
     const key = req.unsignCookie(req.cookies.fg || "").value;
@@ -167,6 +286,98 @@ export async function createApp(path?: string, now = Date.now) {
           role: "learner" as const,
         };
         requireThat(actor.role !== "parent" || publicForm, "Read only", 403);
+        if (route === "/users") {
+          requireThat(staff(actor), "Office access required", 403);
+          const p = z
+            .object({
+              name: z.string().trim().min(2).max(80),
+              email: z.email().transform((x) => x.toLowerCase()),
+              password: z.string().min(8).max(128),
+              role: z.enum([
+                "admin",
+                "owner",
+                "instructor",
+                "learner",
+                "parent",
+              ]),
+              instructorId: id.optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          requireThat(
+            p.role !== "owner" || actor.role === "owner",
+            "Only an owner can create another owner account",
+            403,
+          );
+          return school.change((state) => {
+            requireThat(
+              !state.users.some((u) => u.email === p.email),
+              "An account with this email already exists",
+              409,
+            );
+            if (p.role === "instructor") {
+              requireThat(
+                p.instructorId &&
+                  state.instructors.some((i) => i.id === p.instructorId),
+                "Select a valid instructor profile",
+                400,
+              );
+            }
+            if (p.role === "learner" || p.role === "parent") {
+              requireThat(
+                p.learnerId &&
+                  state.learners.some((l) => l.id === p.learnerId),
+                "Select a valid learner profile",
+                400,
+              );
+            }
+            const created = add(state.users, {
+              name: p.name,
+              email: p.email,
+              role: p.role,
+              instructorId: p.role === "instructor" ? p.instructorId : undefined,
+              learnerId:
+                p.role === "learner" || p.role === "parent"
+                  ? p.learnerId
+                  : undefined,
+              hash: hash(p.password),
+            });
+            add(state.audit, {
+              date: c.today,
+              time: c.now,
+              actor: actor.name,
+              action: "/users",
+              detail: JSON.stringify({ id: created.id, role: created.role }),
+            });
+            const { hash: unused, ...safeUser } = created;
+            return safeUser;
+          });
+        }
+        if (route.startsWith("/users/") && route.endsWith("/password")) {
+          requireThat(staff(actor), "Office access required", 403);
+          const targetId = id.parse(route.split("/")[2]);
+          const { password } = z
+            .object({ password: z.string().min(8).max(128) })
+            .parse(req.body);
+          return school.change((state) => {
+            const target = state.users.find((u) => u.id === targetId);
+            requireThat(target, "Account not found", 404);
+            requireThat(
+              target.role !== "owner" || actor.role === "owner",
+              "Only an owner can reset an owner password",
+              403,
+            );
+            target.hash = hash(password);
+            add(state.audit, {
+              date: c.today,
+              time: c.now,
+              actor: actor.name,
+              action: route,
+              detail: JSON.stringify({ id: target.id }),
+            });
+            return { ok: true, id: target.id };
+          });
+        }
         return school.change((state) => {
           const inst = handleInstructorPost(state, actor, c, ms, route, req.body);
           const result = inst
@@ -216,6 +427,9 @@ export async function createApp(path?: string, now = Date.now) {
           .send(Buffer.from(data, "base64"));
       }
       requireThat(staff(user), "Office access required", 403);
+      if (route === "/users") {
+        return s.users.map(({ hash: unused, ...u }) => u);
+      }
       if (route === "/analytics/summary")
         return report(
           s,
