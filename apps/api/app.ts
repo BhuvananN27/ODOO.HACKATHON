@@ -821,6 +821,80 @@ export async function createApp(path?: string, now = Date.now) {
       if (instGet !== null) return instGet;
       const offGet = handleOfficerGet(s, user, c, route, req.query);
       if (offGet !== null) return offGet;
+      if (route === "/learner/instructor-location") {
+        requireThat(
+          user.role === "learner" || user.role === "parent" || staff(user),
+          "Learner access required",
+          403,
+        );
+        const q = z
+          .object({ lessonId: id.optional() })
+          .parse(req.query ?? {});
+        const lesson = q.lessonId
+          ? s.lessons.find((l) => l.id === q.lessonId)
+          : s.lessons
+              .filter(
+                (l) =>
+                  l.learnerId === user.learnerId &&
+                  l.status === "scheduled" &&
+                  l.date === c.today,
+              )
+              .sort((a, b) => a.time.localeCompare(b.time))[0];
+        if (!lesson && !q.lessonId) {
+          return {
+            lessonId: null,
+            trackingAllowed: false,
+            live: null,
+          };
+        }
+        requireThat(lesson, "Lesson not found", 404);
+        requireThat(
+          staff(user) || lesson.learnerId === user.learnerId,
+          "You cannot track another learner's session",
+          403,
+        );
+        const trackingAllowed =
+          lesson.date === c.today && lesson.status === "scheduled";
+        const instructor = s.instructors.find(
+          (i) => i.id === lesson.instructorId,
+        );
+        const vehicle = s.vehicles.find((v) => v.id === lesson.vehicleId);
+        const learner = s.learners.find((l) => l.id === lesson.learnerId);
+        const loc = trackingAllowed
+          ? (s.instructorLocations ?? []).find(
+              (x) =>
+                x.instructorId === lesson.instructorId &&
+                x.sharing &&
+                x.lat !== null &&
+                x.lng !== null,
+            )
+          : undefined;
+        return {
+          lessonId: lesson.id,
+          date: lesson.date,
+          time: lesson.time,
+          minutes: lesson.minutes,
+          status: lesson.status,
+          pickup: lesson.pickup,
+          instructorId: lesson.instructorId,
+          instructorName: instructor?.name ?? "Instructor",
+          vehicleName: vehicle?.name ?? "Training vehicle",
+          destinationAddress:
+            lesson.kind === "test"
+              ? "RTO Pune"
+              : lesson.pickup
+                ? learner?.address ?? ""
+                : "Kothrud, Pune",
+          trackingAllowed,
+          live: loc
+            ? {
+                lat: loc.lat,
+                lng: loc.lng,
+                updatedAt: loc.updatedAt,
+              }
+            : null,
+        };
+      }
       if (route.startsWith("/documents/")) {
         const d = s.documents.find(
           (x) => x.id === id.parse(route.split("/")[2]),

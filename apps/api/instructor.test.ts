@@ -204,3 +204,120 @@ it("enforces <3h late cancellation penalty and >=3h balance preservation for ins
     futureLesson.learnerId === 1 ? learner1Before + 1 : learner1Before,
   );
 });
+
+it("scopes instructor live location strictly to assigned learners on lesson day", async () => {
+  const fresh = await createApp(":memory:", () => utc(today, "06:00"));
+  try {
+    const inject = async (
+      path: string,
+      cookie = "",
+      payload?: object,
+      expected = 200,
+    ) => {
+      const r = await fresh.inject({
+        url: "/api/v1" + path,
+        headers: { cookie },
+        method: payload ? "POST" : "GET",
+        payload,
+      });
+      expect(r.statusCode, path + " " + r.body.slice(0, 300)).toBe(expected);
+      return r.json();
+    };
+    const signIn = async (role: string) => {
+      const r = await fresh.inject({
+        url: "/api/v1/login",
+        method: "POST",
+        payload: { email: role + "@firstgear.test", password: "FirstGear!" },
+      });
+      expect(r.statusCode).toBe(200);
+      return "fg=" + r.cookies[0].value;
+    };
+
+    const adm = await signIn("admin");
+    const inst = await signIn("instructor");
+    const lrn = await signIn("learner");
+    const par = await signIn("parent");
+
+    // Non-instructors cannot publish GPS coordinates
+    await inject(
+      "/instructor/location",
+      lrn,
+      { sharing: true, lat: 18.51, lng: 73.82 },
+      403,
+    );
+    // Missing coords when sharing=true fails validation
+    await inject("/instructor/location", inst, { sharing: true }, 400);
+
+    // Instructor shares valid Pune GPS coordinates
+    const shared = await inject("/instructor/location", inst, {
+      sharing: true,
+      lat: 18.515,
+      lng: 73.835,
+    });
+    expect(shared.sharing).toBe(true);
+    expect(shared.lat).toBe(18.515);
+
+    const lrnState = await inject("/state", lrn);
+    const todayLesson = lrnState.lessons.find(
+      (l: any) =>
+        l.date === today && l.status === "scheduled" && l.instructorId === 1,
+    );
+    const futureLesson = lrnState.lessons.find(
+      (l: any) => l.date > today && l.status === "scheduled",
+    );
+    expect(todayLesson).toBeTruthy();
+
+    // Assigned learner & parent can see live coordinates on lesson day
+    const lrnTrack = await inject(
+      `/learner/instructor-location?lessonId=${todayLesson.id}`,
+      lrn,
+    );
+    expect(lrnTrack.trackingAllowed).toBe(true);
+    expect(lrnTrack.live.lat).toBe(18.515);
+    expect(lrnTrack.live.lng).toBe(73.835);
+
+    const parTrack = await inject(
+      `/learner/instructor-location?lessonId=${todayLesson.id}`,
+      par,
+    );
+    expect(parTrack.trackingAllowed).toBe(true);
+    expect(parTrack.live.lng).toBe(73.835);
+
+    // Future lesson day MUST NOT expose instructor live coordinates
+    if (futureLesson) {
+      const futureTrack = await inject(
+        `/learner/instructor-location?lessonId=${futureLesson.id}`,
+        lrn,
+      );
+      expect(futureTrack.trackingAllowed).toBe(false);
+      expect(futureTrack.live).toBeNull();
+    }
+
+    // Another learner's lesson returns 403
+    const admState = await inject("/state", adm);
+    const otherLesson = admState.lessons.find(
+      (l: any) => l.learnerId !== lrnState.user.learnerId,
+    );
+    if (otherLesson) {
+      await inject(
+        `/learner/instructor-location?lessonId=${otherLesson.id}`,
+        lrn,
+        undefined,
+        403,
+      );
+    }
+
+    // Stopping GPS sharing clears live coordinates for the learner immediately
+    const stopped = await inject("/instructor/location", inst, {
+      sharing: false,
+    });
+    expect(stopped.sharing).toBe(false);
+    const afterStop = await inject(
+      `/learner/instructor-location?lessonId=${todayLesson.id}`,
+      lrn,
+    );
+    expect(afterStop.live).toBeNull();
+  } finally {
+    await fresh.close();
+  }
+});

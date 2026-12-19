@@ -80,6 +80,13 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** at `1440`, `768`, and `390` (exit `0`, zero `pageerror`, zero HTTP `>= 400`, zero horizontal overflow).
 - Visually inspected `Learner1440-lo.png`, `Learner768-lo.png`, `Learner390-lo.png`, `Parent1440-lo.png`, `Instructor1440-lo.png`, and `Instructor390-lo.png`: confirmed unclipped `06:30` pills on desktop/tablet (`Learner1440-lo.png` amber, `Parent1440-lo.png` green, `Instructor1440-lo.png` amber) and cohesive amber route/pin map styling in dark mode across Learner, Parent, and Instructor.
 
+## 2026-12-20 Learner Redesign & Live Instructor Tracking QA
+- `npm test` (`vitest run`): **PASSED** — 6 test files, **56/56 tests** in `4.20s` (including `scopes instructor live location strictly to assigned learners on lesson day` in `apps/api/instructor.test.ts`).
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `5.81s` (`2,339` modules).
+- `npx tsx apps/web/src/ops/verify.mjs` (pre-lesson-day polish pass): **PASSED** at `1440`, `768`, and `390` (exit `0`, zero `pageerror`, zero HTTP `>= 400`, zero horizontal overflow).
+- Live tracking Playwright verification (`verify-live-learner.mjs` at `06:00 IST` with instructor GPS seeded via `POST /api/v1/instructor/location`): **PASSED** at `390` and `1440` (`mapVisible: true`, `chipText: 'Live · 3.7 km · ~10m'`, `themeAttr: 'dark'`, `homeToggleCount: 0`, `bnavVisible: true` at `390` / `false` at `1440`, zero overflow).
+- Visual polish fixes applied after first screenshot pass and re-verified: shortened section label to `Live instructor` (no wrapping on `390px`), trimmed redundant timestamp from map chip (`Live · 3.7 km · ~10m` unclipped on `390px`), and replaced stretched SVG circles in `SessionHeroCard` with crisp absolute-positioned CSS dots (`left: 0` / `left: 100%` on a `calc(100% - 12px)` route wrap).
+
 ## 2026-12-19 Fahad Instructor Section Review
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `8.30s` (`2,326` modules).
 - `npm test` (`vitest run`): **PASSED** — 3 test files, **39/39 tests** in `5.02s`:

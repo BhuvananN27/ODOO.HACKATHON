@@ -4,6 +4,7 @@ import {
   type User,
   type Incident,
   type LeaveRequest,
+  type InstructorLocation,
   add,
   courses,
   skills,
@@ -69,7 +70,12 @@ export const curriculumStages = [
 function ensureCollections(s: School) {
   s.incidents ??= [];
   s.leaveRequests ??= [];
-  return { incidents: s.incidents, leaveRequests: s.leaveRequests };
+  s.instructorLocations ??= [];
+  return {
+    incidents: s.incidents,
+    leaveRequests: s.leaveRequests,
+    instructorLocations: s.instructorLocations,
+  };
 }
 
 function skillSummary(s: School, learnerId: number, courseId: number) {
@@ -169,6 +175,17 @@ export function handleInstructorGet(
     "Instructor access required",
     403,
   );
+
+  if (route === "/instructor/location") {
+    const q = z.object({ instructorId: id.optional() }).parse(query ?? {});
+    const targetId =
+      staff(user) && q.instructorId
+        ? q.instructorId
+        : user.instructorId ?? s.instructors[0]?.id;
+    const { instructorLocations } = ensureCollections(s);
+    const row = instructorLocations.find((x) => x.instructorId === targetId);
+    return row ?? { instructorId: targetId ?? null, sharing: false, lat: null, lng: null, updatedAt: null };
+  }
 
   if (route === "/instructor/dashboard") {
     const q = z
@@ -546,6 +563,62 @@ export function handleInstructorPost(
         ...reqRecord,
         affectedCount: affectedLessons.length,
       },
+    };
+  }
+
+  // 4. Instructor live GPS location broadcast (scoped to lesson-day learner view)
+  if (resource === "location" && !key) {
+    const p = z
+      .object({
+        sharing: z.boolean().default(true),
+        lat: z.number().finite().min(-90).max(90).optional(),
+        lng: z.number().finite().min(-180).max(180).optional(),
+        instructorId: id.optional(),
+      })
+      .parse(body);
+
+    const targetId =
+      staff(user) && p.instructorId ? p.instructorId : user.instructorId;
+    requireThat(
+      targetId && s.instructors.some((i) => i.id === targetId),
+      "Instructor profile required",
+      400,
+    );
+    if (p.sharing) {
+      requireThat(
+        p.lat !== undefined && p.lng !== undefined,
+        "Valid latitude and longitude are required when sharing location",
+        400,
+      );
+    }
+
+    const { instructorLocations } = ensureCollections(s);
+    const updatedAt = new Date(ms).toISOString();
+    const record: InstructorLocation = p.sharing
+      ? {
+          instructorId: targetId,
+          lat: p.lat!,
+          lng: p.lng!,
+          updatedAt,
+          sharing: true,
+        }
+      : {
+          instructorId: targetId,
+          lat: null,
+          lng: null,
+          updatedAt,
+          sharing: false,
+        };
+
+    const existingIdx = instructorLocations.findIndex(
+      (x) => x.instructorId === targetId,
+    );
+    if (existingIdx >= 0) instructorLocations[existingIdx] = record;
+    else instructorLocations.push(record);
+
+    return {
+      handled: true,
+      result: record,
     };
   }
 

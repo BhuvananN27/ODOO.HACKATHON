@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Award,
   Bell,
   BookOpen,
   CalendarPlus,
@@ -12,7 +14,9 @@ import {
   Home,
   IdCard,
   LogOut,
+  MapPin,
   Moon,
+  Navigation,
   Plus,
   Route,
   Sparkles,
@@ -27,6 +31,7 @@ import {
   Empty,
   LinkRow,
   Tabs,
+  api,
   dataOf,
   day,
   find,
@@ -242,12 +247,75 @@ function RideBentoCard({
   );
 }
 
+function SessionHeroCard({
+  kicker,
+  title,
+  subtitle,
+  meta,
+  ctaLabel,
+  onCta,
+}: {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  meta: string;
+  ctaLabel?: string;
+  onCta?: () => void;
+}) {
+  return (
+    <section className="fg-l-session-card" aria-label="Current session">
+      <div className="fg-l-session-top">
+        <div className="fg-l-session-copy">
+          <span className="fg-l-session-kicker">{kicker}</span>
+          <h2 className="fg-l-session-title">{title}</h2>
+          <span className="fg-l-session-sub">{subtitle}</span>
+        </div>
+        <span className="fg-l-session-pin" aria-hidden="true">
+          <MapPin size={20} />
+        </span>
+      </div>
+
+      <div className="fg-l-session-route-wrap" aria-hidden="true">
+        <svg
+          className="fg-l-session-route"
+          viewBox="0 0 320 36"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M 0 22 C 106 22, 165 26, 215 16 C 252 9, 286 12, 320 12"
+            fill="none"
+            stroke="var(--t-accent)"
+            strokeWidth="2.8"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeDasharray="6 7"
+          />
+        </svg>
+        <span className="fg-l-route-dot fg-l-route-dot-start" />
+        <span className="fg-l-route-dot fg-l-route-dot-end" />
+      </div>
+
+      <div className="fg-l-session-foot">
+        <span className="fg-l-session-meta">{meta}</span>
+        {ctaLabel && onCta && (
+          <button type="button" className="fg-t-map-cta" onClick={onCta}>
+            {ctaLabel}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function UserPortal({ view }: { view: string }) {
   const { s, me, open, go, post, theme, setTheme } = useDesk();
   const [date, setDate] = useState<string>(s.today);
   const [dayFilter, setDayFilter] = useState("all");
   const [tripFilter, setTripFilter] = useState("all");
   const [quickOpen, setQuickOpen] = useState(false);
+  const [heroModeOverride, setHeroModeOverride] = useState<
+    "auto" | "card" | "map"
+  >("auto");
 
   const p = find(s.learners, me.learnerId);
   const c = p ? find(s.courses, p.courseId) : undefined;
@@ -305,6 +373,31 @@ export function UserPortal({ view }: { view: string }) {
     return { latest, avg, weak, latestHandover };
   }, [lessons]);
 
+  const upcomingForHook = useMemo(
+    () =>
+      lessons.filter(
+        (l) => l.status === "scheduled" && l.date + l.time >= s.today + s.now,
+      ),
+    [lessons, s.today, s.now],
+  );
+  const todayScheduledHook = upcomingForHook.find((l) => l.date === s.today);
+  const spotlightHook = todayScheduledHook ?? upcomingForHook[0] ?? lessons.at(-1);
+  const isLessonDayHook = Boolean(
+    spotlightHook &&
+      spotlightHook.date === s.today &&
+      spotlightHook.status === "scheduled",
+  );
+  const trackingQuery = useQuery({
+    queryKey: ["learner-instructor-location", spotlightHook?.id],
+    queryFn: () =>
+      api(
+        `learner/instructor-location?lessonId=${encodeURIComponent(String(spotlightHook!.id))}`,
+      ),
+    enabled: Boolean(p && spotlightHook && isLessonDayHook),
+    refetchInterval: isLessonDayHook ? 15000 : false,
+    retry: false,
+  });
+
   if (!p) {
     return (
       <div className="fg-t-stack">
@@ -330,7 +423,24 @@ export function UserPortal({ view }: { view: string }) {
   );
   const otherUpcoming = upcoming.filter((l) => l.date !== date);
 
-  const spotlight = upcoming[0] ?? dayLessons[0] ?? lessons.at(-1);
+  const todayScheduled = upcoming.find((l) => l.date === s.today);
+  const spotlight =
+    todayScheduled ?? upcoming[0] ?? dayLessons[0] ?? lessons.at(-1);
+  const isLessonDay = Boolean(
+    spotlight && spotlight.date === s.today && spotlight.status === "scheduled",
+  );
+  const showLiveMap =
+    Boolean(spotlight) &&
+    (heroModeOverride === "map" ||
+      (heroModeOverride === "auto" && isLessonDay));
+  const trackData = trackingQuery.data;
+  const instructorLiveCoords: [number, number] | null =
+    trackData?.live &&
+    typeof trackData.live.lat === "number" &&
+    typeof trackData.live.lng === "number"
+      ? [trackData.live.lat, trackData.live.lng]
+      : null;
+
   const spotlightVehicle = spotlight
     ? find(s.vehicles, spotlight.vehicleId)
     : undefined;
@@ -354,6 +464,12 @@ export function UserPortal({ view }: { view: string }) {
     (best, row) => (!best || row.score > best.score ? row : best),
     undefined,
   );
+  const lessonPoints = doneCount * 100;
+  const quizPoints = attempts.reduce(
+    (sum, a) => sum + Number(a.score || 0) * 10,
+    0,
+  );
+  const totalPoints = lessonPoints + quizPoints;
 
   const monthPrefix = String(s.today).slice(0, 7);
   const filteredTrips = [...lessons].reverse().filter((l) => {
@@ -418,55 +534,106 @@ export function UserPortal({ view }: { view: string }) {
           <div className="fg-t-home-grid">
             <div style={{ display: "grid", gap: 14 }}>
               <div>
-                <p className="fg-t-section-label">
-                  <span>Today&apos;s trip</span>
-                  <small>
-                    {spotlight ? day(spotlight.date) : "Pune · Live map"}
-                  </small>
-                </p>
-                <LiveRouteMap
-                  kicker={
-                    spotlight
-                      ? spotlight.status === "scheduled"
-                        ? `${words(spotlight.kind)} · ${spotlight.time}`
-                        : words(spotlight.status)
-                      : "Ready to drive"
-                  }
-                  title={
-                    spotlight
-                      ? routeLabelOf(spotlight, p)
-                      : "FirstGear Academy, Pune"
-                  }
-                  subtitle={
-                    spotlight
-                      ? `${spotlightVehicle?.name ?? "Training vehicle"}${spotlightInstructor ? ` · ${spotlightInstructor.name}` : ""}`
-                      : "Book your next lesson to see your route here."
-                  }
-                  destinationAddress={mapDestAddress}
-                  destinationLabel={mapDestLabel}
-                  originLabel="Your location"
-                  metaText={
-                    spotlight
-                      ? `${spotlight.time} · ${spotlight.minutes}m`
-                      : "Kothrud · Academy"
-                  }
-                  ctaLabel={
-                    spotlight
-                      ? spotlight.status === "scheduled"
-                        ? "Confirm"
-                        : "Details"
-                      : isLearner
-                        ? "Book"
-                        : undefined
-                  }
-                  onCta={
-                    spotlight
-                      ? () => open("lesson", spotlight.id)
-                      : isLearner
-                        ? () => open("book")
-                        : undefined
-                  }
-                />
+                <div className="fg-t-section-label">
+                  <span>
+                    {showLiveMap
+                      ? "Live instructor"
+                      : isLessonDay
+                        ? "Today's session"
+                        : "Current session"}
+                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {spotlight && (
+                      <button
+                        type="button"
+                        className="fg-t-mode-pill"
+                        aria-pressed={showLiveMap}
+                        onClick={() =>
+                          setHeroModeOverride(showLiveMap ? "card" : "map")
+                        }
+                      >
+                        <Navigation size={11} />
+                        {showLiveMap ? "Session card" : "Live map"}
+                      </button>
+                    )}
+                    <small>
+                      {spotlight ? day(spotlight.date) : "Ready to start"}
+                    </small>
+                  </div>
+                </div>
+
+                {showLiveMap && spotlight ? (
+                  <LiveRouteMap
+                    kicker={
+                      instructorLiveCoords
+                        ? "Live instructor GPS"
+                        : isLessonDay
+                          ? "Today's lesson · Live map"
+                          : "Route preview · Live on lesson day"
+                    }
+                    title={
+                      spotlightInstructor?.name ?? routeLabelOf(spotlight, p)
+                    }
+                    subtitle={`${spotlightVehicle?.name ?? "Training vehicle"} · ${routeLabelOf(spotlight, p)}`}
+                    destinationAddress={mapDestAddress}
+                    destinationLabel={mapDestLabel}
+                    originLabel="Your location"
+                    instructorMode={true}
+                    instructorLive={Boolean(instructorLiveCoords)}
+                    instructorCoords={instructorLiveCoords}
+                    instructorLabel={`${spotlightInstructor?.name ?? "Instructor"}${spotlightVehicle ? ` · ${spotlightVehicle.name}` : ""}`}
+                    instructorUpdatedAt={trackData?.live?.updatedAt ?? null}
+                    metaText={`${spotlight.time} · ${spotlight.minutes}m`}
+                    ctaLabel={
+                      spotlight.status === "scheduled" ? "Confirm" : "Details"
+                    }
+                    onCta={() => open("lesson", spotlight.id)}
+                    ariaLabel="Live instructor location map"
+                  />
+                ) : (
+                  <SessionHeroCard
+                    kicker={
+                      spotlight
+                        ? spotlight.date === s.today
+                          ? "Today's next slot"
+                          : `Next session · ${day(spotlight.date)}`
+                        : "Get started"
+                    }
+                    title={
+                      spotlight
+                        ? spotlightInstructor?.name ?? routeLabelOf(spotlight, p)
+                        : isLearner
+                          ? "Book your first ride"
+                          : "No session scheduled"
+                    }
+                    subtitle={
+                      spotlight
+                        ? `${routeLabelOf(spotlight, p)} · ${spotlightVehicle?.name ?? "Training vehicle"}`
+                        : "Pick a date, time, and dual-control vehicle to begin."
+                    }
+                    meta={
+                      spotlight
+                        ? `${day(spotlight.date)} · ${spotlight.time} · ${spotlightVehicle?.name ?? "Vehicle"}`
+                        : `${c?.name ?? "Course"} · ${p.remaining} lessons left`
+                    }
+                    ctaLabel={
+                      spotlight
+                        ? spotlight.status === "scheduled"
+                          ? "Confirm"
+                          : "Details"
+                        : isLearner
+                          ? "Book"
+                          : undefined
+                    }
+                    onCta={
+                      spotlight
+                        ? () => open("lesson", spotlight.id)
+                        : isLearner
+                          ? () => open("book")
+                          : undefined
+                    }
+                  />
+                )}
               </div>
 
               {/* Primary CTA Banner ("Book a ride" / "View rides") */}
@@ -490,7 +657,7 @@ export function UserPortal({ view }: { view: string }) {
                 </span>
               </button>
 
-              {/* 2-Column Split KPI Cards */}
+              {/* 2-Column Split KPI Cards: Current Lesson & Points */}
               <div className="fg-t-kpis">
                 <button
                   type="button"
@@ -526,17 +693,17 @@ export function UserPortal({ view }: { view: string }) {
                       style={{ color: "var(--t-accent-hi)" }}
                       fill="var(--t-accent-hi)"
                     />
-                    {latestAttempt ? `${latestAttempt.score}/15` : "—"}
+                    {totalPoints.toLocaleString("en-IN")}
                   </strong>
-                  <span>Practice score</span>
+                  <span>Points</span>
                   <small>
-                    {p.ready
-                      ? "Ready for LL test"
-                      : latestAttempt
-                        ? `Best ${bestAttempt?.score ?? latestAttempt.score}/15 · ${attempts.length} try`
+                    {bestAttempt
+                      ? `${bestAttempt.score}/15 best · ${attempts.length} quiz`
+                      : p.ready
+                        ? "Ready for LL test"
                         : isLearner
-                          ? "Tap to take test"
-                          : "In progress"}
+                          ? "Tap to earn quiz points"
+                          : `${doneCount} rides completed`}
                   </small>
                 </button>
               </div>
@@ -680,6 +847,16 @@ export function UserPortal({ view }: { view: string }) {
                     <span>{skillSummary.latestHandover.note}</span>
                   </div>
                 )}
+
+                <div className="fg-t-points-note">
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <Award size={14} style={{ color: "var(--t-accent-hi)" }} />
+                    {totalPoints.toLocaleString("en-IN")} pts total
+                  </span>
+                  <span>
+                    {lessonPoints} rides + {quizPoints} quiz
+                  </span>
+                </div>
               </section>
             </div>
           </div>
@@ -1079,8 +1256,8 @@ export function UserPortal({ view }: { view: string }) {
           <section className="fg-t-summary-dark" aria-label="Course summary">
             <div className="fg-t-summary-cols">
               <div>
-                <strong>{doneCount}</strong>
-                <span>Rides done</span>
+                <strong>{totalPoints.toLocaleString("en-IN")}</strong>
+                <span>Points earned</span>
               </div>
               <div>
                 <strong>{courseTotal ? p.remaining : "—"}</strong>
@@ -1095,7 +1272,9 @@ export function UserPortal({ view }: { view: string }) {
               <i style={{ width: `${progressPct}%` }} />
             </div>
             <div className="fg-t-dark-foot">
-              <span>Course progress: {progressPct}%</span>
+              <span>
+                {doneCount} rides done · {progressPct}% course progress
+              </span>
               <span>{p.stage}</span>
             </div>
           </section>

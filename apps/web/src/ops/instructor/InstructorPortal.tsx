@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   Clock3,
   Copy,
   Home,
+  LocateFixed,
   LogOut,
   Moon,
   Plus,
@@ -694,6 +695,68 @@ export function InstructorPortal({ view }: { view: string }) {
   const [leaveTo, setLeaveTo] = useState<string>(plus(s.today, 1));
   const [leaveReason, setLeaveReason] = useState("");
 
+  // Optional live GPS sharing for lesson-day learner map tracking
+  const [sharingGps, setSharingGps] = useState(false);
+  const watchRef = useRef<number | null>(null);
+  const lastPingRef = useRef<number>(0);
+
+  const stopGpsShare = (notifyUser = false) => {
+    if (watchRef.current !== null && typeof navigator !== "undefined") {
+      navigator.geolocation?.clearWatch(watchRef.current);
+      watchRef.current = null;
+    }
+    setSharingGps(false);
+    void api("instructor/location", { sharing: false }).catch(() => null);
+    if (notifyUser) notify("Live GPS sharing stopped");
+  };
+
+  const toggleGpsShare = () => {
+    if (sharingGps) {
+      stopGpsShare(true);
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      notify("Browser GPS is unavailable on this device");
+      return;
+    }
+    setSharingGps(true);
+    lastPingRef.current = 0;
+    const sendPos = (pos: GeolocationPosition) => {
+      const now = Date.now();
+      if (now - lastPingRef.current < 10000) return;
+      lastPingRef.current = now;
+      void api("instructor/location", {
+        sharing: true,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      }).catch(() => null);
+    };
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        sendPos(pos);
+        notify("Sharing live GPS with today's learners");
+      },
+      () => {
+        stopGpsShare(false);
+        notify("Location permission denied");
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+    watchRef.current = navigator.geolocation.watchPosition(sendPos, () => {}, {
+      enableHighAccuracy: true,
+      maximumAge: 10000,
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (watchRef.current !== null && typeof navigator !== "undefined") {
+        navigator.geolocation?.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+    };
+  }, []);
+
   const dashboard = useQuery({
     queryKey: ["instructor-dashboard", me?.instructorId, date, month],
     queryFn: () =>
@@ -940,14 +1003,25 @@ export function InstructorPortal({ view }: { view: string }) {
             <div style={{ display: "grid", gap: 14 }}>
               {/* Live Leaflet Route Map Card ("Today's trip") */}
               <div>
-                <p className="fg-t-section-label">
+                <div className="fg-t-section-label">
                   <span>Today&apos;s trip</span>
-                  <small>
-                    {spotlightLesson
-                      ? day(spotlightLesson.date)
-                      : "Pune · Live map"}
-                  </small>
-                </p>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="fg-t-mode-pill"
+                      aria-pressed={sharingGps}
+                      onClick={toggleGpsShare}
+                    >
+                      <LocateFixed size={12} />
+                      {sharingGps ? "Live GPS on" : "Share GPS"}
+                    </button>
+                    <small>
+                      {spotlightLesson
+                        ? day(spotlightLesson.date)
+                        : "Pune · Live map"}
+                    </small>
+                  </div>
+                </div>
                 <LiveRouteMap
                   kicker={
                     spotlightLesson

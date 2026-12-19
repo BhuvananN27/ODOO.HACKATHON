@@ -154,6 +154,13 @@ export type LeaveRequest = {
   status: "pending" | "approved" | "declined";
   affectedLessonIds: number[];
 };
+export type InstructorLocation = {
+  instructorId: number;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+  sharing: boolean;
+};
 export type School = {
   config: typeof defaults;
   users: Account[];
@@ -270,6 +277,7 @@ export type School = {
   quizzes: { id: number; learnerId: number; correct: number[] }[];
   incidents?: Incident[];
   leaveRequests?: LeaveRequest[];
+  instructorLocations?: InstructorLocation[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
