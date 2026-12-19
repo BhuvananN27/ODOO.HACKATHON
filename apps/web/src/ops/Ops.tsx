@@ -349,9 +349,7 @@ function Login({
               <h2>Create Your FirstGear Account</h2>
               <p>Select your account type to continue.</p>
               {([
-                ["admin", "Admin", ShieldAlert, "Administrative access by invitation only."],
                 ["owner", "Owner", Car, "Register your driving school or institution."],
-                ["parent", "Parent", Users, "Link to a learner after office verification."],
                 ["learner", "Learner", BookOpen, "Request a learner account and choose a course."],
                 ["instructor", "Instructor", UserRoundCheck, "Submit instructor qualifications for review."],
                 ["officer", "Officer", Contact, "Request an office account for review."],
