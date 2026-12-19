@@ -2,16 +2,25 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
+  Bell,
+  CalendarClock,
   Car,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Copy,
+  Home,
+  LogOut,
   MapPin,
+  Plus,
   ShieldAlert,
   Sparkles,
+  Star,
+  User,
   UserCheck,
+  Users,
   Wallet,
 } from "lucide-react";
 import {
@@ -39,6 +48,23 @@ const clockStr = (n: number) =>
 const mins = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 const sortLessons = (a: Row, b: Row) =>
   (a.date + a.time).localeCompare(b.date + b.time);
+
+function initialsOf(name: string) {
+  const parts = String(name || "FG")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? ""))
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function greetingOf(nowHHMM: string) {
+  const h = Number(String(nowHHMM || "09:00").slice(0, 2));
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 const QUICK_NOTES = [
   "Smooth clutch & braking",
@@ -274,8 +300,8 @@ function InstructorLessonDrawer({
           </h3>
           <p>
             {course?.name} · {vehicle?.name ?? "Vehicle"} ({vehicle?.gearbox})
-            {insight?.totalCount
-              ? ` · Lesson ${insight.doneCount} of ${insight.totalCount}`
+            {(insight?.totalCount ?? 0) > 0
+              ? ` · Lesson ${insight!.doneCount} of ${insight!.totalCount}`
               : ""}
             <br />
             {lesson.pickup
@@ -311,9 +337,9 @@ function InstructorLessonDrawer({
               {day(insight.latestNote.date)})
             </strong>
             <span>{insight.latestNote.note}</span>
-            {insight.weakSkills?.length > 0 && (
+            {(insight?.weakSkills?.length ?? 0) > 0 && (
               <span className="op-alert">
-                Focus today: {insight.weakSkills.join(", ")}
+                Focus today: {insight!.weakSkills.join(", ")}
               </span>
             )}
           </div>
@@ -338,7 +364,7 @@ function InstructorLessonDrawer({
             <h3>Attendance & skill grading</h3>
             <p>
               Rate practised skills from 1 (needs help) to 5 (independent).
-              Updates sync directly to the learner & parent portal.
+              Updates sync live to the learner & parent portal.
             </p>
             <form onSubmit={(e) => void submitAssessment(e)}>
               {stageGroups.map((group) => (
@@ -553,7 +579,10 @@ function HandoverSheet({
     );
   const stageMeta =
     STAGE_GROUPS[
-      Math.max(0, Math.min(STAGE_GROUPS.length - 1, (insight?.estimatedStage ?? 1) - 1))
+      Math.max(
+        0,
+        Math.min(STAGE_GROUPS.length - 1, (insight?.estimatedStage ?? 1) - 1),
+      )
     ];
 
   return (
@@ -629,14 +658,16 @@ function HandoverSheet({
 }
 
 export function InstructorPortal({ view }: { view: string }) {
-  const { s, me, post, notify } = useDesk();
+  const { s, me, post, go, notify } = useDesk();
   const qc = useQueryClient();
 
   const [date, setDate] = useState<string>(s.today);
   const [month, setMonth] = useState<string>(String(s.today).slice(0, 7));
   const [dayFilter, setDayFilter] = useState<string>("all");
-  const [learnerFilter, setLearnerFilter] = useState<string>("mine");
+  const [learnerFilter, setLearnerFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [leaveExpanded, setLeaveExpanded] = useState(false);
   const [selectedLesson, setSelectedLesson] = useState<{
     id: number;
     incident?: boolean;
@@ -647,7 +678,9 @@ export function InstructorPortal({ view }: { view: string }) {
 
   // Incident tab state
   const [incLessonId, setIncLessonId] = useState<string>("");
-  const [incVehicleId, setIncVehicleId] = useState<string>("1");
+  const [incVehicleId, setIncVehicleId] = useState<string>(
+    String(s.vehicles[0]?.id ?? ""),
+  );
   const [incType, setIncType] = useState<"breakdown" | "safety" | "delay">(
     "breakdown",
   );
@@ -675,18 +708,31 @@ export function InstructorPortal({ view }: { view: string }) {
 
   const dash = dashboard.data;
   const myProfile =
-    dash?.profile ?? find(s.instructors, me.instructorId) ?? {
+    dash?.profile ??
+    find(s.instructors, me.instructorId) ?? {
       start: "06:00",
       end: "13:00",
       rate: 0,
       name: me.name,
     };
 
+  const firstName = String(myProfile.name || me.name || "Instructor").split(
+    /\s+/,
+  )[0];
+  const initials = initialsOf(myProfile.name || me.name);
+
   const insightsByLearner = useMemo(() => {
     const map = new Map<number, Row>();
     for (const row of dash?.learnerInsights ?? []) map.set(row.learnerId, row);
     return map;
   }, [dash?.learnerInsights]);
+
+  const openIncidentsCount = useMemo(
+    () =>
+      (dash?.incidents ?? []).filter((inc: Row) => inc.status === "open")
+        .length,
+    [dash?.incidents],
+  );
 
   const openIncidentsByVehicle = useMemo(() => {
     const set = new Set<number>();
@@ -712,13 +758,31 @@ export function InstructorPortal({ view }: { view: string }) {
   const nowMs = Date.parse(s.today + "T" + s.now + "Z");
   const filteredDayLessons = dayLessons.filter((l) => {
     const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
-    if (dayFilter === "due") return l.status === "scheduled" && lessonMs <= nowMs;
+    if (dayFilter === "due")
+      return l.status === "scheduled" && lessonMs <= nowMs;
     if (dayFilter === "upcoming")
       return l.status === "scheduled" && lessonMs > nowMs;
     if (dayFilter === "done")
       return ["completed", "absent", "late", "cancelled"].includes(l.status);
     return true;
   });
+
+  const dueLesson = useMemo(
+    () =>
+      myLessons.find(
+        (l) =>
+          l.status === "scheduled" &&
+          l.kind !== "test" &&
+          Date.parse(l.date + "T" + l.time + "Z") <= nowMs,
+      ),
+    [myLessons, nowMs],
+  );
+
+  const spotlightLesson =
+    dueLesson ??
+    dayLessons.find((l) => l.status === "scheduled") ??
+    myLessons.find((l) => l.status === "scheduled") ??
+    dayLessons[0];
 
   const otherUpcoming = myLessons.filter(
     (l) => l.status === "scheduled" && l.date !== date,
@@ -752,7 +816,7 @@ export function InstructorPortal({ view }: { view: string }) {
       location: incLocation.trim(),
     };
     if (incLessonId) payload.lessonId = +incLessonId;
-    else payload.vehicleId = +incVehicleId;
+    else if (incVehicleId) payload.vehicleId = +incVehicleId;
 
     const res = await post(
       "instructor/incidents",
@@ -776,6 +840,7 @@ export function InstructorPortal({ view }: { view: string }) {
     );
     if (res) {
       setLeaveReason("");
+      setLeaveExpanded(false);
       refreshAll();
     }
   };
@@ -785,7 +850,6 @@ export function InstructorPortal({ view }: { view: string }) {
     ((mins(myProfile.end) - mins(myProfile.start)) / 840) * 100;
   const nowPct = Math.max(0, Math.min(100, ((mins(s.now) - 360) / 840) * 100));
 
-  const scheduledToday = dayLessons.filter((l) => l.status === "scheduled").length;
   const pendingCount =
     dash?.daySummary?.pendingAssessmentCount ??
     myLessons.filter(
@@ -794,9 +858,16 @@ export function InstructorPortal({ view }: { view: string }) {
         l.kind !== "test" &&
         Date.parse(l.date + "T" + l.time + "Z") <= nowMs,
     ).length;
-  const pickupToday = dayLessons.filter(
-    (l) => l.pickup && ["scheduled", "completed"].includes(l.status),
-  ).length;
+
+  const monthlyTargetHours = Math.max(
+    1,
+    Math.round(((mins(myProfile.end) - mins(myProfile.start)) / 60) * 20),
+  );
+  const monthlyHours = Number(dash?.monthSummary?.hours ?? 0);
+  const monthlyPct = Math.min(
+    100,
+    Math.round((monthlyHours / monthlyTargetHours) * 100),
+  );
 
   const learnerRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -822,121 +893,231 @@ export function InstructorPortal({ view }: { view: string }) {
       );
   }, [s.learners, insightsByLearner, search, learnerFilter]);
 
+  const activeTab = ["learners", "incidents", "shift"].includes(view)
+    ? view
+    : "schedule";
+
   return (
     <div className="fg-inst">
       {dashboard.isError && <Warning>{dashboard.error.message}</Warning>}
 
-      {/* ===================== TAB 1: DAILY SHIFT TIMELINE ===================== */}
-      {(view === "schedule" || !["learners", "incidents", "shift"].includes(view)) && (
+      {/* ===================== TAB 1: HOME / MY SHIFT (CENTER MOCKUP) ===================== */}
+      {activeTab === "schedule" && (
         <>
-          <div className="fg-inst-kpis">
-            <div className="fg-inst-kpi">
-              <span>Today's slots</span>
-              <strong>{dayLessons.length}</strong>
-              <small>
-                {scheduledToday} scheduled · {myProfile.start}–{myProfile.end}
-              </small>
+          <header className="fg-inst-hero">
+            <div>
+              <h1>
+                {greetingOf(s.now)},
+                <br />
+                {firstName}
+              </h1>
+              <p className="fg-inst-sub">
+                {day(date, true)} · Shift {myProfile.start}–{myProfile.end}
+              </p>
             </div>
-            <div
-              className="fg-inst-kpi"
-              data-tone={pendingCount > 0 ? "warn" : "good"}
+            <button
+              type="button"
+              className="fg-inst-avatar-btn"
+              aria-label="Open profile & pay"
+              onClick={() => go("shift")}
             >
-              <span>Pending grading</span>
-              <strong>{pendingCount}</strong>
-              <small>
-                {pendingCount > 0 ? "Ready for attendance" : "All caught up"}
-              </small>
-            </div>
-            <div className="fg-inst-kpi">
-              <span>Home pick-ups</span>
-              <strong>{pickupToday}</strong>
-              <small>{s.config.buffer} min travel buffer</small>
-            </div>
-            <div className="fg-inst-kpi" data-tone="good">
-              <span>Est. month pay</span>
-              <strong>{rupee(dash?.monthSummary?.pay ?? 0)}</strong>
-              <small>
-                {dash?.monthSummary?.hours ?? 0} h · {month}
-              </small>
-            </div>
-          </div>
+              <span className="fg-inst-avatar">{initials}</span>
+            </button>
+          </header>
 
-          <div className="op-bar">
-            <div className="op-bar">
-              <input
-                aria-label="View date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value || s.today)}
-              />
-              <button type="button" onClick={() => setDate(s.today)}>
-                Today
-              </button>
-            </div>
-            <Tabs
-              list={["all", "due", "upcoming", "done"]}
-              value={dayFilter}
-              set={setDayFilter}
-            />
-          </div>
+          <div className="fg-inst-home-grid">
+            <div style={{ display: "grid", gap: 14 }}>
+              {/* Dark Route Spotlight Card */}
+              <section className="fg-inst-route" aria-label="Today's next slot">
+                <div className="fg-inst-route-top">
+                  <div>
+                    <div className="fg-inst-route-kicker">
+                      {spotlightLesson
+                        ? dueLesson && spotlightLesson.id === dueLesson.id
+                          ? "Ready to grade now"
+                          : "Today's next slot"
+                        : "All clear today"}
+                    </div>
+                    <h2>
+                      {spotlightLesson
+                        ? find(s.learners, spotlightLesson.learnerId)?.name ??
+                          "Scheduled lesson"
+                        : "No lessons queued"}
+                    </h2>
+                    <p>
+                      {spotlightLesson
+                        ? spotlightLesson.pickup &&
+                          find(s.learners, spotlightLesson.learnerId)?.address
+                          ? `Academy → ${find(s.learners, spotlightLesson.learnerId)?.address}`
+                          : `FirstGear Academy · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? "Vehicle"}`
+                        : "Use + below to report an issue or request leave."}
+                    </p>
+                  </div>
+                  <div className="fg-inst-pin">
+                    <MapPin size={19} />
+                  </div>
+                </div>
 
-          <DateStrip date={date} set={setDate} />
+                <svg
+                  className="fg-inst-route-svg"
+                  viewBox="0 0 320 36"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle cx="10" cy="24" r="5" fill="#ffffff" />
+                  <path
+                    d="M15 24 H 170 C 210 24, 210 12, 260 12 H 302"
+                    stroke="#FF6B00"
+                    strokeWidth="2.5"
+                    strokeDasharray="6 6"
+                  />
+                  <circle cx="308" cy="12" r="6" fill="#FF6B00" />
+                </svg>
 
-          <section className="fg-inst-shiftbar" aria-label="Shift timeline">
-            <div className="fg-inst-shiftbar-head">
-              <span>
-                Shift window ·{" "}
-                <strong>
-                  {myProfile.start} – {myProfile.end}
-                </strong>
-              </span>
-              <span>
-                {day(date, true)} · {dayLessons.length} slot(s)
-              </span>
-            </div>
-            <div className="fg-inst-track">
-              <div
-                className="fg-inst-window"
-                style={{
-                  left: `${shiftStartPct}%`,
-                  width: `${shiftWidthPct}%`,
+                <div className="fg-inst-route-foot">
+                  <span className="fg-inst-route-meta">
+                    {spotlightLesson
+                      ? `${day(spotlightLesson.date)} · ${spotlightLesson.time} · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? ""}`
+                      : `Shift ${myProfile.start} – ${myProfile.end}`}
+                  </span>
+                  {spotlightLesson && (
+                    <button
+                      type="button"
+                      className="fg-inst-route-btn"
+                      onClick={() =>
+                        setSelectedLesson({ id: spotlightLesson.id })
+                      }
+                    >
+                      {dueLesson && spotlightLesson.id === dueLesson.id
+                        ? "Grade now"
+                        : "Confirm"}
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              {/* Vibrant Orange Primary Action Banner */}
+              <button
+                type="button"
+                className="fg-inst-cta"
+                onClick={() => {
+                  if (dueLesson) setSelectedLesson({ id: dueLesson.id });
+                  else go("incidents");
                 }}
-              />
-              {date === s.today && (
-                <div
-                  className="fg-inst-now"
-                  style={{ left: `${nowPct}%` }}
-                  title={`Current IST time: ${s.now}`}
+              >
+                <span className="fg-inst-cta-copy">
+                  <strong>
+                    {dueLesson
+                      ? "Grade pending lesson"
+                      : "Report vehicle issue"}
+                  </strong>
+                  <small>
+                    {dueLesson
+                      ? `${pendingCount} lesson(s) ready for attendance & skills`
+                      : "Send breakdown or delay alert to Admin"}
+                  </small>
+                </span>
+                <span className="fg-inst-cta-circle">
+                  <ArrowRight size={19} />
+                </span>
+              </button>
+
+              {/* Split Light / Dark KPI Cards */}
+              <div className="fg-inst-kpis">
+                <div className="fg-inst-kpi">
+                  <strong>{dayLessons.length}</strong>
+                  <span>Lessons today</span>
+                </div>
+                <div className="fg-inst-kpi" data-dark="true">
+                  <strong>
+                    <Star size={19} fill="#ff8a34" color="#ff8a34" />
+                    {rupee(dash?.monthSummary?.pay ?? 0)}
+                  </strong>
+                  <span>{monthlyHours} h · Month pay</span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: 14 }}>
+              <DateStrip date={date} set={setDate} />
+
+              <section className="fg-inst-shiftbar" aria-label="Shift timeline">
+                <div className="fg-inst-shiftbar-head">
+                  <span>
+                    Shift window ·{" "}
+                    <strong>
+                      {myProfile.start} – {myProfile.end}
+                    </strong>
+                  </span>
+                  <span>{dayLessons.length} slot(s)</span>
+                </div>
+                <div className="fg-inst-track">
+                  <div
+                    className="fg-inst-window"
+                    style={{
+                      left: `${shiftStartPct}%`,
+                      width: `${shiftWidthPct}%`,
+                    }}
+                  />
+                  {date === s.today && (
+                    <div
+                      className="fg-inst-now"
+                      style={{ left: `${nowPct}%` }}
+                      title={`Current IST time: ${s.now}`}
+                    />
+                  )}
+                  {dayLessons.map((l) => {
+                    const startM =
+                      mins(l.time) - (l.pickup ? s.config.buffer : 0);
+                    const durM = l.minutes + (l.pickup ? s.config.buffer : 0);
+                    const left = Math.max(0, ((startM - 360) / 840) * 100);
+                    const width = Math.max(3, (durM / 840) * 100);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="fg-inst-slot"
+                        data-status={l.status}
+                        style={{ left: `${left}%`, width: `${width}%` }}
+                        title={`${l.time} · ${find(s.learners, l.learnerId)?.name}`}
+                        onClick={() => setSelectedLesson({ id: l.id })}
+                      >
+                        {l.time}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="fg-inst-ticks">
+                  {[
+                    "06:00",
+                    "08:00",
+                    "10:00",
+                    "12:00",
+                    "14:00",
+                    "16:00",
+                    "18:00",
+                    "20:00",
+                  ].map((t) => (
+                    <span key={t}>{t}</span>
+                  ))}
+                </div>
+              </section>
+
+              <div className="op-bar">
+                <Tabs
+                  list={["all", "due", "upcoming", "done"]}
+                  value={dayFilter}
+                  set={setDayFilter}
                 />
-              )}
-              {dayLessons.map((l) => {
-                const startM = mins(l.time) - (l.pickup ? s.config.buffer : 0);
-                const durM = l.minutes + (l.pickup ? s.config.buffer : 0);
-                const left = Math.max(0, ((startM - 360) / 840) * 100);
-                const width = Math.max(3, (durM / 840) * 100);
-                return (
-                  <button
-                    key={l.id}
-                    type="button"
-                    className="fg-inst-slot"
-                    data-status={l.status}
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${l.time} · ${find(s.learners, l.learnerId)?.name}`}
-                    onClick={() => setSelectedLesson({ id: l.id })}
-                  >
-                    {l.time}
-                  </button>
-                );
-              })}
+                <input
+                  aria-label="View date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value || s.today)}
+                />
+              </div>
             </div>
-            <div className="fg-inst-ticks">
-              {["06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00"].map(
-                (t) => (
-                  <span key={t}>{t}</span>
-                ),
-              )}
-            </div>
-          </section>
+          </div>
 
           <h3>
             {day(date, true)} · {filteredDayLessons.length}
@@ -960,24 +1141,49 @@ export function InstructorPortal({ view }: { view: string }) {
                     data-urgent={isDue || !!vehAlert}
                     key={l.id}
                   >
+                    <div className="fg-inst-card-top">
+                      <span
+                        className="fg-inst-cat"
+                        data-tone={
+                          vehAlert
+                            ? "ember"
+                            : l.status === "completed"
+                              ? "green"
+                              : undefined
+                        }
+                      >
+                        {words(l.kind)} · {vehicle?.name ?? "Vehicle"}
+                      </span>
+                      <span
+                        className="fg-inst-pill"
+                        data-tone={
+                          isDue
+                            ? "amber"
+                            : l.status === "completed"
+                              ? "green"
+                              : undefined
+                        }
+                      >
+                        {words(l.status)}
+                      </span>
+                    </div>
+
                     <LinkRow
                       onClick={() => setSelectedLesson({ id: l.id })}
                       sub={
                         <>
-                          {l.time} – {clockStr(mins(l.time) + l.minutes)} ({l.minutes}m) ·{" "}
-                          {vehicle?.name ?? "Vehicle"} ({vehicle?.gearbox})
+                          {l.time} – {clockStr(mins(l.time) + l.minutes)} (
+                          {l.minutes}m)
                           {l.pickup && learner?.address && (
                             <>
-                              <br />
-                              <MapPin size={12} style={{ display: "inline" }} />{" "}
-                              Pick-up: {learner.address}
+                              {" "}
+                              · {learner.address}
                             </>
                           )}
                         </>
                       }
-                      extra={words(l.status)}
                     >
-                      {learner?.name} · {words(l.kind)}
+                      {learner?.name}
                     </LinkRow>
 
                     <div className="fg-inst-badges">
@@ -986,14 +1192,9 @@ export function InstructorPortal({ view }: { view: string }) {
                           Lesson {insight!.doneCount} / {insight!.totalCount}
                         </span>
                       )}
-                      {isDue && (
-                        <span className="fg-inst-pill" data-tone="amber">
-                          <Clock3 size={12} /> Ready to grade
-                        </span>
-                      )}
                       {l.pickup && (
                         <span className="fg-inst-pill">
-                          Pick-up +{s.config.buffer}m buffer
+                          Pick-up +{s.config.buffer}m
                         </span>
                       )}
                       {l.woman !== "any" && (
@@ -1014,9 +1215,9 @@ export function InstructorPortal({ view }: { view: string }) {
                           Handover ({insight.latestNote.instructorName}):
                         </strong>
                         <span>{insight.latestNote.note}</span>
-                        {insight.weakSkills?.length > 0 && (
+                        {(insight?.weakSkills?.length ?? 0) > 0 && (
                           <span className="op-alert">
-                            Drill today: {insight.weakSkills.join(", ")}
+                            Drill today: {insight!.weakSkills.join(", ")}
                           </span>
                         )}
                       </div>
@@ -1041,18 +1242,7 @@ export function InstructorPortal({ view }: { view: string }) {
                             setSelectedLesson({ id: l.id, incident: true })
                           }
                         >
-                          <AlertTriangle size={14} /> Report vehicle issue
-                        </button>
-                      )}
-                      {l.pickup && learner?.address && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(learner.address);
-                            notify("Address copied");
-                          }}
-                        >
-                          <Copy size={14} /> Address
+                          <AlertTriangle size={14} /> Report issue
                         </button>
                       )}
                     </div>
@@ -1066,7 +1256,7 @@ export function InstructorPortal({ view }: { view: string }) {
 
           {otherUpcoming.length > 0 && (
             <>
-              <h3>Other scheduled lessons ({otherUpcoming.length})</h3>
+              <h3>Upcoming ({otherUpcoming.length})</h3>
               <div className="fg-inst-cardlist">
                 {otherUpcoming.slice(0, 6).map((l) => {
                   const learner = find(s.learners, l.learnerId);
@@ -1077,12 +1267,15 @@ export function InstructorPortal({ view }: { view: string }) {
                       data-status={l.status}
                       key={l.id}
                     >
+                      <span className="fg-inst-cat">
+                        {day(l.date)} · {vehicle?.name ?? "Vehicle"}
+                      </span>
                       <LinkRow
                         onClick={() => setSelectedLesson({ id: l.id })}
-                        sub={`${day(l.date)} · ${l.time} · ${vehicle?.name ?? "Vehicle"}${l.pickup && learner?.address ? ` · ${learner.address}` : ""}`}
+                        sub={`${l.time} · ${words(l.kind)}${l.pickup && learner?.address ? ` · ${learner.address}` : ""}`}
                         extra={words(l.status)}
                       >
-                        {learner?.name} · {words(l.kind)}
+                        {learner?.name}
                       </LinkRow>
                     </article>
                   );
@@ -1093,10 +1286,32 @@ export function InstructorPortal({ view }: { view: string }) {
         </>
       )}
 
-      {/* ===================== TAB 2: LEARNERS & SKILL MATRIX ===================== */}
-      {view === "learners" && (
+      {/* ===================== TAB 2: MY LEARNERS (RIGHT "MY TRIPS" MOCKUP) ===================== */}
+      {activeTab === "learners" && (
         <>
+          <header className="fg-inst-hero">
+            <div>
+              <h1>My Learners</h1>
+              <p className="fg-inst-sub">
+                {learnerRows.length} learners total
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-inst-avatar-btn"
+              aria-label="Open profile & pay"
+              onClick={() => go("shift")}
+            >
+              <span className="fg-inst-avatar">{initials}</span>
+            </button>
+          </header>
+
           <div className="op-bar">
+            <Tabs
+              list={["all", "mine", "focus", "ready"]}
+              value={learnerFilter}
+              set={setLearnerFilter}
+            />
             <input
               type="search"
               aria-label="Search learners"
@@ -1104,17 +1319,13 @@ export function InstructorPortal({ view }: { view: string }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <Tabs
-              list={["mine", "all", "focus", "ready"]}
-              value={learnerFilter}
-              set={setLearnerFilter}
-            />
           </div>
 
           {learnerRows.length ? (
             <div className="fg-inst-matrix">
               {learnerRows.map(({ learner, insight }) => {
                 const course = find(s.courses, learner.courseId);
+                const avg = insight?.averageScore;
                 const stageTitle =
                   STAGE_GROUPS[
                     Math.max(
@@ -1127,33 +1338,25 @@ export function InstructorPortal({ view }: { view: string }) {
                   ]?.title ?? "Stage 1 · Basic";
                 return (
                   <article className="fg-inst-learner" key={learner.id}>
-                    <div className="op-bar">
+                    <div className="fg-inst-card-top">
                       <div>
-                        <strong>{learner.name}</strong>
-                        <small>
-                          {course?.name} · {learner.stage}
+                        <span
+                          className="fg-inst-cat"
+                          data-tone={learner.ready ? "green" : undefined}
+                        >
+                          {course?.name} · {learner.ready ? "RTO ready" : stageTitle}
+                        </span>
+                        <h3 style={{ margin: "4px 0 2px" }}>{learner.name}</h3>
+                        <small style={{ margin: 0 }}>
+                          {(insight?.totalCount ?? 0) > 0
+                            ? `${insight!.doneCount} / ${insight!.totalCount} lessons · ${learner.stage}`
+                            : learner.stage}
                         </small>
                       </div>
-                      <span
-                        className="fg-inst-pill"
-                        data-tone={learner.ready ? "green" : "amber"}
-                      >
-                        {learner.ready ? "RTO ready" : stageTitle}
+                      <span className="fg-inst-learner-score">
+                        {avg !== null && avg !== undefined ? `${avg}/5` : "—"}
                       </span>
                     </div>
-
-                    {(insight?.totalCount ?? 0) > 0 && (
-                      <div>
-                        <small>
-                          Progress: {insight!.doneCount} / {insight!.totalCount}{" "}
-                          lessons ({learner.remaining} left)
-                        </small>
-                        <progress
-                          value={insight!.doneCount}
-                          max={insight!.totalCount}
-                        />
-                      </div>
-                    )}
 
                     <div className="fg-inst-skillbars">
                       {CORE_MATRIX_SKILLS.filter(
@@ -1194,21 +1397,11 @@ export function InstructorPortal({ view }: { view: string }) {
                       </div>
                     )}
 
-                    {insight?.latestNote && (
-                      <div className="fg-inst-handover">
-                        <span>{insight.latestNote.note}</span>
-                        <small>
-                          — {insight.latestNote.instructorName} (
-                          {day(insight.latestNote.date)})
-                        </small>
-                      </div>
-                    )}
-
                     <button
                       type="button"
                       onClick={() => setSelectedLearnerId(learner.id)}
                     >
-                      Open full handover history
+                      View handover history <ChevronRight size={15} />
                     </button>
                   </article>
                 );
@@ -1220,158 +1413,217 @@ export function InstructorPortal({ view }: { view: string }) {
         </>
       )}
 
-      {/* ===================== TAB 3: INCIDENTS / BREAKDOWN TRIGGER ===================== */}
-      {view === "incidents" && (
-        <div className="fg-inst-split">
-          <section className="fg-inst-panel">
-            <h3>
-              <ShieldAlert size={20} style={{ display: "inline" }} /> Report
-              vehicle issue
-            </h3>
-            <p>
-              Push a breakdown, safety concern, or delay straight into Admin's
-              Rescue queue without leaving the shift view.
-            </p>
-            <form onSubmit={(e) => void submitStandaloneIncident(e)}>
-              <label>
-                Linked lesson (optional)
-                <select
-                  value={incLessonId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setIncLessonId(val);
-                    const les = myLessons.find((x) => String(x.id) === val);
-                    if (les) {
-                      setIncVehicleId(String(les.vehicleId));
-                      const lrn = find(s.learners, les.learnerId);
-                      if (les.pickup && lrn?.address)
-                        setIncLocation(lrn.address);
-                    }
-                  }}
-                >
-                  <option value="">General vehicle report</option>
-                  {myLessons
-                    .filter((l) => l.status === "scheduled")
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {day(l.date)} {l.time} ·{" "}
-                        {find(s.learners, l.learnerId)?.name} (
-                        {find(s.vehicles, l.vehicleId)?.name})
-                      </option>
-                    ))}
-                </select>
-              </label>
+      {/* ===================== TAB 3: INCIDENTS / ALERTS ===================== */}
+      {activeTab === "incidents" && (
+        <>
+          <header className="fg-inst-hero">
+            <div>
+              <h1>Alerts</h1>
+              <p className="fg-inst-sub">
+                {dash?.incidents?.length ?? 0} submitted ·{" "}
+                {openIncidentsCount} open
+              </p>
+            </div>
+          </header>
 
-              {!incLessonId && (
+          <div className="fg-inst-split">
+            <section className="fg-inst-panel">
+              <h3>
+                <ShieldAlert size={19} style={{ display: "inline" }} /> Report
+                vehicle issue
+              </h3>
+              <p>
+                Push a breakdown, safety concern, or delay straight into Admin's
+                Rescue queue.
+              </p>
+              <form onSubmit={(e) => void submitStandaloneIncident(e)}>
                 <label>
-                  Vehicle
+                  Linked lesson (optional)
                   <select
-                    value={incVehicleId}
-                    onChange={(e) => setIncVehicleId(e.target.value)}
+                    value={incLessonId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setIncLessonId(val);
+                      const les = myLessons.find((x) => String(x.id) === val);
+                      if (les) {
+                        setIncVehicleId(String(les.vehicleId));
+                        const lrn = find(s.learners, les.learnerId);
+                        if (les.pickup && lrn?.address)
+                          setIncLocation(lrn.address);
+                      }
+                    }}
                   >
-                    {s.vehicles.map((v: Row) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} · {v.plate} ({words(v.status)})
-                      </option>
-                    ))}
+                    <option value="">General vehicle report</option>
+                    {myLessons
+                      .filter((l) => l.status === "scheduled")
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {day(l.date)} {l.time} ·{" "}
+                          {find(s.learners, l.learnerId)?.name} (
+                          {find(s.vehicles, l.vehicleId)?.name})
+                        </option>
+                      ))}
                   </select>
                 </label>
-              )}
 
-              <div className="fg-inst-chips">
-                {(["breakdown", "safety", "delay"] as const).map((t) => (
-                  <button
-                    type="button"
-                    key={t}
-                    aria-pressed={incType === t}
-                    onClick={() => setIncType(t)}
-                  >
-                    {words(t)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="fg-inst-chips">
-                {INCIDENT_CHIPS.map((chip) => (
-                  <button
-                    type="button"
-                    key={chip}
-                    onClick={() => setIncReason(chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-
-              <label>
-                Issue description
-                <textarea
-                  required
-                  value={incReason}
-                  onChange={(e) => setIncReason(e.target.value)}
-                  placeholder="Describe the fault or delay clearly..."
-                />
-              </label>
-
-              <label>
-                Location
-                <input
-                  value={incLocation}
-                  onChange={(e) => setIncLocation(e.target.value)}
-                  placeholder="e.g. Kothrud Depot / Learner gate"
-                />
-              </label>
-
-              <Action>Send alert to Admin rescue queue</Action>
-            </form>
-          </section>
-
-          <section className="fg-inst-panel">
-            <h3>Submitted alerts ({dash?.incidents?.length ?? 0})</h3>
-            {dash?.incidents?.length ? (
-              dash.incidents.map((inc: Row) => (
-                <article className="op-log" key={inc.id}>
-                  <div className="fg-inst-badges">
-                    <span
-                      className="fg-inst-pill"
-                      data-tone={inc.status === "open" ? "ember" : "green"}
+                {!incLessonId && (
+                  <label>
+                    Vehicle
+                    <select
+                      value={incVehicleId}
+                      onChange={(e) => setIncVehicleId(e.target.value)}
                     >
-                      {inc.status === "open"
-                        ? "Open · Admin notified"
-                        : "Acknowledged"}
-                    </span>
-                    <span className="fg-inst-pill">{words(inc.type)}</span>
-                  </div>
-                  <strong>
-                    <Car size={14} style={{ display: "inline" }} />{" "}
-                    {inc.vehicleName} — {inc.reason}
-                  </strong>
-                  <small>
-                    {day(inc.date, true)} · {inc.time}
-                    {inc.learnerName ? ` · ${inc.learnerName}` : ""}
-                    {inc.location ? ` · ${inc.location}` : ""}
-                  </small>
-                </article>
-              ))
-            ) : (
-              <Empty>
-                No vehicle incidents reported. Use the form on the left if a car
-                won't start or is delayed.
-              </Empty>
-            )}
-          </section>
-        </div>
+                      {s.vehicles.map((v: Row) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} · {v.plate} ({words(v.status)})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <div className="fg-inst-chips">
+                  {(["breakdown", "safety", "delay"] as const).map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      aria-pressed={incType === t}
+                      onClick={() => setIncType(t)}
+                    >
+                      {words(t)}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="fg-inst-chips">
+                  {INCIDENT_CHIPS.map((chip) => (
+                    <button
+                      type="button"
+                      key={chip}
+                      onClick={() => setIncReason(chip)}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <label>
+                  Issue description
+                  <textarea
+                    required
+                    value={incReason}
+                    onChange={(e) => setIncReason(e.target.value)}
+                    placeholder="Describe the fault or delay clearly..."
+                  />
+                </label>
+
+                <label>
+                  Location
+                  <input
+                    value={incLocation}
+                    onChange={(e) => setIncLocation(e.target.value)}
+                    placeholder="e.g. Kothrud Depot / Learner gate"
+                  />
+                </label>
+
+                <Action>Send alert to Admin rescue queue</Action>
+              </form>
+            </section>
+
+            <section className="fg-inst-panel">
+              <h3>Submitted alerts ({dash?.incidents?.length ?? 0})</h3>
+              {dash?.incidents?.length ? (
+                dash.incidents.map((inc: Row) => (
+                  <article className="op-log" key={inc.id}>
+                    <div className="fg-inst-badges">
+                      <span
+                        className="fg-inst-pill"
+                        data-tone={inc.status === "open" ? "ember" : "green"}
+                      >
+                        {inc.status === "open"
+                          ? "Open · Admin notified"
+                          : "Acknowledged"}
+                      </span>
+                      <span className="fg-inst-pill">{words(inc.type)}</span>
+                    </div>
+                    <strong>
+                      <Car size={14} style={{ display: "inline" }} />{" "}
+                      {inc.vehicleName} — {inc.reason}
+                    </strong>
+                    <small>
+                      {day(inc.date, true)} · {inc.time}
+                      {inc.learnerName ? ` · ${inc.learnerName}` : ""}
+                      {inc.location ? ` · ${inc.location}` : ""}
+                    </small>
+                  </article>
+                ))
+              ) : (
+                <Empty>
+                  No vehicle incidents reported. Use the form if a car won't
+                  start or is delayed.
+                </Empty>
+              )}
+            </section>
+          </div>
+        </>
       )}
 
-      {/* ===================== TAB 4: MY SHIFT, EARNINGS & LEAVE ===================== */}
-      {view === "shift" && (
-        <div className="fg-inst-split">
-          <section className="fg-inst-panel">
-            <div className="op-bar">
-              <h3>
-                <Wallet size={20} style={{ display: "inline" }} /> Shift &
-                earnings
-              </h3>
+      {/* ===================== TAB 4: PROFILE / PAY & LEAVE (LEFT MOCKUP) ===================== */}
+      {activeTab === "shift" && (
+        <>
+          <div className="fg-inst-profile-head">
+            <div>
+              <div className="fg-inst-avatar lg">{initials}</div>
+              <h1 className="fg-inst-profile-name">{myProfile.name}</h1>
+              <p className="fg-inst-sub">
+                {me.email} · {myProfile.start} – {myProfile.end}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-inst-bell"
+              aria-label="View alerts"
+              onClick={() => go("incidents")}
+            >
+              <Bell size={19} />
+              {openIncidentsCount > 0 && <i className="fg-inst-dot" />}
+            </button>
+          </div>
+
+          <div className="fg-inst-profile-pills">
+            <span className="fg-inst-pill-solid">
+              <Star size={14} fill="#ffffff" /> Active Instructor
+            </span>
+            <button
+              type="button"
+              className="fg-inst-pill-dark"
+              onClick={() => setLeaveExpanded((v) => !v)}
+            >
+              {leaveExpanded ? "Close leave form" : "Request leave"}
+            </button>
+          </div>
+
+          {/* Dark Summary Stats Card */}
+          <section className="fg-inst-summary-dark" aria-label="Monthly summary">
+            <div className="fg-inst-summary-cols">
+              <div>
+                <strong>{dash?.monthSummary?.completedCount ?? 0}</strong>
+                <span>Lessons done</span>
+              </div>
+              <div>
+                <strong>{monthlyHours}h</strong>
+                <span>Hours taught</span>
+              </div>
+              <div>
+                <strong>{rupee(dash?.monthSummary?.pay ?? 0)}</strong>
+                <span>Est. pay</span>
+              </div>
+            </div>
+            <div className="fg-inst-dark-bar">
+              <i style={{ width: `${monthlyPct}%` }} />
+            </div>
+            <div className="fg-inst-dark-foot">
+              <span>Monthly target: {monthlyPct}%</span>
               <input
                 type="month"
                 aria-label="Select payroll month"
@@ -1379,126 +1631,291 @@ export function InstructorPortal({ view }: { view: string }) {
                 onChange={(e) =>
                   setMonth(e.target.value || String(s.today).slice(0, 7))
                 }
+                style={{
+                  minHeight: 30,
+                  padding: "3px 8px",
+                  fontSize: 12,
+                  background: "#262626",
+                  color: "#ffffff",
+                  border: "1px solid #3c3c3c",
+                  borderRadius: 10,
+                }}
               />
             </div>
+          </section>
 
-            <div className="fg-inst-kpis" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-              <div className="fg-inst-kpi" data-tone="good">
-                <span>Estimated payout</span>
-                <strong>{rupee(dash?.monthSummary?.pay ?? 0)}</strong>
-                <small>{rupee(myProfile.rate)} / hour</small>
+          {leaveExpanded && (
+            <section className="fg-inst-panel">
+              <h3>Request leave</h3>
+              <p>
+                Notifies Office with a live conflict check against your
+                scheduled lessons.
+              </p>
+              <form onSubmit={(e) => void submitLeaveRequest(e)}>
+                <div className="op-pair">
+                  <label>
+                    From
+                    <input
+                      type="date"
+                      min={s.today}
+                      value={leaveFrom}
+                      onChange={(e) => setLeaveFrom(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    To
+                    <input
+                      type="date"
+                      min={leaveFrom || s.today}
+                      value={leaveTo}
+                      onChange={(e) => setLeaveTo(e.target.value)}
+                      required
+                    />
+                  </label>
+                </div>
+                {leaveConflicts.length > 0 && (
+                  <Warning>
+                    {leaveConflicts.length} scheduled lesson(s) overlap these
+                    dates. Office will arrange cover.
+                  </Warning>
+                )}
+                <label>
+                  Reason
+                  <input
+                    required
+                    value={leaveReason}
+                    onChange={(e) => setLeaveReason(e.target.value)}
+                    placeholder="e.g. Medical appointment / Family event"
+                  />
+                </label>
+                <Action>Submit leave request</Action>
+              </form>
+            </section>
+          )}
+
+          {/* Settings-style Rows */}
+          <div className="fg-inst-settings">
+            <div className="fg-inst-setting-row">
+              <div className="fg-inst-setting-left">
+                <span className="fg-inst-setting-ico">
+                  <Wallet size={18} />
+                </span>
+                <div>
+                  <strong>Shift & hourly rate</strong>
+                  <small>
+                    {myProfile.start} – {myProfile.end} · {rupee(myProfile.rate)}
+                    /hr · Late paid: {dash?.monthSummary?.lateCount ?? 0}
+                  </small>
+                </div>
               </div>
-              <div className="fg-inst-kpi">
-                <span>Hours taught</span>
-                <strong>{dash?.monthSummary?.hours ?? 0} h</strong>
-                <small>
-                  Shift {myProfile.start} – {myProfile.end}
-                </small>
-              </div>
+              <ChevronRight size={17} color="#8a8883" />
             </div>
 
-            <article className="op-log">
-              <strong>Monthly breakdown ({month})</strong>
-              <p>
-                Completed: {dash?.monthSummary?.completedCount ?? 0} · Late
-                cancel (&lt;3h paid): {dash?.monthSummary?.lateCount ?? 0} ·
-                Absent: {dash?.monthSummary?.absentCount ?? 0} · Free cancel:{" "}
-                {dash?.monthSummary?.cancelledCount ?? 0}
-              </p>
-              <small>
-                Matches Admin payroll calculation (late cancellations count when
-                paid-late policy is enabled).
-              </small>
-            </article>
+            <div className="fg-inst-setting-row">
+              <div className="fg-inst-setting-left">
+                <span className="fg-inst-setting-ico">
+                  <CalendarClock size={18} />
+                </span>
+                <div>
+                  <strong>Leave & requests</strong>
+                  <small>
+                    {dash?.leave?.length ?? 0} approved ·{" "}
+                    {dash?.leaveRequests?.length ?? 0} submitted
+                  </small>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeaveExpanded(true)}
+                style={{ minHeight: 34, padding: "4px 12px", fontSize: 12 }}
+              >
+                New
+              </button>
+            </div>
 
-            <h3>Approved leave</h3>
-            {dash?.leave?.length ? (
-              dash.leave.map((lv: Row) => (
-                <article className="op-log" key={lv.id}>
+            <button
+              type="button"
+              className="fg-inst-setting-row"
+              onClick={() => go("incidents")}
+            >
+              <span className="fg-inst-setting-left">
+                <span className="fg-inst-setting-ico">
+                  <ShieldAlert size={18} />
+                </span>
+                <span>
+                  <strong>Safety & vehicle alerts</strong>
+                  <small>{openIncidentsCount} open alert(s)</small>
+                </span>
+              </span>
+              <ChevronRight size={17} color="#8a8883" />
+            </button>
+
+            <button
+              type="button"
+              className="fg-inst-setting-row"
+              onClick={() => void post("logout")}
+            >
+              <span className="fg-inst-setting-left">
+                <span className="fg-inst-setting-ico">
+                  <LogOut size={18} />
+                </span>
+                <span>
+                  <strong>Sign out</strong>
+                  <small>End session on this device</small>
+                </span>
+              </span>
+              <ChevronRight size={17} color="#8a8883" />
+            </button>
+          </div>
+
+          {(dash?.leave?.length > 0 || dash?.leaveRequests?.length > 0) && (
+            <section className="fg-inst-panel">
+              <h3>Leave history</h3>
+              {(dash?.leave ?? []).map((lv: Row) => (
+                <article className="op-log" key={"lv-" + lv.id}>
+                  <span className="fg-inst-pill" data-tone="green">
+                    Approved
+                  </span>
                   <strong>
                     {day(lv.from, true)} – {day(lv.to, true)}
                   </strong>
                   <small>{lv.reason}</small>
                 </article>
-              ))
-            ) : (
-              <Empty>No approved leave scheduled.</Empty>
-            )}
-          </section>
-
-          <section className="fg-inst-panel">
-            <h3>Request leave</h3>
-            <p>
-              Requests notify Office with a conflict check against your
-              scheduled lessons.
-            </p>
-            <form onSubmit={(e) => void submitLeaveRequest(e)}>
-              <div className="op-pair">
-                <label>
-                  From
-                  <input
-                    type="date"
-                    min={s.today}
-                    value={leaveFrom}
-                    onChange={(e) => setLeaveFrom(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  To
-                  <input
-                    type="date"
-                    min={leaveFrom || s.today}
-                    value={leaveTo}
-                    onChange={(e) => setLeaveTo(e.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-
-              {leaveConflicts.length > 0 && (
-                <Warning>
-                  {leaveConflicts.length} scheduled lesson(s) overlap these
-                  dates. Office will need to arrange cover.
-                </Warning>
-              )}
-
-              <label>
-                Reason
-                <input
-                  required
-                  value={leaveReason}
-                  onChange={(e) => setLeaveReason(e.target.value)}
-                  placeholder="e.g. Medical appointment / Family event"
-                />
-              </label>
-              <Action>Submit leave request</Action>
-            </form>
-
-            {dash?.leaveRequests?.length > 0 && (
-              <>
-                <h3>Recent requests</h3>
-                {dash.leaveRequests.map((req: Row) => (
-                  <article className="op-log" key={req.id}>
-                    <div className="fg-inst-badges">
-                      <span className="fg-inst-pill" data-tone="amber">
-                        {words(req.status)}
+              ))}
+              {(dash?.leaveRequests ?? []).map((req: Row) => (
+                <article className="op-log" key={"lr-" + req.id}>
+                  <div className="fg-inst-badges">
+                    <span
+                      className="fg-inst-pill"
+                      data-tone={
+                        req.status === "approved"
+                          ? "green"
+                          : req.status === "declined"
+                            ? "ember"
+                            : "amber"
+                      }
+                    >
+                      {words(req.status)}
+                    </span>
+                    {req.affectedLessonIds?.length > 0 && (
+                      <span className="fg-inst-pill" data-tone="ember">
+                        {req.affectedLessonIds.length} conflict(s)
                       </span>
-                      {req.affectedLessonIds?.length > 0 && (
-                        <span className="fg-inst-pill" data-tone="ember">
-                          {req.affectedLessonIds.length} conflict(s)
-                        </span>
-                      )}
-                    </div>
-                    <strong>
-                      {day(req.from, true)} – {day(req.to, true)}
-                    </strong>
-                    <small>{req.reason}</small>
-                  </article>
-                ))}
-              </>
-            )}
-          </section>
+                    )}
+                  </div>
+                  <strong>
+                    {day(req.from, true)} – {day(req.to, true)}
+                  </strong>
+                  <small>{req.reason}</small>
+                </article>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+
+      {/* ===================== MOBILE-ONLY BOTTOM QUICK NAV ===================== */}
+      <nav className="fg-inst-bnav" aria-label="Instructor quick navigation">
+        <a
+          href="#/schedule"
+          aria-current={activeTab === "schedule" ? "page" : undefined}
+        >
+          <Home size={20} />
+          Home
+        </a>
+        <a
+          href="#/learners"
+          aria-current={activeTab === "learners" ? "page" : undefined}
+        >
+          <Users size={20} />
+          Learners
+        </a>
+        <button
+          type="button"
+          className="fg-inst-plus"
+          aria-label="Quick actions"
+          onClick={() => setQuickOpen(true)}
+        >
+          <Plus size={22} />
+        </button>
+        <a
+          href="#/incidents"
+          aria-current={activeTab === "incidents" ? "page" : undefined}
+        >
+          <Clock3 size={20} />
+          Alerts
+          {openIncidentsCount > 0 && <i className="fg-inst-bdot" />}
+        </a>
+        <a
+          href="#/shift"
+          data-profile="true"
+          aria-current={activeTab === "shift" ? "page" : undefined}
+        >
+          <User size={20} />
+          Profile
+        </a>
+      </nav>
+
+      {quickOpen && (
+        <div
+          className="fg-inst-quick-mask"
+          role="dialog"
+          aria-label="Quick instructor actions"
+          onClick={() => setQuickOpen(false)}
+        >
+          <div
+            className="fg-inst-quick-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Quick actions</h3>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                if (dueLesson) setSelectedLesson({ id: dueLesson.id });
+                else go("schedule");
+              }}
+            >
+              <span>
+                {dueLesson ? "Grade pending lesson" : "Open today's shift"}
+              </span>
+              <ArrowRight size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                go("incidents");
+              }}
+            >
+              <span>Report vehicle breakdown / delay</span>
+              <AlertTriangle size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                setLeaveExpanded(true);
+                go("shift");
+              }}
+            >
+              <span>Request leave</span>
+              <CalendarClock size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickOpen(false)}
+              style={{
+                background: "#141414",
+                color: "#ffffff",
+                borderColor: "#141414",
+                justifyContent: "center",
+              }}
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
 

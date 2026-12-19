@@ -682,7 +682,7 @@ export default function Ops() {
     <Desk.Provider
       value={{ s, me, error, open, close, modal, post, go: (r) => go(r, me?.role === "owner"), busy, notify }}
     >
-      <div className="op">
+      <div className={"op" + (me?.role === "instructor" ? " op-instructor" : "")}>
         {shared ? (
           <main className="op-public">
             <Wordmark />
