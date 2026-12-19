@@ -77,6 +77,12 @@ try {
         "fleet",
       ]) {
         await jump(p, r);
+        if (r === "accounts") {
+          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          if (w <= 1100) await btn(p, "Navigation").click();
+          await p.locator('.op nav a[aria-current="page"]').getByText("Accounts").waitFor();
+          if (w <= 1100) await btn(p, "Navigation").click();
+        }
         if (r === "fleet" && w === 1440) await btn(p, "Focus bay").waitFor();
         await snap(p, r);
       }
@@ -135,6 +141,17 @@ try {
       for (const role of ["Owner", "Learner", "Instructor", "Parent"]) {
         await login(p, role);
         await snap(p, role);
+        if (role === "Owner") {
+          if (w <= 1100) await btn(p, "Navigation").click();
+          await p.locator('.op nav a').getByText("Accounts", { exact: true }).click();
+          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          const currentHash = await p.evaluate(() => location.hash);
+          if (!currentHash.includes("/admin/accounts")) throw new Error("Accounts link did not route to #/admin/accounts: " + currentHash);
+          await p.reload();
+          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          await p.goto(start + "#/admin/accounts");
+          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+        }
         if (role === "Instructor") {
           await jump(p, "learners");
           await snap(p, "skills");

@@ -580,7 +580,7 @@ function Log({ audit }: { audit: boolean }) {
 const adminPaths: Record<string, string> = {
   overview: "", reports: "reports", fleet: "fleet", fleetAlerts: "fleet/alerts", fleetRescue: "fleet/rescue", fines: "fleet/fines",
   billing: "finance", invoices: "finance/invoices", payments: "finance/payments", payroll: "finance/payroll", schedule: "schedule",
-  enquiries: "enquiries", learners: "learners", licences: "licences",
+  enquiries: "enquiries", learners: "learners", licences: "licences", accounts: "accounts",
   instructors: "instructors", outbox: "outbox", audit: "audit",
 };
 function routeFromLocation() {
