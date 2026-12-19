@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { catalog } from "./user/catalog";
 import { quiz } from "./practice";
 import { z } from "zod";
 import {
@@ -7,11 +8,9 @@ import {
   type Fault,
   type Learner,
   add,
-  courses,
   skills,
   hash,
 } from "./data";
-import { type Store } from "./store";
 import { account, notify, staff, report } from "./views";
 import {
   type Clock,
@@ -81,7 +80,7 @@ function draft(
   extra = false,
   old?: Lesson,
 ): Lesson {
-  const course = courses[l.courseId - 1];
+  const course = catalog(s)[l.courseId - 1];
   if (old) {
     requireThat(
       old.status === "scheduled" &&
@@ -121,7 +120,7 @@ function draft(
   };
 }
 function options(s: School, ms: number, l: Lesson, time: string) {
-  const type = courses[s.learners[l.learnerId - 1].courseId - 1].type;
+  const type = catalog(s)[s.learners[l.learnerId - 1].courseId - 1].type;
   if (utc(l.date, time) - (l.pickup ? s.config.buffer : 0) * 60000 < ms)
     return [];
   return choices(
@@ -172,7 +171,7 @@ export function mutate(
   ms: number,
   route: string,
   body: unknown,
-  db: Store,
+  db: { save: (id: number, data: string) => void },
 ) {
   const { today } = c;
   const [, resource, key, verb] = route.split("/");
@@ -336,7 +335,7 @@ export function mutate(
     if (!old && d.kind === "extra")
       lesson.invoiceId = invoice(l, "Extra lessons", s.config.extra).id;
     if (!old && d.kind === "refresher")
-      lesson.invoiceId = invoice(l, "Refresher", courses[3].price).id;
+      lesson.invoiceId = invoice(l, "Refresher", catalog(s)[3].price).id;
     schedule(lesson, old ? "Moved" : "Booked");
     return {
       id: lesson.id,
@@ -363,7 +362,7 @@ export function mutate(
       return { id: q.id, questions };
     }
     const { answers } = z
-      .object({ answers: z.array(z.number().int().min(0).max(2)).length(15) })
+      .object({ answers: z.array(z.number().int().min(-1).max(2)).length(15) })
       .parse(body);
     const q = find(s.quizzes, key);
     requireThat(
@@ -450,7 +449,7 @@ export function mutate(
         });
       }
       if (l.courseId !== 4)
-        invoice(l, "Course fees", courses[l.courseId - 1].price, p.government);
+        invoice(l, "Course fees", catalog(s)[l.courseId - 1].price, p.government);
       else if (p.government) invoice(l, "Licence services", 0, p.government);
     }
     return { learnerId: l.id };
@@ -563,7 +562,7 @@ export function mutate(
       id: 0,
       status: "scheduled",
       kind: "test",
-      minutes: courses[l.courseId - 1].minutes,
+      minutes: catalog(s)[l.courseId - 1].minutes,
       learnerId: l.id,
       date: p.date,
       time: p.time,

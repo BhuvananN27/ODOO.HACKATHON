@@ -37,7 +37,8 @@
     "@fastify/rate-limit": "10",
     "zod": "4",
     "drizzle-orm": "0.44.7",
-    "better-sqlite3": "12"
+    "better-sqlite3": "12",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "vitest": "4",
@@ -56,6 +57,7 @@
     "tailwindcss": "4",
     "prettier": "3",
     "sharp": "0.34",
-    "@axe-core/playwright": "4"
+    "@axe-core/playwright": "4",
+    "@types/pg": "^8.23.1"
   }
 }

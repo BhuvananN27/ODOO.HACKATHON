@@ -1,0 +1,62 @@
+.op .fg-user {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  .fg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+    gap: 12px;
+  }
+  .fg-grid > div {
+    border: var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    background: var(--bg);
+  }
+  .fg-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .fg-line strong,
+  .fg-grid h3,
+  a {
+    color: var(--tone);
+  }
+  .fg-grid h3 {
+    margin-top: 6px;
+    font-size: 22px;
+  }
+  progress {
+    width: 100%;
+    accent-color: var(--tone);
+  }
+  .op-item {
+    width: 100%;
+    text-align: left;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .op-item > div {
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+  .op-panel {
+    min-width: 0;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding: 8px 0;
+  }
+  fieldset {
+    border: 0;
+    min-width: 0;
+    padding: 0;
+  }
+  legend {
+    margin-bottom: 18px;
+    font-size: 1.2rem;
+  }
+}

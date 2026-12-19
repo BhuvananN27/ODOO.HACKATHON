@@ -1,9 +1,9 @@
+import { catalog } from "./user/catalog";
 import {
   type School,
   type User,
   type Learner,
   add,
-  courses,
   skills,
 } from "./data";
 import {
@@ -54,7 +54,7 @@ export function account(s: School, l: Learner, today: string) {
     ready,
     signature: docs.some((d) => d.kind === "Signature"),
     remaining: remaining(
-      courses[l.courseId - 1].count,
+      catalog(s)[l.courseId - 1].count,
       s.lessons.filter((x) => x.learnerId === l.id),
     ),
     owed: round(
@@ -120,7 +120,7 @@ export function reminders(s: School, c: Clock) {
 export function view(s: School, user: User, c: Clock) {
   const { users, quizzes, ...safe } = s;
   const learners = s.learners.map((l) => account(s, l, c.today));
-  const common = { ...c, user, courses, skills, config: s.config };
+  const common = { ...c, user, courses: catalog(s), skills, config: s.config };
   if (staff(user))
     return {
       ...safe,
@@ -247,7 +247,7 @@ export function report(s: School, range: string, to: string) {
       s.invoices.filter((x) => !x.void).map((x) => x.total - x.paid),
     ),
     byCourse: group(
-      (p) => courses[s.learners[p.learnerId - 1].courseId - 1].name,
+      (p) => catalog(s)[s.learners[p.learnerId - 1].courseId - 1].name,
     ),
     byStream: group((p) => s.invoices[p.invoiceId - 1].stream),
     byMethod: group((p) => p.method),

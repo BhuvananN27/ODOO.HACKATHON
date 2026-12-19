@@ -36,6 +36,8 @@ import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines } from "./Garage";
 import { Money, Bill, Report, Payroll } from "./Money";
 import "./ops.css";
+import { Access, Register } from "../pages/auth/Access";
+import { Portal } from "../pages/user/Portal";
 const staff = {
   schedule: ["Day board", CalendarRange],
   enquiries: ["Enquiries", Contact],
@@ -50,6 +52,7 @@ const staff = {
 };
 const personal = {
   home: ["My road", Route],
+  progress: ["Learning progress", ChartNoAxesCombined],
   schedule: ["Lessons", CalendarRange],
   billing: ["Invoices", Wallet],
 };
@@ -60,7 +63,7 @@ const nav: Record<string, Record<string, any>> = {
     payroll: ["Payroll", Clock3],
     ...staff,
   },
-  parent: { ...personal, home: ["Progress", Route] },
+  parent: { ...personal, home: ["Parent overview", Route] },
   learner: { ...personal, practice: ["Practice test", BookOpen] },
   instructor: {
     schedule: ["My lessons", CalendarRange],
@@ -76,82 +79,108 @@ function Wordmark() {
   );
 }
 function Login({
+  live,
   login,
   error,
   busy,
 }: {
+  live: boolean;
   login: (data: Row) => void;
   error: string;
   busy: boolean;
 }) {
+  const [registering, setRegistering] = useState(false);
   return (
     <div className="op-login">
       <section>
         <Wordmark />
         <div>
           <div className="op-kicker">FirstGear · Pune</div>
-          <h1>Welcome back.</h1>
-          <form onSubmit={(e) => login(dataOf(e))}>
-            <label>
-              Email
-              <input
-                type="email"
-                name="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                name="password"
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            {error && <Warning>{error}</Warning>}
-            <button className="op-hot" disabled={busy}>
-              <KeyRound size={18} />
-              Sign in <ArrowRight size={18} />
-            </button>
-          </form>
+          {live && registering ? (
+            <Register login={login} back={() => setRegistering(false)} />
+          ) : (
+            <>
+              <h1>Welcome back.</h1>
+              <form onSubmit={(e) => login(dataOf(e))}>
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="username"
+                    required
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                {error && <Warning>{error}</Warning>}
+                <button className="op-hot" disabled={busy}>
+                  <KeyRound size={18} />
+                  Sign in <ArrowRight size={18} />
+                </button>
+              </form>
+              {live && (
+                <button
+                  type="button"
+                  style={{ marginTop: 16, width: "100%" }}
+                  disabled={busy}
+                  onClick={() => setRegistering(true)}
+                >
+                  New member? Register
+                </button>
+              )}
+            </>
+          )}
         </div>
         <a href="#home">← Return to school</a>
       </section>
-      <section>
-        <div className="op-kicker">Demo access</div>
-        <h2>Step inside.</h2>
-        <p>
-          Explore a role with sample data. Changes stay in this local school.
-        </p>
-        {Object.keys(nav).map((role) => (
-          <button
-            key={role}
-            className="op-item"
-            disabled={busy}
-            onClick={() =>
-              login({ email: role + "@firstgear.test", password: "FirstGear!" })
-            }
-          >
-            <div>
-              <strong>{words(role)}</strong>
-              <small aria-hidden="true">
-                {
+      {live ? (
+        <Access />
+      ) : (
+        <section>
+          <div className="op-kicker">Demo access</div>
+          <h2>Step inside.</h2>
+          <p>
+            Explore a role with sample data. Changes stay in this local school.
+          </p>
+          {Object.keys(nav).map((role) => (
+            <button
+              key={role}
+              className="op-item"
+              disabled={busy}
+              onClick={() =>
+                login({
+                  email: role + "@firstgear.test",
+                  password: "FirstGear!",
+                })
+              }
+            >
+              <div>
+                <strong>{words(role)}</strong>
+                <small aria-hidden="true">
                   {
-                    admin: "Schedule & fleet recovery",
-                    owner: "Revenue & payroll",
-                    instructor: "Lessons & assessments",
-                    parent: "Progress & invoices",
-                    learner: "Bookings & practice",
-                  }[role]
-                }
-              </small>
-            </div>{" "}
-            <ArrowRight size={17} />
-          </button>
-        ))}
-      </section>
+                    {
+                      admin: "Schedule & fleet recovery",
+                      owner: "Revenue & payroll",
+                      instructor: "Lessons & assessments",
+                      parent: "Progress & invoices",
+                      learner: "Bookings & practice",
+                    }[role]
+                  }
+                </small>
+              </div>{" "}
+              <ArrowRight size={17} />
+            </button>
+          ))}
+        </section>
+      )}
     </div>
   );
 }
@@ -199,12 +228,20 @@ export default function Ops() {
     enabled: !shared,
     staleTime: Infinity,
   });
+  const mode = useQuery({
+    queryKey: ["schoolMode"],
+    queryFn: () => api("auth/mode"),
+    enabled: !shared,
+    staleTime: Infinity,
+  });
   const me = auth.data;
+  const personalView =
+    mode.data?.live && (me?.role === "learner" || me?.role === "parent");
   const state = useQuery({
     queryKey: ["opstate", me?.id],
     queryFn: () => api("state"),
     enabled: !!me && !shared,
-    refetchInterval: 60000,
+    refetchInterval: personalView ? 15000 : 60000,
     retry: false,
   });
   const s = state.data;
@@ -264,7 +301,9 @@ export default function Ops() {
       setBusy(false);
     }
   }
-  const links = nav[me?.role] || {};
+  const links = { ...(nav[me?.role] || {}) };
+  if (!personalView && (me?.role === "learner" || me?.role === "parent"))
+    delete links.progress;
   const key = Object.hasOwn(links, route) ? route : Object.keys(links)[0];
   const pages: Record<string, any> = {
     home: Home,
@@ -311,6 +350,7 @@ export default function Ops() {
           </main>
         ) : !me ? (
           <Login
+            live={mode.data?.live !== false}
             busy={busy}
             error={error}
             login={(d) => void post("login", d)}
@@ -336,7 +376,9 @@ export default function Ops() {
             )}
             <aside className={menu ? "expanded" : ""}>
               <Wordmark />
-              <div className="op-kicker">{me.role} / Demo</div>
+              <div className="op-kicker">
+                {me.role} / {mode.data?.live === false ? "Demo" : "School"}
+              </div>
               <nav>
                 {Object.entries(links).map(([id, [title, Icon]]) => (
                   <a
@@ -378,11 +420,15 @@ export default function Ops() {
                     <span>{day(s.today, true)} · IST</span>
                   </div>
                   {error && !modal && <Warning>{error}</Warning>}
-                  <Page
-                    key={key}
-                    licences={key === "licences"}
-                    audit={key === "audit"}
-                  />
+                  {personalView ? (
+                    <Portal key={key} page={key} />
+                  ) : (
+                    <Page
+                      key={key}
+                      licences={key === "licences"}
+                      audit={key === "audit"}
+                    />
+                  )}
                   {Dialog && <Dialog key={modal!.kind + modal!.id} />}
                 </>
               )}

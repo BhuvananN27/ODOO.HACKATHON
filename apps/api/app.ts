@@ -3,6 +3,10 @@ import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import { timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { register } from "./auth/register";
+import { catalog } from "./user/catalog";
+import { postgres } from "./user/postgres";
+import { receipt } from "./user/receipt";
 import { store } from "./store";
 import { hash, add, type User } from "./data";
 import { report, view, staff, reminders } from "./views";
@@ -10,7 +14,10 @@ import { clock, pay } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 
 export async function createApp(path?: string, now = Date.now) {
-  const school = store(path, clock(now()).today);
+  const live = !path && !!process.env.DATABASE_URL;
+  const school = live
+    ? await postgres(process.env.DATABASE_URL!)
+    : store(path, clock(now()).today);
   const app = Fastify({ bodyLimit: 4400000 });
   await app.register(cookie, { secret: randomBytes(48).toString("hex") });
   await app.register(rateLimit, { global: false });
@@ -20,7 +27,7 @@ export async function createApp(path?: string, now = Date.now) {
     const status =
       err instanceof z.ZodError
         ? 400
-        : err.code === "SQLITE_CONSTRAINT_UNIQUE"
+        : ["SQLITE_CONSTRAINT_UNIQUE", "23505"].includes(err.code)
           ? 409
           : err.statusCode || 500;
     if (status === 500) console.error(err);
@@ -33,7 +40,7 @@ export async function createApp(path?: string, now = Date.now) {
                 .map((i) => i.path.join(".") + " " + i.message)
                 .slice(0, 3)
                 .join(", ")
-            : err.code === "SQLITE_CONSTRAINT_UNIQUE"
+            : ["SQLITE_CONSTRAINT_UNIQUE", "23505"].includes(err.code)
               ? "Time slot taken"
               : err.message,
     });
@@ -54,13 +61,20 @@ export async function createApp(path?: string, now = Date.now) {
     }
   });
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
+  if (live) {
+    app.get(base + "/auth/courses", async () => catalog(await school.read()));
+    app.post(base + "/auth/register", limits, async (req, res) => {
+      const result = await school.change((s) => register(s, req.body, clock(now()).today));
+      return res.code(201).send(result);
+    });
+  }
   app.post(base + "/login", limits, async (req, res) => {
     const { email, password } = z
       .object({ email: z.email(), password: z.string().max(128) })
       .parse(req.body);
-    const row = school
-      .read()
-      .users.find((u) => u.email === email.toLowerCase());
+    const row = (await school.read()).users.find(
+      (u) => u.email === email.toLowerCase(),
+    );
     const check = hash(password, row?.hash.split(":")[0]);
     requireThat(
       row && timingSafeEqual(Buffer.from(check), Buffer.from(row.hash)),
@@ -87,12 +101,9 @@ export async function createApp(path?: string, now = Date.now) {
   });
   app.get(base + "/share/:token", async (req) => {
     const { token } = z.object({ token: z.string() }).parse(req.params);
-    const link = school
-      .read()
-      .shares.find(
-        (x) =>
-          x.token === token && !x.revoked && x.expires > clock(now()).today,
-      );
+    const link = (await school.read()).shares.find(
+      (x) => x.token === token && !x.revoked && x.expires > clock(now()).today,
+    );
     requireThat(link, "Report expired or revoked", 404);
     return link.report;
   });
@@ -106,7 +117,8 @@ export async function createApp(path?: string, now = Date.now) {
         c = clock(ms);
       const key = req.unsignCookie(req.cookies.fg || "").value;
       const session = key ? sessions.get(key) : undefined;
-      const s = school.read();
+      if (route === "/auth/mode" && req.method === "GET") return { live };
+      const s = await school.read();
       const account =
         session && session.expiry > ms
           ? s.users.find((x) => x.id === session.id)
@@ -126,22 +138,40 @@ export async function createApp(path?: string, now = Date.now) {
           role: "learner" as const,
         };
         requireThat(actor.role !== "parent" || publicForm, "Read only", 403);
-        return school.change((state) => {
-          const result = mutate(state, actor, c, ms, route, req.body, school);
-          add(state.audit, {
-            date: c.today,
-            time: c.now,
-            actor: actor.name,
-            action: route,
-            detail: JSON.stringify(result ?? { ok: true }, (k, v) =>
-              ["token", "correct", "questions"].includes(k) ? undefined : v,
-            ).slice(0, 1000),
-          });
-          reminders(state, c);
-          return result ?? { ok: true };
-        });
+        return school.change(
+          (state, save?: (id: number, data: string) => void) => {
+            const files = save
+              ? { save }
+              : "save" in school
+                ? school
+                : undefined;
+            if (!files) throw Error("Missing file store");
+            const result = mutate(state, actor, c, ms, route, req.body, files);
+            add(state.audit, {
+              date: c.today,
+              time: c.now,
+              actor: actor.name,
+              action: route,
+              detail: JSON.stringify(result ?? { ok: true }, (k, v) =>
+                ["token", "correct", "questions"].includes(k) ? undefined : v,
+              ).slice(0, 1000),
+            });
+            reminders(state, c);
+            return result ?? { ok: true };
+          },
+        );
       }
       requireThat(user, "Please sign in", 401);
+      if (route.startsWith("/user/receipts/")) {
+        const key = id.parse(route.split("/")[3]);
+        return res
+          .type("text/plain; charset=utf-8")
+          .header(
+            "Content-Disposition",
+            "attachment; filename=FirstGear-" + key + ".txt",
+          )
+          .send(receipt(s, user, key));
+      }
       if (route === "/me") return user;
       if (route === "/state") return view(s, user, c);
       if (route === "/availability")
@@ -157,7 +187,7 @@ export async function createApp(path?: string, now = Date.now) {
           "Unavailable",
           403,
         );
-        const [media, data] = school.file(d.id).split(",");
+        const [media, data] = (await school.file(d.id)).split(",");
         return res
           .header("x-content-type-options", "nosniff")
           .header(
@@ -197,18 +227,18 @@ export async function createApp(path?: string, now = Date.now) {
       throw Object.assign(new Error("Not found"), { statusCode: 404 });
     },
   });
-  function tick() {
+  async function tick() {
     const c = clock(now());
-    school.change((s) => reminders(s, c));
+    await school.change((s) => reminders(s, c));
     for (const [key, session] of sessions)
       if (session.expiry < now()) sessions.delete(key);
   }
-  tick();
-  const timer = setInterval(tick, 30 * 60000);
+  await tick();
+  const timer = setInterval(() => void tick().catch(console.error), 30 * 60000);
   timer.unref();
   app.addHook("onClose", async () => {
     clearInterval(timer);
-    school.db.close();
+    await school.db.close();
   });
   return app;
 }
