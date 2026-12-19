@@ -245,7 +245,7 @@ function Timeline({
               { length: 28 },
               (_, i) => start + i * 15,
             ).find(available);
-            const at = target?.id === r.id ? target.time : undefined;
+            const at = target && target.id === r.id ? target.time : undefined;
             function check(time: number, lesson?: number) {
               if (available(time) || lesson)
                 open("book", lesson, {

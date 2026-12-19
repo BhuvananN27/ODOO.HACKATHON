@@ -10,7 +10,10 @@ import {
 } from "lucide-react";
 import { Sheet, useDesk, day, words, type Row } from "./elements";
 
-type Links = Record<string, [string, React.ElementType]>;
+type Links = Record<
+  string,
+  [string, React.ComponentType<{ size?: number | string; strokeWidth?: number | string }>]
+>;
 type Navigation = {
   links: Links;
   active: string;
