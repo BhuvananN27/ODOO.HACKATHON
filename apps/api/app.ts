@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import { timingSafeEqual, randomBytes } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
 import { hash, add, type User } from "./data";
@@ -10,13 +12,41 @@ import { clock, pay } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
 
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".txt": "text/plain; charset=utf-8",
+  ".glb": "model/gltf-binary",
+  ".hdr": "application/octet-stream",
+};
+
 export async function createApp(path?: string, now = Date.now) {
   const school = store(path, clock(now()).today);
-  const app = Fastify({ bodyLimit: 4400000 });
-  await app.register(cookie, { secret: randomBytes(48).toString("hex") });
+  const trustProxy =
+    process.env.TRUST_PROXY === "1" ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RENDER);
+  const app = Fastify({ bodyLimit: 4400000, trustProxy });
+  await app.register(cookie, {
+    secret: process.env.SESSION_SECRET || randomBytes(48).toString("hex"),
+  });
   await app.register(rateLimit, { global: false });
   const sessions = new Map<string, { id: number; expiry: number }>();
   const base = "/api/v1";
+  const distDir = resolve(process.env.WEB_DIST || "apps/web/dist");
+  const serveWeb =
+    process.env.SERVE_WEB !== "0" && existsSync(join(distDir, "index.html"));
   app.setErrorHandler((err: any, req, reply) => {
     const status =
       err instanceof z.ZodError
@@ -75,11 +105,17 @@ export async function createApp(path?: string, now = Date.now) {
     const { hash: unused, ...user } = row;
     const key = randomBytes(32).toString("hex");
     sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
+    const isHttps =
+      req.protocol === "https" ||
+      String(req.headers["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim() === "https";
     return res
       .setCookie("fg", key, {
         signed: true,
         httpOnly: true,
-        sameSite: "strict",
+        sameSite: "lax",
+        secure: isHttps,
         path: base,
         maxAge: 43200,
       })
@@ -207,6 +243,42 @@ export async function createApp(path?: string, now = Date.now) {
       throw Object.assign(new Error("Not found"), { statusCode: 404 });
     },
   });
+  if (serveWeb) {
+    const indexHtml = readFileSync(join(distDir, "index.html"));
+    app.setNotFoundHandler(async (req, reply) => {
+      const rawPath = req.url.split("?")[0];
+      if (rawPath.startsWith("/api/") || req.method !== "GET") {
+        return reply.code(404).send({ error: "Not found" });
+      }
+      let safePath = "";
+      try {
+        safePath = decodeURIComponent(rawPath).replace(/^\/+/, "");
+      } catch {
+        return reply.code(400).send({ error: "Bad path" });
+      }
+      const candidate = resolve(distDir, safePath);
+      if (
+        safePath &&
+        candidate.startsWith(distDir + sep) &&
+        existsSync(candidate) &&
+        statSync(candidate).isFile()
+      ) {
+        const ext = extname(candidate).toLowerCase();
+        const isHashedAsset = safePath.startsWith("assets/");
+        reply.header(
+          "cache-control",
+          isHashedAsset
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=3600",
+        );
+        return reply
+          .type(MIME_TYPES[ext] || "application/octet-stream")
+          .send(readFileSync(candidate));
+      }
+      reply.header("cache-control", "no-cache");
+      return reply.type("text/html; charset=utf-8").send(indexHtml);
+    });
+  }
   function tick() {
     const c = clock(now());
     school.change((s) => reminders(s, c));
