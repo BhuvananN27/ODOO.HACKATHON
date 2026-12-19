@@ -121,13 +121,14 @@ export function reminders(s: School, c: Clock) {
       );
 }
 export function view(s: School, user: User, c: Clock) {
-  const { users, quizzes, ...safe } = s;
+  const { users, quizzes, registrationRequests, registrationInvites, institutionProfile, ...safe } = s;
   const learners = s.learners.map((l) => account(s, l, c.today));
   const common = { ...c, user, courses, skills, config: s.config };
   if (staff(user))
     return {
       ...safe,
       ...common,
+      institutionProfile,
       learners,
       invoices: s.invoices.filter((x) => !x.void),
       shares:

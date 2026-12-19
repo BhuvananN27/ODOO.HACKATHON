@@ -104,6 +104,11 @@ export function LiveRouteMap({
   destinationAddress,
   destinationLabel,
   originLabel = "Your location",
+  instructorCoords,
+  instructorLabel,
+  instructorLive = false,
+  instructorMode = false,
+  instructorUpdatedAt,
   metaText,
   ctaLabel,
   onCta,
@@ -115,6 +120,11 @@ export function LiveRouteMap({
   destinationAddress?: string;
   destinationLabel?: string;
   originLabel?: string;
+  instructorCoords?: Coords | null;
+  instructorLabel?: string;
+  instructorLive?: boolean;
+  instructorMode?: boolean;
+  instructorUpdatedAt?: string | null;
   metaText?: string;
   ctaLabel?: string;
   onCta?: () => void;
@@ -146,7 +156,12 @@ export function LiveRouteMap({
     return [18.5204, 73.8567];
   }, [destination.coords]);
 
-  const origin: Coords = liveCoords ?? fallbackOrigin;
+  const origin: Coords =
+    instructorLive && instructorCoords
+      ? instructorCoords
+      : liveCoords ?? fallbackOrigin;
+
+  const hasInstructorOrigin = Boolean(instructorLive && instructorCoords);
 
   const requestLocation = (highAccuracy = false) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -221,14 +236,27 @@ export function LiveRouteMap({
       dashArray: "6 7",
     }).addTo(layer);
 
-    const originIcon = L.divIcon({
-      className: "",
-      html: `<div class="fg-pin-user"><span class="fg-pin-label">${escapeHtml(
-        liveCoords ? originLabel : "Academy / Start",
-      )}</span><span class="fg-pin-user-ring"></span></div>`,
-      iconSize: [120, 42],
-      iconAnchor: [60, 32],
-    });
+    const originIcon = hasInstructorOrigin
+      ? L.divIcon({
+          className: "",
+          html: `<div class="fg-pin-inst"><span class="fg-pin-label fg-pin-label-live">${escapeHtml(
+            instructorLabel || "Instructor",
+          )}</span><span class="fg-pin-inst-ring"><i></i></span></div>`,
+          iconSize: [148, 48],
+          iconAnchor: [74, 38],
+        })
+      : L.divIcon({
+          className: "",
+          html: `<div class="fg-pin-user"><span class="fg-pin-label">${escapeHtml(
+            liveCoords
+              ? originLabel
+              : instructorMode
+                ? instructorLabel || "Academy start"
+                : "Academy / Start",
+          )}</span><span class="fg-pin-user-ring"></span></div>`,
+          iconSize: [140, 42],
+          iconAnchor: [70, 32],
+        });
 
     const destIcon = L.divIcon({
       className: "",
@@ -264,15 +292,37 @@ export function LiveRouteMap({
         map.setView(destination.coords, 13);
       }
     }
-  }, [origin, destination, liveCoords, originLabel]);
+  }, [
+    origin,
+    destination,
+    liveCoords,
+    originLabel,
+    hasInstructorOrigin,
+    instructorLabel,
+    instructorMode,
+  ]);
 
   const km = distanceKm(origin, destination.coords);
-  const statusLabel =
-    gpsState === "live"
-      ? `Live GPS${km >= 0.2 ? ` · ${km.toFixed(1)} km` : ""}`
-      : gpsState === "locating"
-        ? "Finding location…"
-        : metaText || `Pune · ${km >= 0.2 ? `${km.toFixed(1)} km` : "Academy"}`;
+  const etaMins = Math.max(1, Math.round((km / 22) * 60));
+  const updatedTime = instructorUpdatedAt
+    ? new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date(instructorUpdatedAt))
+    : null;
+  const statusLabel = hasInstructorOrigin
+    ? `Live · ${km >= 0.2 ? `${km.toFixed(1)} km · ~${etaMins}m` : "Arriving"}`
+    : instructorMode
+      ? gpsState === "live"
+        ? `Awaiting GPS · ${km.toFixed(1)} km away`
+        : "Live map · Awaiting GPS"
+      : gpsState === "live"
+        ? `Live GPS${km >= 0.2 ? ` · ${km.toFixed(1)} km` : ""}`
+        : gpsState === "locating"
+          ? "Finding location…"
+          : metaText || `Pune · ${km >= 0.2 ? `${km.toFixed(1)} km` : "Academy"}`;
 
   return (
     <section className="fg-t-map-card" aria-label={ariaLabel}>
@@ -315,10 +365,13 @@ export function LiveRouteMap({
       </div>
 
       <div className="fg-t-map-foot">
-        <span className="fg-t-map-chip">
+        <span
+          className="fg-t-map-chip"
+          title={updatedTime ? `Last updated ${updatedTime} IST` : undefined}
+        >
           <i
             className="fg-t-map-dot"
-            data-live={gpsState === "live" ? "true" : undefined}
+            data-live={hasInstructorOrigin || gpsState === "live" ? "true" : undefined}
           />
           {statusLabel}
         </span>

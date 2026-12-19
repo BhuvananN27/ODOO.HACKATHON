@@ -108,6 +108,82 @@ function Wordmark() {
     </a>
   );
 }
+function RoleRegistrationForm({
+  role, courseOptions, gear, error, busy, register, back, signIn,
+}: {
+  role: string;
+  courseOptions: Row[];
+  gear: string | null;
+  error: string;
+  busy: boolean;
+  register: (data: Row) => void;
+  back: () => void;
+  signIn: () => void;
+}) {
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [strength, setStrength] = useState("Weak");
+  return (
+    <form onSubmit={async (e) => {
+      const data = dataOf(e);
+      const form = e.currentTarget;
+      const confirm = form.elements.namedItem("confirmPassword") as HTMLInputElement;
+      if (data.password !== data.confirmPassword) {
+        confirm.setCustomValidity("Passwords do not match.");
+        confirm.reportValidity();
+        return;
+      }
+      confirm.setCustomValidity("");
+      if (role === "instructor") data.vehicleCategories = new FormData(form).getAll("vehicleCategories");
+      delete data.confirmPassword;
+      register(data);
+    }}>
+      <button type="button" className="op-link-button" onClick={back}>← Back to role selection</button>
+      <div className="op-kicker">{words(role)} registration</div>
+      <label>Full name<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>
+      <label>Email address<input type="email" name="email" required autoComplete="email" /></label>
+      <label>Phone number<input type="tel" name="phone" required pattern="[+0-9 ()-]{7,24}" title="Enter a valid phone number" autoComplete="tel" /></label>
+      {role === "admin" && <label>Admin invitation code<input name="invitationCode" required minLength={16} maxLength={160} autoComplete="one-time-code" /></label>}
+      {role === "owner" && <>
+        <label>Driving school / institution name<input name="institutionName" required maxLength={120} /></label>
+        <label>Office name<input name="officeName" required maxLength={100} /></label>
+        <label>Office address<textarea name="officeAddress" required maxLength={300} /></label>
+        <div className="op-pair"><label>District<input name="district" required /></label><label>State<input name="state" required /></label></div>
+        <div className="op-pair"><label>PIN code<input name="pinCode" required inputMode="numeric" pattern="[0-9]{6}" /></label><label>GST number (optional)<input name="gstNumber" maxLength={20} /></label></div>
+        <label>Institution registration number (optional)<input name="registrationNumber" maxLength={80} /></label>
+      </>}
+      {role === "parent" && <>
+        <label>Learner registration ID<input type="number" name="learnerId" required min="1" /></label>
+        <label>Address (optional)<textarea name="address" maxLength={300} /></label>
+      </>}
+      {role === "learner" && <>
+        <div className="op-pair"><label>Date of birth<input type="date" name="dateOfBirth" required /></label><label>Gender (optional)<select name="gender" defaultValue=""><option value="">Choose</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="prefer_not_to_say">Prefer not to say</option></select></label></div>
+        <label>Address<input name="address" required maxLength={300} /></label>
+        <div className="op-pair"><label>District<input name="district" required /></label><label>PIN code<input name="pinCode" required inputMode="numeric" pattern="[0-9]{6}" /></label></div>
+        <label>Driving licence number (optional)<input name="licenceNumber" maxLength={40} /></label>
+        <div className="op-pair"><label>Learner type / course<select name="courseId" defaultValue={gear && /^[0-3]$/.test(gear) ? +gear + 1 : 2}>{courseOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Driving school / office<input name="officeName" required maxLength={100} /></label></div>
+        <div className="op-pair"><label>Parent / guardian name (if applicable)<input name="guardianName" maxLength={80} /></label><label>Parent / guardian phone (if applicable)<input name="guardianPhone" maxLength={24} /></label></div>
+      </>}
+      {role === "instructor" && <>
+        <div className="op-pair"><label>Date of birth (optional)<input type="date" name="dateOfBirth" /></label><label>Licence expiry date<input type="date" name="licenceExpiry" required /></label></div>
+        <label>Address<textarea name="address" required maxLength={300} /></label>
+        <div className="op-pair"><label>Instructor licence number<input name="licenceNumber" required maxLength={40} /></label><label>Experience (years)<input type="number" name="experienceYears" required min="0" max="60" /></label></div>
+        <fieldset className="op-checks"><legend>Vehicle categories</legend>{[["car", "Car"], ["two_wheeler", "Two wheeler"], ["other", "Other"]].map(([value, label]) => <label key={value}><input type="checkbox" name="vehicleCategories" value={value} />{label}</label>)}</fieldset>
+        <div className="op-pair"><label>Transmission eligibility<select name="transmission"><option value="both">Manual and automatic</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label><label>Office assignment<input name="officeName" required maxLength={100} /></label></div>
+      </>}
+      {role === "officer" && <>
+        <div className="op-pair"><label>Officer ID<input name="officerId" required maxLength={40} /></label><label>Designation<input name="designation" required maxLength={100} /></label></div>
+        <div className="op-pair"><label>Department<input name="department" required maxLength={100} /></label><label>Office assignment<input name="officeName" required maxLength={100} /></label></div>
+        <label>Address<textarea name="address" required maxLength={300} /></label>
+      </>}
+      <label>Password (minimum 8 characters)<span className="op-password"><input type={showPassword ? "text" : "password"} name="password" required minLength={8} maxLength={128} autoComplete="new-password" onChange={(e) => { const value = e.currentTarget.value; const score = [value.length >= 8, /[A-Z]/.test(value), /[a-z]/.test(value), /\d/.test(value), /[^A-Za-z0-9]/.test(value)].filter(Boolean).length; setStrength(score < 3 ? "Weak" : score < 5 ? "Fair" : "Strong"); }} /><button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button></span><small>Password strength: {strength}</small></label>
+      <label>Confirm password<span className="op-password"><input type={showConfirm ? "text" : "password"} name="confirmPassword" required minLength={8} autoComplete="new-password" onChange={(e) => e.currentTarget.setCustomValidity("")} /><button type="button" onClick={() => setShowConfirm(!showConfirm)}>{showConfirm ? "Hide" : "Show"}</button></span></label>
+      {error && <Warning>{error}</Warning>}
+      <button className="op-hot" disabled={busy}><UserPlus size={18} />Submit {words(role)} registration <ArrowRight size={18} /></button>
+      <button type="button" className="op-link-button" onClick={signIn}>Return to Sign In</button>
+    </form>
+  );
+}
 function Login({
   login,
   register,
@@ -117,7 +193,7 @@ function Login({
   busy,
 }: {
   login: (data: Row) => void;
-  register: (data: Row) => void;
+  register: (role: string, data: Row) => Promise<Row | null>;
   setup: (data: Row) => void;
   demoLogin: (role: string) => void;
   error: string;
@@ -126,6 +202,8 @@ function Login({
   const [mode, setMode] = useState<"signin" | "signup">(
     location.hash === "#/signup" ? "signup" : "signin",
   );
+  const [signupRole, setSignupRole] = useState("");
+  const [signupResult, setSignupResult] = useState<Row | null>(null);
   const gear = sessionStorage.getItem("fgCourse");
   const catalog = useQuery({
     queryKey: ["public-courses"],
@@ -228,14 +306,14 @@ function Login({
             <button
               type="button"
               aria-pressed={mode === "signin"}
-              onClick={() => setMode("signin")}
+              onClick={() => { setMode("signin"); setSignupRole(""); setSignupResult(null); }}
             >
               Sign in
             </button>
             <button
               type="button"
               aria-pressed={mode === "signup"}
-              onClick={() => setMode("signup")}
+              onClick={() => { setMode("signup"); setSignupRole(""); setSignupResult(null); }}
             >
               Sign up
             </button>
@@ -266,78 +344,33 @@ function Login({
                 Sign in <ArrowRight size={18} />
               </button>
             </form>
+          ) : signupResult ? (
+            <div className="op-signup-success" role="status">
+              <div className="op-kicker">Registration received</div>
+              <h2>{words(signupResult.role)} account</h2>
+              <p>Status: <strong>{words(signupResult.status)}</strong></p>
+              <p>{signupResult.message || "Your request is saved. You can sign in after approval."}</p>
+              <button type="button" className="op-hot" onClick={() => { setSignupResult(null); setSignupRole(""); setMode("signin"); }}>Back to sign in</button>
+            </div>
+          ) : signupRole ? (
+            <RoleRegistrationForm role={signupRole} courseOptions={courseOptions} gear={gear} error={error} busy={busy} register={async (data) => { const result = await register(signupRole, data); if (result) setSignupResult(result); }} back={() => setSignupRole("")} signIn={() => { setSignupRole(""); setMode("signin"); }} />
           ) : (
-            <form
-              onSubmit={(e) => {
-                const d = dataOf(e);
-                register({ ...d, courseId: +d.courseId });
-              }}
-            >
-              <label>
-                Full name
-                <input
-                  name="name"
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  autoComplete="name"
-                />
-              </label>
-              <label>
-                Email
-                <input
-                  type="email"
-                  name="email"
-                  required
-                  autoComplete="email"
-                />
-              </label>
-              <label>
-                Mobile number
-                <input
-                  type="tel"
-                  name="phone"
-                  required
-                  pattern="[0-9]{10}"
-                  title="Enter a 10-digit mobile number"
-                  inputMode="numeric"
-                  placeholder="10 digits"
-                  autoComplete="tel"
-                />
-              </label>
-              <label>
-                Course interest
-                <select
-                  name="courseId"
-                  defaultValue={gear && /^[0-3]$/.test(gear) ? +gear + 1 : 2}
-                >
-                  {courseOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Pick-up address (optional)
-                <input name="address" maxLength={160} />
-              </label>
-              <label>
-                Password (min 8 characters)
-                <input
-                  type="password"
-                  name="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                />
-              </label>
-              {error && <Warning>{error}</Warning>}
-              <button className="op-hot" disabled={busy}>
-                <UserPlus size={18} />
-                Create account & continue <ArrowRight size={18} />
-              </button>
-            </form>
+            <div className="op-signup-picker">
+              <h2>Create Your FirstGear Account</h2>
+              <p>Select your account type to continue.</p>
+              {([
+                ["admin", "Admin", ShieldAlert, "Administrative access by invitation only."],
+                ["owner", "Owner", Car, "Register your driving school or institution."],
+                ["parent", "Parent", Users, "Link to a learner after office verification."],
+                ["learner", "Learner", BookOpen, "Request a learner account and choose a course."],
+                ["instructor", "Instructor", UserRoundCheck, "Submit instructor qualifications for review."],
+                ["officer", "Officer", Contact, "Request an office account for review."],
+              ] as const).map(([id, title, Icon, description]) => (
+                <button type="button" className="op-item op-signup-role" key={id} onClick={() => setSignupRole(id)}>
+                  <Icon size={21} /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={17} />
+                </button>
+              ))}
+            </div>
           )}
         </div>
         <a href="#home">← Return to school</a>
@@ -346,11 +379,11 @@ function Login({
         <div className="op-kicker">
           {demoMode ? "Demo access" : "Account access"}
         </div>
-        <h2>{demoMode ? "Step inside." : "Staff & learner access"}</h2>
+          <h2>{demoMode ? "Step inside." : "Registration & access"}</h2>
         <p>
           {demoMode
             ? "Explore a role with sample data. Changes stay in this school."
-            : "New learners can create an account on the left. Instructors, parents, and staff are provisioned by Admin under Accounts."}
+            : "Select a role to apply. Accounts requiring approval remain locked until administration approves the request."}
         </p>
         {demoMode && (
           <details open>
@@ -389,66 +422,54 @@ function Accounts() {
   const client = useQueryClient();
   const [role, setRole] = useState("instructor");
   const [resetId, setResetId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [inviteToken, setInviteToken] = useState("");
   const usersQuery = useQuery({
     queryKey: ["opusers", me?.id],
     queryFn: () => api("users"),
     retry: false,
   });
+  const registrationsQuery = useQuery({
+    queryKey: ["opregistrations", me?.id],
+    queryFn: () => adminApi("registrations"),
+    retry: false,
+  });
   const rows: Row[] = usersQuery.data ?? [];
+  const registrations: Row[] = registrationsQuery.data ?? [];
+  const pending = registrations.filter((r) => ["pending_approval", "pending_verification"].includes(r.status));
+  const activeCount = rows.filter((r) => r.approved !== false && r.accountStatus !== "suspended").length;
+  const inactiveCount = rows.filter((r) => r.accountStatus === "suspended").length;
+  const filteredRows = rows.filter((r) => {
+    const status = r.approved === false ? "pending" : r.accountStatus === "suspended" ? "inactive" : "active";
+    return (roleFilter === "all" || r.role === roleFilter) && (statusFilter === "all" || status === statusFilter) && `${r.name} ${r.email} ${r.phone ?? ""}`.toLowerCase().includes(search.toLowerCase());
+  });
   return (
+    <>
+    <header className="op-account-heading">
+      <div><div className="op-kicker">Access administration</div><h2>Accounts</h2><p>Registered users and role approval requests.</p></div>
+      <button type="button" onClick={async () => { const result = await post("admin/registration-invitations", {}, "Admin invitation created"); if (result?.token) setInviteToken(result.token); }}>Create Admin invitation</button>
+    </header>
+    {inviteToken && <section className="op-panel"><strong>One-time Admin invitation</strong><p>Copy this code and share it with the invited administrator. It expires in 7 days and is shown only once.</p><code className="op-invite-token">{inviteToken}</code><button type="button" onClick={() => setInviteToken("")}>Dismiss</button></section>}
+    <div className="op-stats op-account-stats">
+      <div className="op-stat"><span>Total accounts</span><b>{rows.length}</b></div>
+      <div className="op-stat"><span>Active accounts</span><b>{activeCount}</b></div>
+      <div className="op-stat"><span>Inactive accounts</span><b>{inactiveCount}</b></div>
+      <div className="op-stat"><span>Awaiting approval</span><b>{pending.length}</b></div>
+    </div>
     <div className="op-columns">
       <section>
-        <h3>Database accounts ({rows.length})</h3>
+        <h3>Registered accounts ({rows.length})</h3>
         {usersQuery.isError && <Warning>{usersQuery.error.message}</Warning>}
-        {rows.map((u) => (
-          <article className="op-log" key={u.id}>
-            <div className="op-bar">
-              <div>
-                <strong>{u.name}</strong>
-                <small>
-                  {u.email} · {words(u.role)}
-                  {u.instructorId ? ` · Instructor #${u.instructorId}` : ""}
-                  {u.learnerId ? ` · Learner #${u.learnerId}` : ""}
-                </small>
-              </div>
-              <button
-                type="button"
-                onClick={() => setResetId(resetId === u.id ? null : u.id)}
-              >
-                {resetId === u.id ? "Cancel" : "Reset password"}
-              </button>
-            </div>
-            {resetId === u.id && (
-              <form
-                onSubmit={async (e) => {
-                  const d = dataOf(e);
-                  if (
-                    await post(
-                      `users/${u.id}/password`,
-                      { password: d.password },
-                      "Password updated",
-                    )
-                  )
-                    setResetId(null);
-                }}
-              >
-                <label>
-                  New password (min 8 chars)
-                  <input
-                    type="password"
-                    name="password"
-                    minLength={8}
-                    required
-                    autoComplete="new-password"
-                  />
-                </label>
-                <button className="op-hot" type="submit">
-                  Save password
-                </button>
-              </form>
-            )}
-          </article>
-        ))}
+        {usersQuery.isPending ? <p role="status">Loading accounts…</p> : <>
+          <div className="op-bar op-account-filters"><input aria-label="Search accounts" placeholder="Search name, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} /><select aria-label="Filter accounts by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}><option value="all">All roles</option>{["admin", "owner", "parent", "learner", "instructor", "officer"].map((r) => <option key={r} value={r}>{words(r)}</option>)}</select><select aria-label="Filter accounts by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select></div>
+          <div className="op-table-wrap"><table className="op-table"><thead><tr><th>Account Name</th><th>Email</th><th>Role</th><th>Office</th><th>Status</th><th>Created Date</th><th>Actions</th></tr></thead><tbody>
+            {filteredRows.map((u) => <tr key={u.id}><td>{u.name}<small>{u.phone || "Phone not recorded"}</small></td><td>{u.email}</td><td>{words(u.role)}</td><td>{u.officeName || "Main school"}</td><td><span className={`op-status ${u.approved === false ? "pending" : u.accountStatus === "suspended" ? "inactive" : "active"}`}>{u.approved === false ? "Pending approval" : u.accountStatus === "suspended" ? "Suspended" : "Active"}</span></td><td>{u.createdAt ? day(u.createdAt.slice(0, 10), true) : "Legacy account"}</td><td><div className="op-account-actions"><button type="button" onClick={() => setResetId(resetId === u.id ? null : u.id)}>{resetId === u.id ? "Cancel" : "Reset password"}</button><button type="button" className={u.accountStatus === "suspended" ? "" : "op-danger"} disabled={u.approved === false || (u.id === me.id && u.accountStatus !== "suspended")} onClick={async () => { const status = u.accountStatus === "suspended" ? "active" : "suspended"; if (await post(`admin/users/${u.id}/status`, { status }, status === "active" ? "Account activated" : "Account suspended", "PATCH")) void client.invalidateQueries({ queryKey: ["opusers"] }); }}>{u.accountStatus === "suspended" ? "Reactivate" : "Suspend"}</button></div></td></tr>)}
+            {!filteredRows.length && <tr><td colSpan={7}>{rows.length ? "No accounts match these filters." : "No accounts are registered yet."}</td></tr>}
+          </tbody></table></div>
+          {filteredRows.filter((u) => u.id === resetId).map((u) => <form key={u.id} onSubmit={async (e) => { const d = dataOf(e); if (await post(`users/${u.id}/password`, { password: d.password }, "Password updated")) setResetId(null); }}><label>New password (min 8 chars)<input type="password" name="password" minLength={8} required autoComplete="new-password" /></label><button className="op-hot" type="submit">Save password</button></form>)}
+        </>}
       </section>
       <section className="op-panel">
         <h2>Create account</h2>
@@ -559,6 +580,12 @@ function Accounts() {
         </form>
       </section>
     </div>
+    <section className="op-panel op-registrations">
+      <div className="op-bar"><div><div className="op-kicker">Review queue</div><h2>Registration requests ({pending.length})</h2></div><button type="button" onClick={() => void registrationsQuery.refetch()}>Refresh requests</button></div>
+      {registrationsQuery.isError && <Warning>{registrationsQuery.error.message}</Warning>}
+      {registrationsQuery.isPending ? <p role="status">Loading registration requests…</p> : !pending.length ? <p>No pending registration requests.</p> : pending.map((request) => <article className="op-log" key={request.id}><div className="op-bar"><div><strong>{request.name} · {words(request.role)}</strong><small>{request.email} · {request.phone} · {words(request.status)}</small><small>Submitted {day(request.createdAt.slice(0, 10), true)}</small></div><div className="op-bar"><button type="button" className="op-hot" onClick={async () => { if (await post(`admin/registrations/${request.id}`, { decision: "approve" }, "Registration approved", "PATCH")) { void client.invalidateQueries({ queryKey: ["opregistrations"] }); void client.invalidateQueries({ queryKey: ["opusers"] }); } }}>Approve</button><button type="button" className="op-danger" onClick={async () => { if (await post(`admin/registrations/${request.id}`, { decision: "reject" }, "Registration rejected", "PATCH")) void client.invalidateQueries({ queryKey: ["opregistrations"] }); }}>Reject</button></div></div><details><summary>Review submitted details</summary><dl>{Object.entries(request.details ?? {}).map(([key, value]) => <div key={key}><dt>{words(key)}</dt><dd>{Array.isArray(value) ? value.join(", ") : String(value)}</dd></div>)}</dl></details></article>)}
+    </section>
+    </>
   );
 }
 function Log({ audit }: { audit: boolean }) {
@@ -689,6 +716,7 @@ export default function Ops() {
       if (
         path === "login" ||
         path === "register" ||
+        path === "register/admin" ||
         path === "setup" ||
         path === "demo-login" ||
         path === "logout"
@@ -712,6 +740,8 @@ export default function Ops() {
         client.setQueryData(["opauth"], path === "logout" ? null : r);
         void client.invalidateQueries({ queryKey: ["public-courses"] });
         go(path === "logout" ? "login" : "app");
+      } else if (path.startsWith("register/")) {
+        if (success) notify(success);
       } else if (!path.startsWith("practice/start")) {
         await state.refetch();
         void client.invalidateQueries({ queryKey: ["opreport"] });
@@ -800,7 +830,7 @@ export default function Ops() {
       }}
     >
       <div
-        data-theme={theme}
+        data-theme={me?.role === "instructor" ? "dark" : theme}
         className={
           "op" +
           (me?.role === "instructor"
@@ -827,7 +857,7 @@ export default function Ops() {
             busy={busy}
             error={error}
             login={(d) => void post("login", d)}
-            register={(d) => void post("register", d)}
+            register={(role, d) => post(`register/${role}`, d)}
             setup={(d) => void post("setup", d)}
             demoLogin={(role) => void post("demo-login", { role })}
           />

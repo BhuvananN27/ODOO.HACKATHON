@@ -23,11 +23,39 @@ export type User = {
   name: string;
   email: string;
   role: Role;
+  phone?: string;
+  createdAt?: string;
+  accountStatus?: "active" | "suspended";
+  officeName?: string;
   learnerId?: number;
   instructorId?: number;
   approved?: boolean;
 };
 export type Account = User & { hash: string; demo?: boolean };
+export type RegistrationRequest = {
+  id: number;
+  role: Exclude<Role, "admin">;
+  name: string;
+  email: string;
+  phone: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  status: "pending_verification" | "pending_approval" | "rejected" | "active";
+  details: Record<string, string | number | string[]>;
+  reviewedBy?: number;
+  reviewedAt?: string;
+  reviewNote?: string;
+};
+export type RegistrationInvite = {
+  id: number;
+  tokenHash: string;
+  role: "admin";
+  createdBy: number;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+};
 export type Learner = {
   id: number;
   name: string;
@@ -154,9 +182,28 @@ export type LeaveRequest = {
   status: "pending" | "approved" | "declined";
   affectedLessonIds: number[];
 };
+export type InstructorLocation = {
+  instructorId: number;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+  sharing: boolean;
+};
 export type School = {
   config: typeof defaults;
   users: Account[];
+  registrationRequests: RegistrationRequest[];
+  registrationInvites: RegistrationInvite[];
+  institutionProfile?: {
+    name: string;
+    officeName: string;
+    address: string;
+    district: string;
+    state: string;
+    pinCode: string;
+    gstNumber?: string;
+    registrationNumber?: string;
+  };
   learners: Learner[];
   enquiries: Enquiry[];
   vehicles: Vehicle[];
@@ -270,6 +317,7 @@ export type School = {
   quizzes: { id: number; learnerId: number; correct: number[] }[];
   incidents?: Incident[];
   leaveRequests?: LeaveRequest[];
+  instructorLocations?: InstructorLocation[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
@@ -283,6 +331,8 @@ export function emptySchool(): School {
   return {
     config: { ...defaults },
     users: [],
+    registrationRequests: [],
+    registrationInvites: [],
     learners: [],
     enquiries: [],
     vehicles: [],
@@ -315,6 +365,8 @@ export function seed(today = clock().today): School {
   const s: School = {
     config: { ...defaults },
     users: [],
+    registrationRequests: [],
+    registrationInvites: [],
     learners: [],
     enquiries: [],
     vehicles: [],

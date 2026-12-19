@@ -83,6 +83,15 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 - Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
   - `Ops-BaBfRgHd.css`: `79.27 kB` (`18.74 kB` gzip)
   - `Ops-Bx6_HlUs.js`: `331.61 kB` (`93.60 kB` gzip)
+
+## 2026-12-20 Post-Learner-Redesign & Live-Map Build (`npm run build`, Vite v7.3.8)
+- Build duration: **5.81s** (2,339 modules)
+- Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
+  - `Ops-kz08qEn9.css`: `82.81 kB` (`19.34 kB` gzip)
+  - `Ops-Bcd-TMaj.js`: `337.43 kB` (`95.44 kB` gzip)
+  - `index-DapOZfe_.js`: `395.07 kB` (`133.56 kB` gzip) — unchanged
+  - `Vehicle-BG3S70WG.js`: `1,006.09 kB` (`279.72 kB` gzip) — unchanged
+- Test suite (`npm test`, Vitest v4.1.12): **4.20s** (6 files, **56/56 tests**)
   - `index-FqMFpov2.js`: `395.07 kB` (`133.56 kB` gzip) — unchanged
   - `Vehicle-BIvQ17P-.js`: `1,006.09 kB` (`279.72 kB` gzip) — unchanged
   - `Ops-tOEazw27.js`: `91.23 kB` (`27.95 kB` gzip) — up from `63.48 kB` (`20.54 kB` gzip)

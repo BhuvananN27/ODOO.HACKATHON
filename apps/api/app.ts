@@ -1,12 +1,12 @@
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
-import { timingSafeEqual, randomBytes } from "node:crypto";
+import { timingSafeEqual, randomBytes, createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
-import { courses, hash, add, type User } from "./data";
+import { courses, hash, add, type User, type RegistrationRequest } from "./data";
 import { report, view, office, staff, reminders } from "./views";
 import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
@@ -31,6 +31,40 @@ const MIME_TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
   ".glb": "model/gltf-binary",
   ".hdr": "application/octet-stream",
+};
+
+const registrationCommon = {
+  name: z.string().trim().min(2).max(80),
+  email: z.email().transform((value) => value.toLowerCase()),
+  phone: z.string().trim().regex(/^[+\d\s()-]{7,24}$/).refine((value) => value.replace(/\D/g, "").length >= 7),
+  password: z.string().min(8).max(128),
+};
+const registrationDetails: Record<string, z.ZodTypeAny> = {
+  admin: z.object({ invitationCode: z.string().trim().min(16).max(160) }),
+  owner: z.object({
+    institutionName: z.string().trim().min(2).max(120), officeName: z.string().trim().min(2).max(100),
+    officeAddress: z.string().trim().min(5).max(300), district: z.string().trim().min(2).max(80),
+    state: z.string().trim().min(2).max(80), pinCode: z.string().trim().regex(/^\d{6}$/),
+    gstNumber: z.string().trim().max(20).optional(), registrationNumber: z.string().trim().max(80).optional(),
+  }),
+  parent: z.object({ learnerId: z.coerce.number().int().positive(), address: z.string().trim().max(300).optional() }),
+  learner: z.object({
+    dateOfBirth: z.iso.date(), gender: z.enum(["female", "male", "other", "prefer_not_to_say"]).optional(),
+    address: z.string().trim().min(5).max(300), district: z.string().trim().min(2).max(80), pinCode: z.string().trim().regex(/^\d{6}$/),
+    licenceNumber: z.string().trim().max(40).optional(), courseId: z.coerce.number().int().min(1).max(4),
+    officeName: z.string().trim().min(2).max(100), guardianName: z.string().trim().max(80).optional(), guardianPhone: z.string().trim().max(24).optional(),
+  }),
+  instructor: z.object({
+    dateOfBirth: z.iso.date().optional(), address: z.string().trim().min(5).max(300), licenceNumber: z.string().trim().min(3).max(40),
+    licenceExpiry: z.iso.date(), experienceYears: z.coerce.number().int().min(0).max(60),
+    vehicleCategories: z.array(z.enum(["car", "two_wheeler", "other"])).min(1),
+    transmission: z.enum(["manual", "automatic", "both"]), officeName: z.string().trim().min(2).max(100),
+  }),
+  officer: z.object({
+    officerId: z.string().trim().min(2).max(40), designation: z.string().trim().min(2).max(100),
+    department: z.string().trim().min(2).max(100), officeName: z.string().trim().min(2).max(100),
+    address: z.string().trim().min(5).max(300),
+  }),
 };
 
 export async function createApp(path?: string, now = Date.now) {
@@ -210,6 +244,9 @@ export async function createApp(path?: string, now = Date.now) {
         name: p.name,
         email: p.email,
         role: "owner" as const,
+        accountStatus: "active" as const,
+        createdAt: new Date(now()).toISOString(),
+        approved: true,
         hash: hash(p.password),
       });
       add(state.audit, {
@@ -233,6 +270,7 @@ export async function createApp(path?: string, now = Date.now) {
       .parse(req.body);
     const row = school.read().users.find((u) => u.demo && u.role === role);
     requireThat(row, "No account found for this role", 404);
+    requireThat(row.accountStatus !== "suspended", "This account is suspended", 403);
     const { hash: unused, ...user } = row;
     return issueSession(req, res, user);
   });
@@ -264,8 +302,10 @@ export async function createApp(path?: string, now = Date.now) {
         const account = add(state.users, {
           name: p.name,
           email: p.email,
+          phone: p.phone,
           role: "learner" as const,
           approved: false,
+          createdAt: new Date(now()).toISOString(),
           hash: hash(p.password),
         });
         add(state.audit, {
@@ -281,6 +321,44 @@ export async function createApp(path?: string, now = Date.now) {
       return issueSession(req, res, created);
     },
   );
+  app.post(base + "/register/:role", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, async (req, res) => {
+    const role = z.enum(["admin", "owner", "parent", "learner", "instructor", "officer"]).parse((req.params as { role: string }).role);
+    const common = z.object(registrationCommon).parse(req.body);
+    const details = registrationDetails[role].parse(req.body) as Record<string, string | number | string[]>;
+    const ms = now();
+    const createdAt = new Date(ms).toISOString();
+    const tokenHash = role === "admin"
+      ? createHash("sha256").update(String((details as { invitationCode: string }).invitationCode)).digest("hex")
+      : "";
+    if (role === "admin") {
+      const account = school.change((state) => {
+        requireThat(!state.users.some((user) => user.email === common.email) && !state.registrationRequests.some((request) => request.email === common.email && request.status !== "rejected"), "An account with this email already exists", 409);
+        const invite = state.registrationInvites.find((item) => item.tokenHash === tokenHash && !item.usedAt && item.expiresAt > createdAt);
+        requireThat(invite, "A valid, unused Admin invitation is required", 403);
+        invite.usedAt = createdAt;
+        const created = add(state.users, {
+          name: common.name, email: common.email, phone: common.phone, role: "admin" as const,
+          accountStatus: "active" as const, createdAt, approved: true, hash: hash(common.password),
+        });
+        add(state.audit, { date: clock(ms).today, time: clock(ms).now, actor: common.name, action: "/register/admin", detail: JSON.stringify({ userId: created.id }) });
+        return created;
+      });
+      const { hash: unused, ...user } = account;
+      return issueSession(req, res, user);
+    }
+    const request = school.change((state) => {
+      requireThat(!state.users.some((user) => user.email === common.email) && !state.registrationRequests.some((item) => item.email === common.email && item.status !== "rejected"), "An account with this email already exists", 409);
+      const status = role === "instructor" || role === "officer" ? "pending_approval" : "pending_verification";
+      const row = add(state.registrationRequests, {
+        role, name: common.name, email: common.email, phone: common.phone,
+        passwordHash: hash(common.password), createdAt, updatedAt: createdAt, status,
+        details,
+      });
+      add(state.audit, { date: clock(ms).today, time: clock(ms).now, actor: common.name, action: `/register/${role}`, detail: JSON.stringify({ requestId: row.id, role, status }) });
+      return { id: row.id, role: row.role, status: row.status, createdAt: row.createdAt };
+    });
+    return res.code(201).send({ ...request, message: "Registration received. An administrator will review it before account access is enabled." });
+  });
   app.post(base + "/login", limits, async (req, res) => {
     const { email, password } = z
       .object({ email: z.email(), password: z.string().max(128) })
@@ -294,6 +372,7 @@ export async function createApp(path?: string, now = Date.now) {
       "Check your email and password",
       401,
     );
+    requireThat(row.accountStatus !== "suspended", "This account is suspended. Contact the office.", 403);
     const { hash: unused, ...user } = row;
     return issueSession(req, res, user);
   });
@@ -324,6 +403,7 @@ export async function createApp(path?: string, now = Date.now) {
         ? school.read().users.find((x) => x.id === session.id)
         : undefined;
       requireThat(account, "Please sign in", 401);
+      requireThat(account.accountStatus !== "suspended", "This account is suspended", 403);
       requireThat(["admin", "owner"].includes(account.role), "Admin or owner access required", 403);
       const s = school.read();
       const c = clock(msNow);
@@ -331,6 +411,8 @@ export async function createApp(path?: string, now = Date.now) {
       const vehicleAssignments = route.match(/^\/vehicles\/(\d+)\/assignments$/);
       const vehicleHistory = route.match(/^\/vehicles\/(\d+)\/history$/);
       const endAssignment = route.match(/^\/vehicle-assignments\/(\d+)$/);
+      if (req.method === "GET" && route === "/registrations")
+        return s.registrationRequests.slice().reverse().map(({ passwordHash: unused, ...request }) => request);
       if (req.method === "GET" && route === "/instructors")
         return s.instructors.map((i) => ({ ...i, status: i.active === false ? "inactive" : "active" }));
       if (req.method === "GET" && vehicleAssignments) {
@@ -363,6 +445,96 @@ export async function createApp(path?: string, now = Date.now) {
         const body = (req.body ?? {}) as Record<string, unknown>;
         return school.change((state) => {
           let result: unknown;
+          if (route === "/registration-invitations" && req.method === "POST") {
+            const token = randomBytes(32).toString("base64url");
+            const createdAt = new Date(msNow).toISOString();
+            const expiresAt = new Date(msNow + 7 * 86400000).toISOString();
+            const invite = add(state.registrationInvites, {
+              tokenHash: createHash("sha256").update(token).digest("hex"), role: "admin" as const,
+              createdBy: actor.id, createdAt, expiresAt,
+            });
+            add(state.audit, { date: c.today, time: c.now, actor: actor.name, action: "/registration-invitations", detail: JSON.stringify({ id: invite.id, role: "admin", expiresAt }) });
+            return { id: invite.id, role: invite.role, token, expiresAt };
+          }
+          const reviewRegistration = route.match(/^\/registrations\/(\d+)$/);
+          if (reviewRegistration && req.method === "PATCH") {
+            const requestId = Number(reviewRegistration[1]);
+            const decision = z.object({ decision: z.enum(["approve", "reject"]), note: z.string().trim().max(300).optional() }).parse(body);
+            const registration = state.registrationRequests.find((item) => item.id === requestId);
+            requireThat(registration, "Registration not found", 404);
+            requireThat(registration.status === "pending_approval" || registration.status === "pending_verification", "Registration has already been reviewed", 409);
+            registration.updatedAt = new Date(msNow).toISOString();
+            registration.reviewedAt = registration.updatedAt;
+            registration.reviewedBy = actor.id;
+            if (decision.decision === "reject") {
+              registration.status = "rejected";
+              registration.reviewNote = decision.note || "Registration rejected by administration";
+              registration.passwordHash = "";
+              add(state.audit, { date: c.today, time: c.now, actor: actor.name, action: "/registrations/reject", detail: JSON.stringify({ requestId, role: registration.role }) });
+              return { id: registration.id, status: registration.status };
+            }
+            requireThat(!state.users.some((user) => user.email === registration.email), "An account with this email already exists", 409);
+            const details = registration.details;
+            const learnerId = registration.role === "parent" ? Number(details.learnerId) : undefined;
+            if (registration.role === "parent") requireThat(learnerId && state.learners.some((learner) => learner.id === learnerId), "Select an existing learner before approving this parent", 400);
+            let instructorId: number | undefined;
+            if (registration.role === "instructor") {
+              const instructor = add(state.instructors, {
+                name: registration.name, woman: false, start: "06:00", end: "20:00", rate: 0, phone: registration.phone, active: true,
+              });
+              instructorId = instructor.id;
+            }
+            const officeName = typeof details.officeName === "string" ? details.officeName : undefined;
+            const created = add(state.users, {
+              name: registration.name, email: registration.email, phone: registration.phone,
+              role: registration.role, accountStatus: "active" as const, createdAt: registration.createdAt,
+              approved: true, learnerId, instructorId, officeName, hash: registration.passwordHash,
+            });
+            if (registration.role === "learner") {
+              const courseId = Number(details.courseId);
+              const enquiry = add(state.enquiries, {
+                name: registration.name, phone: registration.phone, courseId,
+                channel: "Self registration", time: c.now,
+                address: String(details.address || ""), hasLL: Boolean(details.licenceNumber), trial: false,
+                status: "New", date: c.today, userId: created.id,
+              });
+              const learner = add(state.learners, {
+                name: registration.name, phone: registration.phone, address: String(details.address || ""),
+                time: c.now, courseId, enquiryId: enquiry.id, fullLicence: Boolean(details.licenceNumber),
+                date: c.today, enrolled: false,
+              });
+              enquiry.learnerId = learner.id;
+              created.learnerId = learner.id;
+            }
+            if (registration.role === "owner") {
+              state.institutionProfile = {
+                name: String(details.institutionName), officeName: String(details.officeName),
+                address: String(details.officeAddress), district: String(details.district), state: String(details.state),
+                pinCode: String(details.pinCode), gstNumber: details.gstNumber ? String(details.gstNumber) : undefined,
+                registrationNumber: details.registrationNumber ? String(details.registrationNumber) : undefined,
+              };
+            }
+            registration.status = "active";
+            registration.reviewNote = decision.note;
+            registration.passwordHash = "";
+            add(state.audit, { date: c.today, time: c.now, actor: actor.name, action: "/registrations/approve", detail: JSON.stringify({ requestId, role: registration.role, userId: created.id }) });
+            return { id: registration.id, userId: created.id, role: registration.role, status: registration.status };
+          }
+          const userStatusChange = route.match(/^\/users\/(\d+)\/status$/);
+          if (userStatusChange && req.method === "PATCH") {
+            const userId = Number(userStatusChange[1]);
+            const update = z.object({ status: z.enum(["active", "suspended"]) }).parse(body);
+            const target = state.users.find((user) => user.id === userId);
+            requireThat(target, "Account not found", 404);
+            requireThat(target.id !== actor.id || update.status === "active", "You cannot suspend your own account", 409);
+            if (target.role === "admin" && update.status === "suspended") {
+              const activeAdmins = state.users.filter((user) => user.role === "admin" && user.accountStatus !== "suspended");
+              requireThat(activeAdmins.length > 1, "The last active Admin cannot be suspended", 409);
+            }
+            target.accountStatus = update.status;
+            add(state.audit, { date: c.today, time: c.now, actor: actor.name, action: "/users/status", detail: JSON.stringify({ userId, status: update.status }) });
+            return { id: target.id, status: target.accountStatus };
+          }
           const vehicleUpdate = route.match(/^\/vehicles\/(\d+)$/);
           const deactivateVehicle = route.match(/^\/vehicles\/(\d+)\/deactivate$/);
           const vehicleStatus = route.match(/^\/vehicles\/(\d+)\/status$/);
@@ -601,6 +773,7 @@ export async function createApp(path?: string, now = Date.now) {
         : undefined;
       if (route === "/session" && req.method === "GET") {
         if (!user) return res.send(null);
+        if (user.accountStatus === "suspended") return res.send(null);
         const latestEnquiry = [...s.enquiries]
           .reverse()
           .find(
@@ -616,6 +789,7 @@ export async function createApp(path?: string, now = Date.now) {
         });
       }
       requireThat(user, "Please sign in", 401);
+      requireThat(user.accountStatus !== "suspended", "This account is suspended", 403);
       if (req.method === "POST") {
         const actor = user;
         const isPendingUser = actor.role === "learner" && actor.approved === false;
@@ -734,6 +908,9 @@ export async function createApp(path?: string, now = Date.now) {
               name: p.name,
               email: p.email,
               role: p.role,
+              accountStatus: "active" as const,
+              createdAt: new Date(ms).toISOString(),
+              approved: true,
               instructorId: p.role === "instructor" ? p.instructorId : undefined,
               learnerId:
                 p.role === "learner" || p.role === "parent"
@@ -816,6 +993,80 @@ export async function createApp(path?: string, now = Date.now) {
       if (instGet !== null) return instGet;
       const offGet = handleOfficerGet(s, user, c, route, req.query);
       if (offGet !== null) return offGet;
+      if (route === "/learner/instructor-location") {
+        requireThat(
+          user.role === "learner" || user.role === "parent" || staff(user),
+          "Learner access required",
+          403,
+        );
+        const q = z
+          .object({ lessonId: id.optional() })
+          .parse(req.query ?? {});
+        const lesson = q.lessonId
+          ? s.lessons.find((l) => l.id === q.lessonId)
+          : s.lessons
+              .filter(
+                (l) =>
+                  l.learnerId === user.learnerId &&
+                  l.status === "scheduled" &&
+                  l.date === c.today,
+              )
+              .sort((a, b) => a.time.localeCompare(b.time))[0];
+        if (!lesson && !q.lessonId) {
+          return {
+            lessonId: null,
+            trackingAllowed: false,
+            live: null,
+          };
+        }
+        requireThat(lesson, "Lesson not found", 404);
+        requireThat(
+          staff(user) || lesson.learnerId === user.learnerId,
+          "You cannot track another learner's session",
+          403,
+        );
+        const trackingAllowed =
+          lesson.date === c.today && lesson.status === "scheduled";
+        const instructor = s.instructors.find(
+          (i) => i.id === lesson.instructorId,
+        );
+        const vehicle = s.vehicles.find((v) => v.id === lesson.vehicleId);
+        const learner = s.learners.find((l) => l.id === lesson.learnerId);
+        const loc = trackingAllowed
+          ? (s.instructorLocations ?? []).find(
+              (x) =>
+                x.instructorId === lesson.instructorId &&
+                x.sharing &&
+                x.lat !== null &&
+                x.lng !== null,
+            )
+          : undefined;
+        return {
+          lessonId: lesson.id,
+          date: lesson.date,
+          time: lesson.time,
+          minutes: lesson.minutes,
+          status: lesson.status,
+          pickup: lesson.pickup,
+          instructorId: lesson.instructorId,
+          instructorName: instructor?.name ?? "Instructor",
+          vehicleName: vehicle?.name ?? "Training vehicle",
+          destinationAddress:
+            lesson.kind === "test"
+              ? "RTO Pune"
+              : lesson.pickup
+                ? learner?.address ?? ""
+                : "Kothrud, Pune",
+          trackingAllowed,
+          live: loc
+            ? {
+                lat: loc.lat,
+                lng: loc.lng,
+                updatedAt: loc.updatedAt,
+              }
+            : null,
+        };
+      }
       if (route.startsWith("/documents/")) {
         const d = s.documents.find(
           (x) => x.id === id.parse(route.split("/")[2]),
