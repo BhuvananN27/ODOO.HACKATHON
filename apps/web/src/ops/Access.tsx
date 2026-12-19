@@ -3,7 +3,7 @@ import {SafeScene,canRender} from '../Landing'
 export default function Showroom(){
  const [live,set]=useState(false)
  useEffect(()=>{
-  const mq=matchMedia('(min-width:901px) and (prefers-reduced-motion:no-preference)')
+  const mq=matchMedia('(prefers-reduced-motion:no-preference)')
   const sync=()=>set(mq.matches&&canRender())
   sync();mq.addEventListener('change',sync)
   return ()=>mq.removeEventListener('change',sync)
