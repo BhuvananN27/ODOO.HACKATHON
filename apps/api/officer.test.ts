@@ -236,3 +236,20 @@ it("persists sessions in SQLite across separate Fastify app instances", async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("ignores stale duplicate legacy fg cookies and accepts the valid session cookie", async () => {
+  const login = await api.inject({
+    method: "POST",
+    url: "/api/v1/demo-login",
+    payload: { role: "officer" },
+  });
+  expect(login.statusCode).toBe(200);
+  const validCookie = "fg=" + login.cookies[0].value;
+  // Simulate browser sending stale Path=/api/v1 cookie before valid Path=/api cookie
+  const check = await api.inject({
+    url: "/api/v1/session",
+    headers: { cookie: `fg=stale-expired-v1-token; ${validCookie}` },
+  });
+  expect(check.statusCode).toBe(200);
+  expect(check.json()?.role).toBe("officer");
+});

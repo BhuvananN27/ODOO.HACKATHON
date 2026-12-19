@@ -122,6 +122,32 @@ export async function createApp(path?: string, now = Date.now) {
     };
   });
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
+  function sessionKey(req: {
+    headers: Record<string, unknown>;
+    unsignCookie: (v: string) => { valid: boolean; value: string | null };
+  }) {
+    const raw = String(req.headers.cookie || "");
+    if (!raw) return undefined;
+    const msNow = now();
+    for (const part of raw.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx === -1) continue;
+      const name = part.slice(0, idx).trim();
+      if (name !== "fg") continue;
+      const rawVal = part.slice(idx + 1).trim();
+      let val = rawVal;
+      try {
+        val = decodeURIComponent(rawVal);
+      } catch {
+        continue;
+      }
+      const unsigned = req.unsignCookie(val);
+      if (!unsigned.valid || !unsigned.value) continue;
+      const found = school.getSession(unsigned.value);
+      if (found && found.expiry > msNow) return { key: unsigned.value, session: found };
+    }
+    return undefined;
+  }
   function issueSession(
     req: { protocol: string; headers: Record<string, unknown> },
     res: any,
@@ -141,6 +167,11 @@ export async function createApp(path?: string, now = Date.now) {
       String(req.headers["x-forwarded-proto"] || "")
         .split(",")[0]
         .trim() === "https";
+    const hasLegacyCookie =
+      String(req.headers.cookie || "")
+        .split(";")
+        .filter((part) => part.trim().startsWith("fg=")).length > 0;
+    if (hasLegacyCookie) res.clearCookie("fg", { path: base });
     return res
       .setCookie("fg", key, {
         signed: true,
@@ -272,8 +303,8 @@ export async function createApp(path?: string, now = Date.now) {
     return issueSession(req, res, user);
   });
   app.post(base + "/logout", async (req, res) => {
-    const key = req.unsignCookie(req.cookies.fg || "").value;
-    if (key) school.deleteSession(key);
+    const hit = sessionKey(req);
+    if (hit) school.deleteSession(hit.key);
     return res.clearCookie("fg", { path: "/api" }).clearCookie("fg", { path: base }).send({ ok: true });
   });
   app.get(base + "/share/:token", async (req) => {
@@ -293,9 +324,8 @@ export async function createApp(path?: string, now = Date.now) {
     config: { rateLimit: { max: 600, timeWindow: "1 minute" } },
     handler: async (req) => {
       const msNow = now();
-      const key = req.unsignCookie(req.cookies.fg || "").value;
-      const session = key ? school.getSession(key) : undefined;
-      const account = session && session.expiry > msNow
+      const session = sessionKey(req)?.session;
+      const account = session
         ? school.read().users.find((x) => x.id === session.id)
         : undefined;
       requireThat(account, "Please sign in", 401);
@@ -535,13 +565,11 @@ export async function createApp(path?: string, now = Date.now) {
       const route = req.url.split("?")[0].slice(base.length);
       const ms = now(),
         c = clock(ms);
-      const key = req.unsignCookie(req.cookies.fg || "").value;
-      const session = key ? school.getSession(key) : undefined;
+      const session = sessionKey(req)?.session;
       const s = school.read();
-      const account =
-        session && session.expiry > ms
-          ? s.users.find((x) => x.id === session.id)
-          : undefined;
+      const account = session
+        ? s.users.find((x) => x.id === session.id)
+        : undefined;
       const user: User | undefined = account
         ? (({ hash, ...u }) => u)(account)
         : undefined;
