@@ -153,6 +153,7 @@ try {
         }
         if (w === 1440) {
           if (role === "Owner") {
+            await jump(p, "admin/reports");
             await btn(p, "Share report").click();
             const link = await p
               .locator('a[href*="share/"]')

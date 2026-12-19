@@ -3,21 +3,25 @@ import { TriangleAlert, ArrowRight } from "lucide-react";
 import {
   Action,
   day,
+  dateTime,
   find,
-  plus,
   words,
   useDesk,
   LinkRow,
   Empty,
   Warning,
   Tabs,
+  Stat,
   rupee,
+  plus,
   dataOf,
   type Row,
 } from "./elements";
 import { LessonRow } from "./Schedule";
+import { deadlineStatus } from "../../../../packages/shared/rules";
 const Fleet = lazy(() => import("../Fleet"));
 const dates = ["rc", "insurance", "puc", "service"];
+const papers = ["rc", "insurance", "puc"];
 function Recovery({ b }: { b: Row }) {
   const { s, post, open } = useDesk();
   return (
@@ -27,7 +31,7 @@ function Recovery({ b }: { b: Row }) {
     >
       <div className="op-kicker">
         {b.applied ? "Confirmed changes" : "Proposed changes"} ·{" "}
-        {b.items.length} affected
+        {b.items.length} affected · {b.reportedAt ? dateTime(b.reportedAt) : day(b.date, true)}
       </div>
       <h3>{b.reason}</h3>
       {!b.items.length && <Empty>No lessons need reassignment.</Empty>}
@@ -95,15 +99,17 @@ function DateField({
   name = "date",
   title = "Date",
   value,
+  required = true,
 }: {
   name?: string;
   title?: string;
   value?: string;
+  required?: boolean;
 }) {
   return (
     <label>
       {title}
-      <input type="date" name={name} defaultValue={value} required />
+      <input type="date" name={name} defaultValue={value} required={required} />
     </label>
   );
 }
@@ -196,15 +202,18 @@ function BayPlan({
     </div>
   );
 }
-export function Garage() {
+export function Garage({ focus }: { focus?: string } = {}) {
   const { s, post, go } = useDesk();
-  const [id, set] = useState(7),
-    [view, mode] = useState(() =>
-      matchMedia("(max-width: 800px), (prefers-reduced-motion: reduce)").matches
-        ? "plan"
-        : "garage",
-    ),
-    [tab, change] = useState("overview");
+  const [id, set] = useState(() => find(s.vehicles, 7)?.id ?? s.vehicles[0]?.id ?? 7),
+    [view, mode] = useState(() => focus ? "list" : matchMedia("(max-width: 800px), (prefers-reduced-motion: reduce)").matches ? "plan" : "garage"),
+    [tab, change] = useState(focus === "alerts" ? "papers" : "overview"),
+    [adding, setAdding] = useState(false),
+    [search, setSearch] = useState(""),
+    [statusFilter, setStatusFilter] = useState("all"),
+    [typeFilter, setTypeFilter] = useState("all"),
+    [transmissionFilter, setTransmissionFilter] = useState("all"),
+    [assignedFilter, setAssignedFilter] = useState("all"),
+    [instructorSearch, setInstructorSearch] = useState("");
   const pick = (v: any) => {
     set(Number(v));
     change("overview");
@@ -289,14 +298,26 @@ export function Garage() {
       : [];
   const due = (r: Row) =>
     dates
-      .filter((k) => r[k] <= plus(s.today, 30))
-      .map(words)
+      .filter((k) => ["expired", "due_soon"].includes(deadlineStatus(r[k], s.today)))
+      .map((k) => `${words(k)} · ${words(deadlineStatus(r[k], s.today))}`)
       .join(" · ");
+  const lastService = selected("services").sort((a, b) => b.date.localeCompare(a.date))[0]?.date ?? v.lastService;
+  const assignments = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === id);
+  const activeAssignments = assignments.filter((a: Row) => !a.endDate);
+  const currentInstructor = (assignment: Row) => find(s.instructors, assignment.instructorId);
+  const assignedNames = (vehicleId: number) => (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === vehicleId && !a.endDate).map((a: Row) => find(s.instructors, a.instructorId)?.name).filter(Boolean).join(", ");
+  const filteredVehicles = s.vehicles.filter((r: Row) => {
+    const assigned = assignedNames(r.id);
+    const haystack = `${r.plate} ${r.name} ${r.make ?? ""} ${r.model ?? ""} ${assigned}`.toLowerCase();
+    const assignedIds = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === r.id && !a.endDate).map((a: Row) => String(a.instructorId));
+    return haystack.includes(search.toLowerCase()) && (statusFilter === "all" || (statusFilter === "available" ? r.status === "operational" : statusFilter === "maintenance" ? r.status === "in_garage" : statusFilter === "inactive" ? r.status === "retired" : r.status === "broken_down")) && (typeFilter === "all" || r.type === typeFilter) && (transmissionFilter === "all" || r.gearbox === transmissionFilter) && (assignedFilter === "all" ? true : assignedFilter === "none" ? assignedIds.length === 0 : assignedIds.includes(assignedFilter));
+  });
   return (
     <div className="op-garage">
       <section>
         <div className="op-bar">
           <Tabs list={["garage", "plan", "list"]} value={view} set={mode} />
+          <button type="button" onClick={() => setAdding((x) => !x)}>{adding ? "Close" : "+ Add Vehicle"}</button>
           <label>
             <select
               aria-label="Select vehicle"
@@ -311,12 +332,42 @@ export function Garage() {
             </select>
           </label>
         </div>
+        <details open={adding} onToggle={e => setAdding(e.currentTarget.open)}>
+          <summary>Register vehicle</summary>
+          <form onSubmit={async (e) => {
+            const form = e.currentTarget;
+            const values = Object.fromEntries(Object.entries(dataOf(e)).filter(([, value]) => value !== ""));
+            if (await post("admin/vehicles", values, "Vehicle added")) form.reset();
+          }}>
+            <div className="op-pair">
+              <label>Registration number<input name="registration" required maxLength={20} /></label>
+              <label>Brand<input name="make" required maxLength={60} /></label>
+            </div>
+            <div className="op-pair">
+              <label>Model<input name="model" required maxLength={60} /></label>
+              <label>Vehicle nickname<input name="display_name" maxLength={60} /></label>
+            </div>
+            <div className="op-pair">
+              <label>Vehicle type<select name="type"><option value="car">Car</option><option value="scooter">Scooter</option><option value="other">Other</option></select></label>
+              <label>Transmission<select name="transmission"><option>Manual</option><option>Automatic</option></select></label>
+            </div>
+            <div className="op-pair">
+              <label>Fuel type<select name="fuel_type"><option>Petrol</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label>
+              <label>Colour<input name="colour" maxLength={40} /></label>
+            </div>
+            <div className="op-pair"><label>Model year<input name="model_year" type="number" min="1950" max={new Date().getFullYear()+1} /></label><label>Odometer<input name="odometer" type="number" min="0" /></label></div>
+            <div className="op-pair"><DateField name="rc_expiry" title="Registration expiry" required={false} /><DateField name="insurance_expiry" title="Insurance expiry" required={false} /></div>
+            <div className="op-pair"><DateField name="pucc_expiry" title="PUCC expiry" required={false} /><label>Status<select name="status"><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="breakdown">Breakdown</option><option value="inactive">Inactive</option></select></label></div>
+            <label>Notes<textarea name="notes" maxLength={1000} /></label>
+            <Action>Add to fleet</Action>
+          </form>
+        </details>
         {view !== "list" ? (
           <>
             <div className="op-world">
               {view === "plan" ? (
                 <BayPlan
-                  vehicles={s.vehicles}
+                  vehicles={filteredVehicles}
                   id={id}
                   pick={pick}
                   targets={targets}
@@ -325,7 +376,7 @@ export function Garage() {
                 <Suspense
                   fallback={
                     <BayPlan
-                      vehicles={s.vehicles}
+                      vehicles={filteredVehicles}
                       id={id}
                       pick={pick}
                       targets={targets}
@@ -335,7 +386,7 @@ export function Garage() {
                   <Fleet
                     plan={
                       <BayPlan
-                        vehicles={s.vehicles}
+                        vehicles={filteredVehicles}
                         id={id}
                         pick={pick}
                         targets={targets}
@@ -343,7 +394,7 @@ export function Garage() {
                     }
                     targets={targets}
                     fallback={() => mode("plan")}
-                    vehicles={s.vehicles}
+                    vehicles={filteredVehicles.map((r: Row) => ({...r, instructorName: assignedNames(r.id)}))}
                     selected={id}
                     onSelect={pick}
                   />
@@ -360,7 +411,7 @@ export function Garage() {
               )}
               <span className="op-alert">! Unavailable</span>
             </div>
-            <h3>Due within 30 days</h3>
+            <h3>Compliance & service deadlines</h3>
             {s.vehicles.filter(due).map((r: Row) => (
               <LinkRow
                 key={r.id}
@@ -375,13 +426,13 @@ export function Garage() {
             ))}
           </>
         ) : (
-          s.vehicles.map((r: Row) => (
+          <>
+          <div className="op-bar"><input aria-label="Search vehicles" placeholder="Search registration, vehicle or instructor" value={search} onChange={e=>setSearch(e.target.value)} /><select aria-label="Filter status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="broken_down">Breakdown</option><option value="inactive">Inactive</option></select><select aria-label="Filter vehicle type" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}><option value="all">All types</option><option value="car">Car</option><option value="scooter">Scooter</option><option value="other">Other</option></select><select aria-label="Filter transmission" value={transmissionFilter} onChange={e=>setTransmissionFilter(e.target.value)}><option value="all">All transmissions</option><option>Manual</option><option>Automatic</option></select><select aria-label="Filter assigned instructor" value={assignedFilter} onChange={e=>setAssignedFilter(e.target.value)}><option value="all">All instructors</option><option value="none">Not assigned</option>{s.instructors.map((i: Row)=><option key={i.id} value={String(i.id)}>{i.name}</option>)}</select></div>
+          {filteredVehicles.map((r: Row) => (
             <LinkRow
               key={r.id}
               onClick={() => pick(r.id)}
-              sub={[r.plate, r.gearbox, due(r) && "Due · " + due(r)]
-                .filter(Boolean)
-                .join(" · ")}
+              sub={[r.plate, r.make && [r.make,r.model].filter(Boolean).join(" "), r.gearbox, r.fuelType || "Fuel not recorded", assignedNames(r.id) || "Not assigned", due(r) && "Due · " + due(r)].filter(Boolean).join(" · ")}
               extra={words(r.status)}
             >
               {r.name}
@@ -392,7 +443,8 @@ export function Garage() {
                   : " · Proposed"
                 : ""}
             </LinkRow>
-          ))
+          ))}{!filteredVehicles.length && <Empty>No vehicles match those filters.</Empty>}
+          </>
         )}
       </section>
       <section className="op-panel" key={id}>
@@ -412,6 +464,29 @@ export function Garage() {
         />
         {tab === "overview" ? (
           <>
+            <h3>Vehicle information</h3>
+            <div className="op-stats">
+              <Stat label="Registration">{v.plate}</Stat>
+              <Stat label="Brand / model">{v.make ? `${v.make} ${v.model ?? ""}` : "Not recorded"}</Stat>
+              <Stat label="Type / transmission">{words(v.type)} · {v.gearbox || "Not recorded"}</Stat>
+              <Stat label="Fuel / colour">{v.fuelType ?? "Not recorded"} · {v.colour ?? "Not recorded"}</Stat>
+              <Stat label="Year / odometer">{v.modelYear ?? "Not recorded"} · {v.odometer == null ? "Not recorded" : `${v.odometer.toLocaleString()} km`}</Stat>
+              <Stat label="Added to fleet">{v.createdAt ? dateTime(v.createdAt) : "Not recorded"}</Stat>
+            </div>
+            {v.notes && <p>{v.notes}</p>}
+            <h3>Assigned Instructor</h3>
+            {!activeAssignments.length && <p>No Instructor Assigned</p>}
+            {activeAssignments.map((a: Row) => { const i=currentInstructor(a); return <LinkRow key={a.id} sub={`ID ${i?.id ?? a.instructorId} · ${i?.phone ?? "Contact not recorded"} · ${i?.active === false ? "Inactive" : "Active"} · ${words(a.assignmentType)} · Since ${day(a.startDate,true)}`} extra={<button type="button" onClick={()=>void post(`admin/vehicle-assignments/${a.id}`,{},"Instructor assignment removed")}>Remove Assignment</button>}>{i?.name ?? "Instructor record unavailable"}</LinkRow>; })}
+            <label>Search instructors<input placeholder="Search active instructors" value={instructorSearch} onChange={e=>setInstructorSearch(e.target.value)} /></label>
+            <div className="op-pair"><select aria-label="Select instructor" id="fg-instructor" defaultValue="">{s.instructors.filter((i: Row)=>i.active!==false&&i.name.toLowerCase().includes(instructorSearch.toLowerCase())).map((i: Row)=><option key={i.id} value={i.id}>{i.name} · #{i.id}</option>)}</select><Action click={()=>{const selected=Number((document.getElementById("fg-instructor") as HTMLSelectElement)?.value); if(selected) void post(`admin/vehicles/${id}/assignments`,{instructor_id:selected,assignment_type:"primary"},"Instructor assigned");}}>{activeAssignments.length ? "Change Instructor" : "Assign Instructor"}</Action></div>
+            <h3>Assignment history</h3>
+            {!assignments.length && <Empty>No instructor assignment history.</Empty>}
+            {assignments.slice().reverse().map((a: Row)=><LinkRow key={a.id} sub={`${day(a.startDate,true)} – ${a.endDate ? day(a.endDate,true) : "Current"} · ${words(a.assignmentType)}`}>{currentInstructor(a)?.name ?? "Instructor"}</LinkRow>)}
+            <h3>Operational information</h3>
+            {pending.slice(0,2).map((l)=><LinkRow key={l.id} sub={`${day(l.date,true)} · ${l.time}`} extra={l.date===s.today&&l.time<=s.now?"Current / in progress":"Upcoming"}>{find(s.learners,l.learnerId)?.name ?? "Scheduled lesson"}</LinkRow>)}
+            {!!v.service && <LinkRow sub={day(v.service,true)}>Upcoming maintenance</LinkRow>}
+            {lastService && <LinkRow sub={day(lastService,true)}>Latest service record</LinkRow>}
+            {broken && latest && <LinkRow sub={latest.reportedAt ? dateTime(latest.reportedAt) : day(latest.date,true)} extra="Active breakdown">{latest.reason}</LinkRow>}
             {v.status === "operational" && (
               <form
                 onSubmit={(e) =>
@@ -458,17 +533,16 @@ export function Garage() {
           <form
             onSubmit={(e) => {
               const d = dataOf(e);
-              if (d.status === v.status) delete d.status;
               void post("vehicles/" + id, d, "Vehicle details saved");
             }}
           >
             <label>
               Status
-              <select name="status" defaultValue={v.status}>
+              <select name="status" defaultValue={v.status === "operational" ? "available" : v.status === "in_garage" ? "maintenance" : v.status === "retired" ? "inactive" : "broken_down"}>
                 {[
-                  "operational",
-                  "in_garage",
-                  "retired",
+                  "available",
+                  "maintenance",
+                  "inactive",
                   ...(broken ? ["broken_down"] : []),
                 ].map((k) => (
                   <option value={k} key={k}>
@@ -477,14 +551,20 @@ export function Garage() {
                 ))}
               </select>
             </label>
-            {dates.map((k) => (
+            <label>Registration number<input name="registration" defaultValue={v.plate} required maxLength={20} /></label>
+            <div className="op-pair"><label>Brand<input name="make" defaultValue={v.make ?? ""} required /></label><label>Model<input name="model" defaultValue={v.model ?? ""} required /></label></div>
+            <label>Vehicle nickname<input name="name" defaultValue={v.name} /></label>
+            <div className="op-pair"><label>Type<select name="type" defaultValue={v.type}><option value="car">Car</option><option value="scooter">Scooter</option><option value="other">Other</option></select></label><label>Transmission<select name="gearbox" defaultValue={v.gearbox}><option>Manual</option><option>Automatic</option></select></label></div>
+            <div className="op-pair"><label>Fuel type<select name="fuelType" defaultValue={v.fuelType ?? "Petrol"}><option>Petrol</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label><label>Colour<input name="colour" defaultValue={v.colour ?? ""} /></label></div>
+            <div className="op-pair"><label>Model year<input name="modelYear" type="number" defaultValue={v.modelYear ?? ""} /></label><label>Odometer<input name="odometer" type="number" min="0" defaultValue={v.odometer ?? ""} /></label></div>
+            <label>Notes<textarea name="notes" defaultValue={v.notes ?? ""} maxLength={1000} /></label>
+            {papers.map((k) => (
               <DateField
                 key={k}
                 name={k}
                 value={v[k]}
-                title={
-                  k === "service" ? "Service due" : k.toUpperCase() + " expiry"
-                }
+                title={`${k === "service" ? "Service due" : k.toUpperCase() + " expiry"} · ${words(deadlineStatus(v[k], s.today))}`}
+                required={false}
               />
             ))}
             <Action>Save vehicle</Action>
@@ -492,10 +572,11 @@ export function Garage() {
         ) : tab === "history" ? (
           <>
             {!latest && <Empty>No breakdowns.</Empty>}
+            {(s.vehicleHistory ?? []).filter((h: Row) => h.vehicleId === id).slice().reverse().map((h: Row) => <LinkRow key={`history-${h.id}`} sub={`${day(h.date,true)} · ${h.time}`} extra={words(h.action)}>{h.detail}</LinkRow>)}
             {selected("breakdowns").map((r) => (
               <LinkRow
                 key={r.id}
-                sub={day(r.date, true)}
+                sub={r.reportedAt ? dateTime(r.reportedAt) : day(r.date, true)}
                 extra={r.items.length + " affected"}
               >
                 {r.reason}
@@ -525,7 +606,7 @@ export function Garage() {
                   <DateField
                     name="service"
                     title="Next service"
-                    value={plus(s.today, 90)}
+                    required={false}
                   />
                 </>
               ) : tab === "fuel" ? (

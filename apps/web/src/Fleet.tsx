@@ -10,7 +10,7 @@ type Props = {
   plan: React.ReactNode;
   targets: number[];
   fallback: () => void;
-  vehicles: { id: ID; type: string; name: string; status: string }[];
+  vehicles: { id: ID; type: string; name: string; status: string; plate?: string; instructorName?: string }[];
   selected: ID | null;
   onSelect: (id: any) => void;
 };
@@ -138,7 +138,7 @@ function Workshop({
           fault = v.status !== "operational",
           active = i === idx;
         const transfer = targets.includes(Number(v.id)),
-          tint = fault
+          tint = v.status === "in_garage" ? "#f3a84b" : v.status === "retired" ? "#87909a" : fault
             ? "#ff6846"
             : active
               ? yellow
@@ -183,7 +183,7 @@ function Workshop({
               <Sign
                 text={
                   (fault ? "!  " : active ? "›  " : transfer ? "→ " : "") +
-                  v.name
+                  (v.plate ? v.plate + " · " + (v.instructorName || "No instructor") : v.name)
                 }
                 x={0}
                 y={0}

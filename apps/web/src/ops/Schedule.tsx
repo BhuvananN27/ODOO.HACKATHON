@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { utc } from "../../../../packages/shared/rules";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronRight, ChevronLeft } from "lucide-react";
 import {
@@ -25,6 +26,8 @@ const booked = (l: Row) => !["late", "cancelled"].includes(l.status);
 const sortLessons = (a: Row, b: Row) =>
   (a.date + a.time).localeCompare(b.date + b.time);
 export const isStaff = (me: Row) => ["admin", "owner"].includes(me.role);
+export const isOffice = (me: Row) =>
+  ["admin", "owner", "officer"].includes(me.role);
 function DateStrip({
   date,
   set,
@@ -97,7 +100,7 @@ export function LessonRow({ l }: { l: Row }) {
 }
 export function Schedule() {
   const { s, me, open } = useDesk();
-  const staff = isStaff(me),
+  const staff = isOffice(me),
     [date, set] = useState(s.today as string),
     [tab, setTab] = useState(
       staff && !matchMedia("(max-width:600px)").matches
@@ -485,7 +488,7 @@ export function Booking() {
                 <h3>
                   {day(date)} · {time}
                 </h3>
-                {isStaff(me) ? (
+                {isOffice(me) ? (
                   <div className="op-pair">
                     {["instructors", "vehicles"].map((k, i) => {
                       const f = i ? "vehicleId" : "instructorId";
@@ -556,10 +559,7 @@ export function Lesson() {
     p = find(s.learners, l.learnerId)!;
   const [scores, rate] = useState<Record<string, number>>({}),
     [cancel, ask] = useState(false);
-  const delta =
-    (Date.parse(l.date + "T" + l.time + "Z") -
-      Date.parse(s.today + "T" + s.now + "Z")) /
-    60000;
+  const delta = (utc(l.date, l.time) - utc(s.today, s.now)) / 60000;
   const canEdit =
     l.kind !== "test" && l.status === "scheduled" && me.role !== "parent";
   const skills = s.skills.filter(
