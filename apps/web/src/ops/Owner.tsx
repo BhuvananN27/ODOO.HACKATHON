@@ -209,8 +209,19 @@ export function OwnerOverview() {
     .sort((a: Row, b: Row) => a.daysRemaining - b.daysRemaining)
     .slice(0, 5);
 
-  const firstName = String(me?.name || "Owner").split(/\s+/)[0];
-  const initials = initialsOf(me?.name || "Owner");
+  const isOwner = me?.role === "owner";
+  const firstName = String(me?.name || (isOwner ? "Owner" : "Admin")).split(
+    /\s+/,
+  )[0];
+  const initials = initialsOf(me?.name || (isOwner ? "Owner" : "Admin"));
+  const primaryRoute = isOwner ? "reports" : "billing";
+  const primaryCtaLabel = isOwner ? "Reports" : "Billing";
+  const primaryBannerTitle = isOwner
+    ? "Open business reports"
+    : "Open billing & ledger";
+  const primaryBannerSub = isOwner
+    ? "Revenue breakdown, RTO pass rate & shareable links"
+    : "Invoices, pending dues, payments & fee status";
   const maxTrend = current?.trend?.length
     ? Math.max(...current.trend.map((x: Row) => x.amount))
     : 0;
@@ -229,8 +240,8 @@ export function OwnerOverview() {
             {firstName}
           </h1>
           <p className="fg-t-sub">
-            {day(s.today, true)} · Owner desk · {operationalCount}/
-            {s.vehicles.length} vehicles ready
+            {day(s.today, true)} · {isOwner ? "Owner desk" : "Admin desk"} ·{" "}
+            {operationalCount}/{s.vehicles.length} vehicles ready
           </p>
         </div>
         <button
@@ -304,8 +315,8 @@ export function OwnerOverview() {
                     ? `${current.enquiries}→${current.enrolled} conv · ${rupee(fleetCost)} fleet`
                     : "Syncing SQLite ledger…"
                 }
-                ctaLabel="Reports"
-                onCta={() => go("reports")}
+                ctaLabel={primaryCtaLabel}
+                onCta={() => go(primaryRoute)}
               />
             )}
           </div>
@@ -314,13 +325,11 @@ export function OwnerOverview() {
           <button
             type="button"
             className="fg-t-cta"
-            onClick={() => go("reports")}
+            onClick={() => go(primaryRoute)}
           >
             <span className="fg-t-cta-copy">
-              <strong>Open business reports</strong>
-              <small>
-                Revenue breakdown, RTO pass rate &amp; shareable links
-              </small>
+              <strong>{primaryBannerTitle}</strong>
+              <small>{primaryBannerSub}</small>
             </span>
             <span className="fg-t-cta-circle">
               <ArrowRight size={20} />
@@ -713,15 +722,21 @@ export function OwnerOverview() {
         <button
           type="button"
           className="fg-t-setting-row"
-          onClick={() => go("payroll")}
+          onClick={() => go(isOwner ? "payroll" : "learners")}
         >
           <span className="fg-t-setting-left">
             <span className="fg-t-setting-ico">
-              <Clock3 size={18} />
+              {isOwner ? <Clock3 size={18} /> : <Users size={18} />}
             </span>
             <span>
-              <strong>Instructor payroll</strong>
-              <small>{s.instructors.length} active instructors</small>
+              <strong>
+                {isOwner ? "Instructor payroll" : "Learner records"}
+              </strong>
+              <small>
+                {isOwner
+                  ? `${s.instructors.length} active instructors`
+                  : `${s.learners.length} registered learners`}
+              </small>
             </span>
           </span>
           <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
@@ -730,11 +745,11 @@ export function OwnerOverview() {
 
       {/* Mobile-Only Floating Bottom Quick Bar */}
       <nav className="fg-t-bnav" aria-label="Quick navigation">
-        <a href="#/admin" aria-current="page">
+        <a href={isOwner ? "#/admin" : "#/overview"} aria-current="page">
           <Home size={20} />
           Home
         </a>
-        <a href="#/admin/schedule">
+        <a href={isOwner ? "#/admin/schedule" : "#/schedule"}>
           <CalendarRange size={20} />
           Board
         </a>
@@ -746,11 +761,11 @@ export function OwnerOverview() {
         >
           <Plus size={22} />
         </button>
-        <a href="#/admin/finance">
+        <a href={isOwner ? "#/admin/finance" : "#/billing"}>
           <Wallet size={20} />
           Billing
         </a>
-        <a href="#/admin/fleet">
+        <a href={isOwner ? "#/admin/fleet" : "#/fleet"}>
           <Car size={20} />
           Fleet
         </a>
@@ -782,11 +797,15 @@ export function OwnerOverview() {
               type="button"
               onClick={() => {
                 setQuickOpen(false);
-                go("reports");
+                go(isOwner ? "reports" : "schedule");
               }}
             >
-              <span>Business reports</span>
-              <ChartNoAxesCombined size={17} />
+              <span>{isOwner ? "Business reports" : "Day board"}</span>
+              {isOwner ? (
+                <ChartNoAxesCombined size={17} />
+              ) : (
+                <CalendarRange size={17} />
+              )}
             </button>
             <button
               type="button"
@@ -802,11 +821,11 @@ export function OwnerOverview() {
               type="button"
               onClick={() => {
                 setQuickOpen(false);
-                go("payroll");
+                go(isOwner ? "payroll" : "accounts");
               }}
             >
-              <span>Instructor payroll</span>
-              <Clock3 size={17} />
+              <span>{isOwner ? "Instructor payroll" : "Manage accounts"}</span>
+              {isOwner ? <Clock3 size={17} /> : <Users size={17} />}
             </button>
             <button
               type="button"

@@ -98,6 +98,14 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 - Updated bundle outputs (`apps/web/dist/assets/`):
   - `Ops-BWhy3Ltn.css`: `87.68 kB` (`20.17 kB` gzip)
   - `Ops-R9zq7IhB.js`: `369.24 kB` (`100.54 kB` gzip)
+
+## 2026-12-20 Post-Admin-Tactile-Fix Build (`npm run build`, Vite v7.3.8)
+- Build duration: **6.04s** (2,339 modules)
+- Updated bundle outputs (`apps/web/dist/assets/`):
+  - `Ops-BWhy3Ltn.css`: `87.68 kB` (`20.17 kB` gzip)
+  - `Ops-CiEGhbFn.js`: `369.76 kB` (`100.72 kB` gzip)
+  - `index-DkStgsM9.js`: `395.07 kB` (`133.56 kB` gzip) — unchanged
+  - `Vehicle-DyACToob.js`: `1,006.09 kB` (`279.72 kB` gzip) — unchanged
   - `index-DaNYjCFP.js`: `395.07 kB` (`133.57 kB` gzip) — unchanged
   - `Vehicle-DKjvYuZ0.js`: `1,006.09 kB` (`279.72 kB` gzip) — unchanged
   - `index-FqMFpov2.js`: `395.07 kB` (`133.56 kB` gzip) — unchanged

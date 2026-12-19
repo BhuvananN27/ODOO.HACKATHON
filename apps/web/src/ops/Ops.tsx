@@ -902,7 +902,7 @@ export default function Ops() {
     me?.role === "instructor" ||
     me?.role === "learner" ||
     me?.role === "parent" ||
-    (me?.role === "owner" && key === "overview") ||
+    ((me?.role === "owner" || me?.role === "admin") && key === "overview") ||
     (me?.role === "officer" &&
       ["overview", "enquiries", "kyc", "licences"].includes(key));
   const isTactileRole =
@@ -910,6 +910,7 @@ export default function Ops() {
     me?.role === "learner" ||
     me?.role === "parent" ||
     me?.role === "owner" ||
+    me?.role === "admin" ||
     me?.role === "officer";
   return (
     <Desk.Provider
