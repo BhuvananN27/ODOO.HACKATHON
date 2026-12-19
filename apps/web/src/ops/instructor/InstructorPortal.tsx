@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Sparkles,
   Star,
+  Sun,
   User,
   UserCheck,
   Users,
@@ -660,7 +661,7 @@ function HandoverSheet({
 }
 
 export function InstructorPortal({ view }: { view: string }) {
-  const { s, me, post, go, notify, busy, error } = useDesk();
+  const { s, me, post, go, notify, busy, error, theme, setTheme } = useDesk();
   const qc = useQueryClient();
 
   const [date, setDate] = useState<string>(s.today);
@@ -1916,12 +1917,34 @@ export function InstructorPortal({ view }: { view: string }) {
             <div className="fg-inst-setting-row fg-inst-appearance">
               <div className="fg-inst-setting-left">
                 <span className="fg-inst-setting-ico">
-                  <Moon size={18} />
+                  {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
                 </span>
                 <div>
                   <strong>Appearance</strong>
-                  <small>Dark theme</small>
+                  <small>
+                    {theme === "dark" ? "Dark mode (default)" : "Light mode"}
+                  </small>
                 </div>
+              </div>
+              <div
+                className="fg-t-theme-switch"
+                role="group"
+                aria-label="Theme mode"
+              >
+                <button
+                  type="button"
+                  aria-pressed={theme === "dark"}
+                  onClick={() => setTheme("dark")}
+                >
+                  <Moon size={13} /> Dark
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={theme === "light"}
+                  onClick={() => setTheme("light")}
+                >
+                  <Sun size={13} /> Light
+                </button>
               </div>
             </div>
 

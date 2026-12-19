@@ -891,7 +891,7 @@ export default function Ops() {
       }}
     >
       <div
-        data-theme={me?.role === "instructor" ? "dark" : theme}
+        data-theme={theme}
         className={
           "op" +
           (me?.role === "instructor" ? " op-instructor" : "") +
