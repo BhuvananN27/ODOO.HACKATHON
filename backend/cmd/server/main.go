@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"dharti-agri-rentals/backend/internal/config"
@@ -14,6 +16,10 @@ import (
 
 func main() {
 	cfg := config.Load()
+	// C17: Fail closed in production mode if default JWT secret is still set
+	if strings.EqualFold(os.Getenv("PROD_MODE"), "true") && cfg.JWTSecret == "dharti-dev-secret-change-in-production-2026" {
+		log.Fatalf("refusing to start with PROD_MODE=true and default JWT_SECRET")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 

@@ -333,9 +333,17 @@ func TestSuite_T1_to_T15_And_Reconciliation(t *testing.T) {
 		if r := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/end", env.mgrToken, map[string]any{"end_meter": 152.0, "area_acres": 5.0, "farmer_claimed_acres": 3.0}); r.Code != http.StatusOK {
 			t.Fatalf("end failed: %s", r.Body.String())
 		}
-		// Confirm
-		if r := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "FARMER_TAP"}); r.Code != http.StatusOK {
-			t.Fatalf("confirm failed: %s", r.Body.String())
+		// Confirm via real OTP issued to farmer (C1)
+		var otp string
+		_ = env.pool.QueryRow(ctx, `SELECT confirm_otp FROM job_measurements WHERE job_id=$1`, jOut.ID).Scan(&otp)
+		if otp == "" {
+			t.Fatalf("expected 4-digit OTP to be generated on EndJob")
+		}
+		if r := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "OTP", "otp": "0000"}); r.Code != http.StatusBadRequest {
+			t.Fatalf("C1 expected wrong OTP to be rejected, got %d", r.Code)
+		}
+		if r := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "OTP", "otp": otp}); r.Code != http.StatusOK {
+			t.Fatalf("confirm with valid OTP failed: %s", r.Body.String())
 		}
 		// T9 & T10: Generate bill -> 5.0 acres * ₹900 = ₹4,500 (450000 paise), tax = 0, no GST
 		bRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/bill", env.mgrToken, nil)
@@ -477,7 +485,9 @@ func TestSuite_T1_to_T15_And_Reconciliation(t *testing.T) {
 		_ = json.Unmarshal(jRec.Body.Bytes(), &jOut)
 		_ = env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/start", env.mgrToken, map[string]any{"meter_value": 180.0})
 		_ = env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/end", env.mgrToken, map[string]any{"end_meter": 182.0, "area_acres": 4.0})
-		cRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "FARMER_TAP"})
+		var otp14 string
+		_ = env.pool.QueryRow(ctx, `SELECT confirm_otp FROM job_measurements WHERE job_id=$1`, jOut.ID).Scan(&otp14)
+		cRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "OTP", "otp": otp14})
 		if cRec.Code != http.StatusOK {
 			t.Fatalf("T14 confirm failed: %d %s", cRec.Code, cRec.Body.String())
 		}
@@ -502,6 +512,128 @@ func TestSuite_T1_to_T15_And_Reconciliation(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		if !out.OK || len(out.Mismatches) > 0 {
 			t.Fatalf("reconciliation mismatch (checked %d): %s", out.Checked, fmt.Sprint(out.Mismatches))
+		}
+	})
+
+	// ===== Hardening regression tests (Claude review T16–T24) =====
+	var op1UserID string
+	_ = env.pool.QueryRow(ctx, `SELECT user_id FROM operators WHERE id=$1`, op1ID).Scan(&op1UserID)
+	op1Tok, _ := auth.SignToken("test-secret", auth.Claims{UserID: op1UserID, Name: "Op1", Role: domain.RoleOperator}, time.Hour)
+
+	t.Run("T16_ConfirmBeforeEndRejected", func(t *testing.T) {
+		r := createTestRequest(t, env, farmerID, fieldID, "SEED_DRILL")
+		slot := baseStart.AddDate(0, 0, 20)
+		jRec := env.doJSON(t, "POST", "/api/jobs", env.mgrToken, map[string]any{
+			"request_id": r, "machine_id": t7ID, "implement_id": sd3ID, "operator_id": op3ID,
+			"planned_start": slot.Format(time.RFC3339), "planned_end": slot.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		var jOut struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(jRec.Body.Bytes(), &jOut)
+		_ = env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/start", env.mgrToken, map[string]any{"meter_value": 100.0})
+		cRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/confirm", env.mgrToken, map[string]any{"method": "MANAGER_OVERRIDE", "override_reason": "Attempting premature confirm"})
+		if cRec.Code != http.StatusConflict {
+			t.Fatalf("T16 expected 409 when confirming a STARTED job, got %d: %s", cRec.Code, cRec.Body.String())
+		}
+	})
+
+	t.Run("T19_OperatorBlockedFromOwnerRoutes403", func(t *testing.T) {
+		for _, ep := range []string{"/api/reports/dashboard", "/api/audit", "/api/config", "/api/users", "/api/bills"} {
+			rec := env.doJSON(t, "GET", ep, op1Tok, nil)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("T19 expected 403 for operator on %s, got %d", ep, rec.Code)
+			}
+		}
+	})
+
+	t.Run("T20_PublicBillWithoutToken401", func(t *testing.T) {
+		billID := mustID(t, env, `SELECT id FROM bills LIMIT 1`)
+		rec := env.doJSON(t, "GET", "/api/public/bill/"+billID, "", nil)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("T20 expected 401 without signed token, got %d", rec.Code)
+		}
+		linkRec := env.doJSON(t, "GET", "/api/bills/"+billID+"/link", env.mgrToken, nil)
+		var l struct {
+			Token string `json:"token"`
+		}
+		_ = json.Unmarshal(linkRec.Body.Bytes(), &l)
+		okRec := env.doJSON(t, "GET", "/api/public/bill/"+billID+"?token="+l.Token, "", nil)
+		if okRec.Code != http.StatusOK {
+			t.Fatalf("T20 expected 200 with valid signed token, got %d: %s", okRec.Code, okRec.Body.String())
+		}
+	})
+
+	t.Run("T21_MyJobsFailsClosedWithoutOperatorID", func(t *testing.T) {
+		rec := env.doJSON(t, "GET", "/api/operators/me/jobs", env.mgrToken, nil)
+		var out struct {
+			Jobs []any `json:"jobs"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if len(out.Jobs) != 0 {
+			t.Fatalf("T21 expected empty list when manager omits operator_id, got %d", len(out.Jobs))
+		}
+	})
+
+	t.Run("T22_BreakdownDuringStartedJobPausesAndAllowsEnding", func(t *testing.T) {
+		r := createTestRequest(t, env, farmerID, fieldID, "SEED_DRILL")
+		slot := baseStart.AddDate(0, 0, 22)
+		jRec := env.doJSON(t, "POST", "/api/jobs", env.mgrToken, map[string]any{
+			"request_id": r, "machine_id": t7ID, "implement_id": sd3ID, "operator_id": op3ID,
+			"planned_start": slot.Format(time.RFC3339), "planned_end": slot.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		var jOut struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(jRec.Body.Bytes(), &jOut)
+		_ = env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/start", env.mgrToken, map[string]any{"meter_value": 100.0})
+		_ = env.doJSON(t, "POST", "/api/machines/"+t7ID+"/breakdown", env.mgrToken, map[string]any{"job_id": jOut.ID, "description": "Hydraulic hose leak mid-field"})
+		var st string
+		_ = env.pool.QueryRow(ctx, `SELECT status FROM jobs WHERE id=$1`, jOut.ID).Scan(&st)
+		if st != "PAUSED" {
+			t.Fatalf("T22 expected started job to become PAUSED (not AT_RISK), got %s", st)
+		}
+		eRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/end", env.mgrToken, map[string]any{"end_meter": 101.0, "area_acres": 1.5})
+		if eRec.Code != http.StatusOK {
+			t.Fatalf("T22 expected paused job to remain endable for partial billing, got %d: %s", eRec.Code, eRec.Body.String())
+		}
+	})
+
+	t.Run("T23_CancelJobReleasesReservations", func(t *testing.T) {
+		r := createTestRequest(t, env, farmerID, fieldID, "SEED_DRILL")
+		slot := baseStart.AddDate(0, 0, 25)
+		jRec := env.doJSON(t, "POST", "/api/jobs", env.mgrToken, map[string]any{
+			"request_id": r, "machine_id": t5ID, "implement_id": sd2ID, "operator_id": op2ID,
+			"planned_start": slot.Format(time.RFC3339), "planned_end": slot.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		var jOut struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(jRec.Body.Bytes(), &jOut)
+		canRec := env.doJSON(t, "POST", "/api/jobs/"+jOut.ID+"/cancel", env.mgrToken, map[string]any{"reason": "Farmer postponed sowing"})
+		if canRec.Code != http.StatusOK {
+			t.Fatalf("T23 cancel failed: %d %s", canRec.Code, canRec.Body.String())
+		}
+		// Same slot must now be bookable again!
+		r2 := createTestRequest(t, env, farmerID, fieldID, "SEED_DRILL")
+		jRec2 := env.doJSON(t, "POST", "/api/jobs", env.mgrToken, map[string]any{
+			"request_id": r2, "machine_id": t5ID, "implement_id": sd2ID, "operator_id": op2ID,
+			"planned_start": slot.Format(time.RFC3339), "planned_end": slot.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		if jRec2.Code != http.StatusCreated {
+			t.Fatalf("T23 expected released slot to be re-bookable, got %d: %s", jRec2.Code, jRec2.Body.String())
+		}
+	})
+
+	t.Run("T24_CombineRejectedForSeedDrillJob", func(t *testing.T) {
+		r := createTestRequest(t, env, farmerID, fieldID, "SEED_DRILL")
+		slot := baseStart.AddDate(0, 0, 26)
+		rec := env.doJSON(t, "POST", "/api/jobs", env.mgrToken, map[string]any{
+			"request_id": r, "machine_id": c1ID, "implement_id": sd2ID, "operator_id": op2ID,
+			"planned_start": slot.Format(time.RFC3339), "planned_end": slot.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("T24 expected 400 rejecting combine on seed drill request, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 }

@@ -47,6 +47,33 @@ type CreatedJob struct {
 	BufferMinutes int       `json:"setup_buffer_minutes"`
 }
 
+func loadDistanceMatrix(ctx context.Context, pool *pgxpool.Pool) map[string]int {
+	dist := map[string]int{}
+	rows, err := pool.Query(ctx, `SELECT from_village_id::text, to_village_id::text, minutes FROM village_distances`)
+	if err != nil {
+		return dist
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f, t string
+		var m int
+		if rows.Scan(&f, &t, &m) == nil {
+			dist[f+"|"+t] = m
+		}
+	}
+	return dist
+}
+
+func villageTravelFromMatrix(dist map[string]int, fromVillageID, toVillageID string) int {
+	if fromVillageID == "" || toVillageID == "" || fromVillageID == toVillageID {
+		return 0
+	}
+	if m, ok := dist[fromVillageID+"|"+toVillageID]; ok {
+		return m
+	}
+	return 20
+}
+
 func villageTravelMinutes(ctx context.Context, pool *pgxpool.Pool, fromVillageID, toVillageID string) int {
 	if fromVillageID == "" || toVillageID == "" || fromVillageID == toVillageID {
 		return 0
@@ -258,6 +285,9 @@ func SuggestSlots(ctx context.Context, pool *pgxpool.Pool, requestID string, pre
 		return sMin >= shStart*60 && eMin <= shEnd*60
 	}
 
+	// C18: Load distance matrix ONCE per suggestion request (eliminates N+1 DB calls)
+	distMatrix := loadDistanceMatrix(ctx, pool)
+
 	// Build candidate list (cap combinations cleanly for < 3s response)
 	cands := make([]domain.SuggestedSlot, 0)
 	maxSteps := 48 // up to ~2 days in 1h or 30m steps
@@ -283,7 +313,7 @@ func SuggestSlots(ctx context.Context, pool *pgxpool.Pool, requestID string, pre
 				for step := 0; step < maxSteps; step++ {
 					candStart := cursor.Add(time.Duration(step*30) * time.Minute)
 					pVid := prevVillage(busyByRes["MACHINE:"+m.id], candStart, m.homeVillageID)
-					travel := villageTravelMinutes(ctx, pool, pVid, fieldVillageID)
+					travel := villageTravelFromMatrix(distMatrix, pVid, fieldVillageID)
 					totalStart := candStart.Add(-time.Duration(travel) * time.Minute)
 					candEnd := candStart.Add(time.Duration(durationMins) * time.Minute)
 
@@ -386,18 +416,19 @@ func AssignJob(ctx context.Context, pool *pgxpool.Pool, in AssignJobInput) (*Cre
 	var (
 		farmerID, farmerPhone, farmerLang, fieldVillageID string
 		productName                                       string
+		reqMachineType                                    *string
 		reqImplType                                       *string
 		reqOperator                                       bool
 		setupBuffer                                       int
 	)
 	err := pool.QueryRow(ctx, `
-		SELECT br.farmer_id, f.phone, f.language, fl.village_id, p.name, p.requires_implement_type, p.requires_operator, p.setup_buffer_minutes
+		SELECT br.farmer_id, f.phone, f.language, fl.village_id, p.name, p.requires_machine_type, p.requires_implement_type, p.requires_operator, p.setup_buffer_minutes
 		FROM booking_requests br
 		JOIN farmers f ON f.id = br.farmer_id
 		JOIN fields fl ON fl.id = br.field_id
 		JOIN products p ON p.id = br.product_id
 		WHERE br.id = $1
-	`, in.RequestID).Scan(&farmerID, &farmerPhone, &farmerLang, &fieldVillageID, &productName, &reqImplType, &reqOperator, &setupBuffer)
+	`, in.RequestID).Scan(&farmerID, &farmerPhone, &farmerLang, &fieldVillageID, &productName, &reqMachineType, &reqImplType, &reqOperator, &setupBuffer)
 	if err != nil {
 		return nil, fmt.Errorf("NOT_FOUND: booking request not found")
 	}
@@ -416,15 +447,25 @@ func AssignJob(ctx context.Context, pool *pgxpool.Pool, in AssignJobInput) (*Cre
 	}
 	defer tx.Rollback(ctx)
 
-	// Validate machine status & service limit (BR-S-3, BR-V-2)
-	var mStatus, mCode, mHomeVillageID string
+	// C13: Prevent duplicate active job for the same booking request
+	var hasActiveJob bool
+	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE request_id=$1 AND status NOT IN ('CANCELLED', 'REASSIGNED'))`, in.RequestID).Scan(&hasActiveJob)
+	if hasActiveJob {
+		return nil, fmt.Errorf("CONFLICT: booking request already has an active job")
+	}
+
+	// Validate machine type, status & service limit (BR-S-3, BR-V-2, C13)
+	var mStatus, mCode, mType, mHomeVillageID string
 	var mEngineHours, mNextService float64
 	err = tx.QueryRow(ctx, `
-		SELECT status, code, home_village_id, engine_hours::float8, next_service_hours::float8
+		SELECT status, code, type, home_village_id, engine_hours::float8, next_service_hours::float8
 		FROM machines WHERE id = $1
-	`, in.MachineID).Scan(&mStatus, &mCode, &mHomeVillageID, &mEngineHours, &mNextService)
+	`, in.MachineID).Scan(&mStatus, &mCode, &mType, &mHomeVillageID, &mEngineHours, &mNextService)
 	if err != nil {
 		return nil, fmt.Errorf("NOT_FOUND: machine not found")
+	}
+	if reqMachineType != nil && mType != *reqMachineType {
+		return nil, fmt.Errorf("VALIDATION_ERROR: product %s requires machine type %s (got %s)", productName, *reqMachineType, mType)
 	}
 	if mStatus == "BROKEN" || mStatus == "IN_SERVICE" || mStatus == "IN_REPAIR" || mStatus == "RETIRED" {
 		alts, _ := SuggestSlots(ctx, pool, in.RequestID, &in.PlannedStart, 3)
@@ -443,12 +484,15 @@ func AssignJob(ctx context.Context, pool *pgxpool.Pool, in AssignJobInput) (*Cre
 		}
 	}
 
-	// Validate implement status
+	// Validate implement type & status (C13)
 	if in.ImplementID != nil && *in.ImplementID != "" {
-		var iStatus, iCode string
-		err = tx.QueryRow(ctx, `SELECT status, code FROM implements WHERE id = $1`, *in.ImplementID).Scan(&iStatus, &iCode)
+		var iStatus, iCode, iType string
+		err = tx.QueryRow(ctx, `SELECT status, code, type FROM implements WHERE id = $1`, *in.ImplementID).Scan(&iStatus, &iCode, &iType)
 		if err != nil {
 			return nil, fmt.Errorf("NOT_FOUND: implement not found")
+		}
+		if reqImplType != nil && iType != *reqImplType {
+			return nil, fmt.Errorf("VALIDATION_ERROR: product %s requires implement type %s (got %s)", productName, *reqImplType, iType)
 		}
 		if iStatus == "BROKEN" || iStatus == "IN_SERVICE" || iStatus == "RETIRED" {
 			alts, _ := SuggestSlots(ctx, pool, in.RequestID, &in.PlannedStart, 3)

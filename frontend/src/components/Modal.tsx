@@ -18,24 +18,24 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
       <div
-        className={`bg-white rounded-xl shadow-2xl border border-stone-200 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] flex flex-col`}
+        className={`bg-white rounded-3xl shadow-2xl border border-black/10 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] flex flex-col overflow-hidden`}
       >
-        <div className="flex items-start justify-between px-5 py-4 border-b border-stone-200 bg-[#faf8f4] rounded-t-xl">
+        <div className="flex items-start justify-between px-6 py-4 border-b border-black/10 bg-[#FAF8F5]">
           <div>
-            <h3 className="text-base font-bold text-stone-900">{title}</h3>
-            {subtitle && <p className="text-xs text-stone-600 mt-0.5">{subtitle}</p>}
+            <h3 className="font-display text-lg font-bold text-[#141619]">{title}</h3>
+            {subtitle && <p className="text-xs text-neutral-500 mt-0.5">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-stone-200/70 text-stone-500 transition-colors"
+            className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600 transition-colors shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

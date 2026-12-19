@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -112,7 +114,9 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	// Operators
+	// Operators (hide pay rates from non-Owner/Manager roles per C4)
+	c := auth.FromContext(r.Context())
+	canSeePay := c != nil && (c.Role == domain.RoleOwner || c.Role == domain.RoleManager)
 	operators := make([]map[string]any, 0)
 	if rows, err := s.pool.Query(ctx, `SELECT id, name, phone, status, pay_rate_paise_per_hour, shift_start_hour, shift_end_hour FROM operators ORDER BY name`); err == nil {
 		for rows.Next() {
@@ -120,10 +124,15 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 			var pay int64
 			var ss, se int
 			if rows.Scan(&id, &name, &phone, &status, &pay, &ss, &se) == nil {
-				operators = append(operators, map[string]any{
-					"id": id, "name": name, "phone": phone, "status": status,
-					"pay_rate_paise_per_hour": pay, "shift_start_hour": ss, "shift_end_hour": se,
-				})
+				row := map[string]any{
+					"id": id, "name": name, "status": status,
+					"shift_start_hour": ss, "shift_end_hour": se,
+				}
+				if canSeePay {
+					row["phone"] = phone
+					row["pay_rate_paise_per_hour"] = pay
+				}
+				operators = append(operators, row)
 			}
 		}
 		rows.Close()
@@ -150,7 +159,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), safeExt(header.Filename))
+	var rnd [16]byte
+	_, _ = rand.Read(rnd[:])
+	filename := fmt.Sprintf("%s%s", hex.EncodeToString(rnd[:]), safeExt(header.Filename))
 	dstPath := filepath.Join(s.cfg.UploadDir, filename)
 	dst, err := os.Create(dstPath)
 	if err != nil {

@@ -9,17 +9,19 @@ import (
 )
 
 type BreakdownResult struct {
-	BreakdownID        string   `json:"breakdown_id"`
-	MachineID          string   `json:"machine_id"`
-	MachineCode        string   `json:"machine_code"`
-	AffectedJobIDs     []string `json:"affected_job_ids"`
-	NotificationsSent  int      `json:"notifications_sent"`
+	BreakdownID       string   `json:"breakdown_id"`
+	MachineID         string   `json:"machine_id"`
+	MachineCode       string   `json:"machine_code"`
+	PausedJobIDs      []string `json:"paused_job_ids"`
+	AffectedJobIDs    []string `json:"affected_job_ids"`
+	NotificationsSent int      `json:"notifications_sent"`
 }
 
-// ReportBreakdown implements BR-V-3, FR-G-5, and T13:
+// ReportBreakdown implements BR-V-3, FR-G-5, C3, C15, and T13:
 // 1. Immediately sets machine to BROKEN
-// 2. Marks all future ACTIVE reservations for this machine as AT_RISK (and jobs AT_RISK)
-// 3. Logs mechanic alert + farmer AT_RISK notifications
+// 2. Separates STARTED jobs (moves to PAUSED with BREAKDOWN event so operator/manager can still end & bill partial work!)
+//    from future PLANNED/DISPATCHED jobs (moves to AT_RISK with reservations flagged AT_RISK)
+// 3. Looks up mechanic phone dynamically from users table and notifies mechanic + affected farmers
 func ReportBreakdown(ctx context.Context, pool *pgxpool.Pool, machineID string, jobID *string, description, photoURL, userID, userName string) (*BreakdownResult, error) {
 	if description == "" {
 		return nil, fmt.Errorf("VALIDATION_ERROR: breakdown description is required")
@@ -52,9 +54,8 @@ func ReportBreakdown(ctx context.Context, pool *pgxpool.Pool, machineID string, 
 		return nil, err
 	}
 
-	// Mark future active reservations for this machine AT_RISK
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT r.job_id, j.planned_start, f.phone, f.language
+		SELECT DISTINCT r.job_id, j.status, j.planned_start, f.phone, f.language
 		FROM reservations r
 		JOIN jobs j ON j.id = r.job_id
 		JOIN booking_requests br ON br.id = j.request_id
@@ -69,44 +70,63 @@ func ReportBreakdown(ctx context.Context, pool *pgxpool.Pool, machineID string, 
 		return nil, err
 	}
 	type affected struct {
-		jobID string
-		start time.Time
-		phone string
-		lang  string
+		jobID  string
+		status string
+		start  time.Time
+		phone  string
+		lang   string
 	}
 	list := make([]affected, 0)
 	for rows.Next() {
 		var a affected
-		if err := rows.Scan(&a.jobID, &a.start, &a.phone, &a.lang); err == nil {
+		if err := rows.Scan(&a.jobID, &a.status, &a.start, &a.phone, &a.lang); err == nil {
 			list = append(list, a)
 		}
 	}
 	rows.Close()
 
-	jobIDs := make([]string, 0, len(list))
+	pausedIDs := make([]string, 0)
+	atRiskIDs := make([]string, 0)
 	ist := time.FixedZone("IST", 5*3600+30*60)
 	notifs := 0
 	for _, a := range list {
-		jobIDs = append(jobIDs, a.jobID)
-		_, _ = tx.Exec(ctx, `UPDATE reservations SET status='AT_RISK' WHERE job_id=$1 AND status='ACTIVE'`, a.jobID)
-		_, _ = tx.Exec(ctx, `UPDATE jobs SET status='AT_RISK', updated_at=$1 WHERE id=$2`, now, a.jobID)
-		msg := FormatTemplate("AT_RISK_NOTICE", a.lang, map[string]string{
-			"machine": mCode,
-			"slot":    a.start.In(ist).Format("02 Jan 15:04 IST"),
-		})
-		_ = LogNotificationTx(ctx, tx, a.phone, "FARMER", "WHATSAPP", "AT_RISK_NOTICE", a.lang, msg, map[string]any{"job_id": a.jobID, "machine": mCode})
-		notifs++
+		if a.status == "STARTED" || a.status == "PAUSED" {
+			// C3: Pause active field job so it can still be ended & billed for partial work or reassigned
+			pausedIDs = append(pausedIDs, a.jobID)
+			_, _ = tx.Exec(ctx, `UPDATE jobs SET status='PAUSED', updated_at=$1 WHERE id=$2`, now, a.jobID)
+			_, _ = tx.Exec(ctx, `
+				INSERT INTO job_events (job_id, event_type, started_at, billable, evidence_url, note, created_by)
+				VALUES ($1, 'BREAKDOWN', $2, false, $3, $4, $5)
+			`, a.jobID, now, nullableUUID(photoURL), "Breakdown mid-job: "+description, nullableUUID(userID))
+			msg := FormatTemplate("AT_RISK_NOTICE", a.lang, map[string]string{
+				"machine": mCode,
+				"slot":    "in-progress job",
+			})
+			_ = LogNotificationTx(ctx, tx, a.phone, "FARMER", "WHATSAPP", "AT_RISK_NOTICE", a.lang, msg, map[string]any{"job_id": a.jobID, "machine": mCode, "paused": true})
+			notifs++
+		} else {
+			atRiskIDs = append(atRiskIDs, a.jobID)
+			_, _ = tx.Exec(ctx, `UPDATE reservations SET status='AT_RISK' WHERE job_id=$1 AND status='ACTIVE'`, a.jobID)
+			_, _ = tx.Exec(ctx, `UPDATE jobs SET status='AT_RISK', updated_at=$1 WHERE id=$2`, now, a.jobID)
+			msg := FormatTemplate("AT_RISK_NOTICE", a.lang, map[string]string{
+				"machine": mCode,
+				"slot":    a.start.In(ist).Format("02 Jan 15:04 IST"),
+			})
+			_ = LogNotificationTx(ctx, tx, a.phone, "FARMER", "WHATSAPP", "AT_RISK_NOTICE", a.lang, msg, map[string]any{"job_id": a.jobID, "machine": mCode})
+			notifs++
+		}
 	}
 
+	mechPhone := lookupMechanicPhone(ctx, pool)
 	mechMsg := FormatTemplate("BREAKDOWN_ALERT", "en", map[string]string{
 		"machine": mCode,
 		"reason":  description,
 	})
-	_ = LogNotificationTx(ctx, tx, "9826000004", "MECHANIC", "PUSH", "BREAKDOWN_ALERT", "en", mechMsg, map[string]any{"machine_id": machineID, "breakdown_id": bdID})
+	_ = LogNotificationTx(ctx, tx, mechPhone, "MECHANIC", "PUSH", "BREAKDOWN_ALERT", "en", mechMsg, map[string]any{"machine_id": machineID, "breakdown_id": bdID})
 	notifs++
 
 	_ = WriteAuditTx(ctx, tx, "machine", machineID, "BREAKDOWN_REPORTED", nil, map[string]any{
-		"breakdown_id": bdID, "description": description, "affected_jobs": jobIDs,
+		"breakdown_id": bdID, "description": description, "paused_jobs": pausedIDs, "at_risk_jobs": atRiskIDs,
 	}, userID, userName, description)
 
 	if err := tx.Commit(ctx); err != nil {
@@ -116,9 +136,54 @@ func ReportBreakdown(ctx context.Context, pool *pgxpool.Pool, machineID string, 
 		BreakdownID:       bdID,
 		MachineID:         machineID,
 		MachineCode:       mCode,
-		AffectedJobIDs:    jobIDs,
+		PausedJobIDs:      pausedIDs,
+		AffectedJobIDs:    atRiskIDs,
 		NotificationsSent: notifs,
 	}, nil
+}
+
+// CancelJob implements C14: atomically cancels a job, releases all reservations, and notifies the farmer.
+func CancelJob(ctx context.Context, pool *pgxpool.Pool, jobID, reason, userID, userName string) error {
+	if reason == "" {
+		return fmt.Errorf("VALIDATION_ERROR: cancellation reason is required")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var reqID, status, farmerPhone, farmerLang string
+	err = tx.QueryRow(ctx, `
+		SELECT j.request_id, j.status, f.phone, f.language
+		FROM jobs j
+		JOIN booking_requests br ON br.id = j.request_id
+		JOIN farmers f ON f.id = br.farmer_id
+		WHERE j.id = $1
+	`, jobID).Scan(&reqID, &status, &farmerPhone, &farmerLang)
+	if err != nil {
+		return fmt.Errorf("NOT_FOUND: job not found")
+	}
+	if status == "BILLED" || status == "PAID" || status == "CANCELLED" {
+		return fmt.Errorf("INVALID_STATE: cannot cancel job in status %s", status)
+	}
+
+	now := time.Now().UTC()
+	_, _ = tx.Exec(ctx, `UPDATE reservations SET status='CANCELLED' WHERE job_id=$1 AND status IN ('ACTIVE', 'AT_RISK')`, jobID)
+	_, err = tx.Exec(ctx, `UPDATE jobs SET status='CANCELLED', reschedule_reason=$1, updated_at=$2 WHERE id=$3`, reason, now, jobID)
+	if err != nil {
+		return err
+	}
+	_, _ = tx.Exec(ctx, `UPDATE booking_requests SET status='CANCELLED', updated_at=$1 WHERE id=$2`, now, reqID)
+
+	msg := FormatTemplate("RESCHEDULED", farmerLang, map[string]string{
+		"slot":   "CANCELLED",
+		"reason": reason,
+	})
+	_ = LogNotificationTx(ctx, tx, farmerPhone, "FARMER", "SMS", "RESCHEDULED", farmerLang, msg, map[string]any{"job_id": jobID, "cancelled": true})
+
+	_ = WriteAuditTx(ctx, tx, "job", jobID, "JOB_CANCELLED", map[string]any{"status": status}, map[string]any{"status": "CANCELLED"}, userID, userName, reason)
+	return tx.Commit(ctx)
 }
 
 func LogService(ctx context.Context, pool *pgxpool.Pool, machineID string, engineHours float64, workDone, partsUsed string, costPaise int64, userID, userName string) error {

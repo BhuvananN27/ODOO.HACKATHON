@@ -97,8 +97,17 @@ func GetConfigBighaFactor(ctx context.Context, pool *pgxpool.Pool, district stri
 }
 
 func NextBillNumber(ctx context.Context, tx pgx.Tx, prefix string) (string, error) {
+	var seqName string
+	switch prefix {
+	case "CN":
+		seqName = "bill_seq_cn"
+	case "TL":
+		seqName = "bill_seq_tl"
+	default:
+		seqName = "bill_seq_dar"
+	}
 	var seq int64
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) + 1 FROM bills`).Scan(&seq); err != nil {
+	if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT nextval('%s')", seqName)).Scan(&seq); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%s-%05d", prefix, seq), nil

@@ -96,12 +96,15 @@ func (s *Server) handleGetBillLink(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePublicBill(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	tok := r.URL.Query().Get("token")
-	if tok != "" {
-		claims, err := auth.VerifyToken(s.cfg.JWTSecret, tok)
-		if err != nil || claims.Scope != "FARMER_LINK" || claims.EntityID != id {
-			writeErr(w, http.StatusUnauthorized, "INVALID_LINK", "Link is invalid or expired", nil)
-			return
-		}
+	// C5: Fail closed — token is MANDATORY on signed farmer bill links
+	if tok == "" {
+		writeErr(w, http.StatusUnauthorized, "TOKEN_REQUIRED", "A valid signed link token is required to view this bill", nil)
+		return
+	}
+	claims, err := auth.VerifyToken(s.cfg.JWTSecret, tok)
+	if err != nil || claims.Scope != "FARMER_LINK" || claims.EntityID != id {
+		writeErr(w, http.StatusUnauthorized, "INVALID_LINK", "Link is invalid or expired", nil)
+		return
 	}
 	bill, err := service.GetBillByID(r.Context(), s.pool, id)
 	if err != nil {
@@ -116,6 +119,17 @@ func (s *Server) handlePublicBill(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePublicQueue(w http.ResponseWriter, r *http.Request) {
 	reqID := chi.URLParam(r, "requestId")
+	tok := r.URL.Query().Get("token")
+	// C5: Fail closed — signed token required
+	if tok == "" {
+		writeErr(w, http.StatusUnauthorized, "TOKEN_REQUIRED", "Signed queue link token is required", nil)
+		return
+	}
+	claims, err := auth.VerifyToken(s.cfg.JWTSecret, tok)
+	if err != nil || claims.Scope != "FARMER_QUEUE" || claims.EntityID != reqID {
+		writeErr(w, http.StatusUnauthorized, "INVALID_LINK", "Link is invalid or expired", nil)
+		return
+	}
 	entries, err := service.ListQueue(r.Context(), s.pool)
 	if err != nil {
 		writeServiceErr(w, err)
@@ -136,6 +150,88 @@ func (s *Server) handlePublicQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeErr(w, http.StatusNotFound, "NOT_FOUND", "Request is not currently in the open queue", nil)
+}
+
+func (s *Server) handlePublicConfirmView(w http.ResponseWriter, r *http.Request) {
+	jobID := chi.URLParam(r, "jobId")
+	tok := r.URL.Query().Get("token")
+	if tok == "" {
+		writeErr(w, http.StatusUnauthorized, "TOKEN_REQUIRED", "Signed confirmation link token required", nil)
+		return
+	}
+	claims, err := auth.VerifyToken(s.cfg.JWTSecret, tok)
+	if err != nil || claims.Scope != "FARMER_CONFIRM" || claims.EntityID != jobID {
+		writeErr(w, http.StatusUnauthorized, "INVALID_LINK", "Link is invalid or expired", nil)
+		return
+	}
+	var fName, vName, flLabel, pName, pNameHi, unit, status, conf string
+	var rate int64
+	var area, sMeter, eMeter *float64
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT f.name, v.name, fl.label, p.name, p.name_hi, p.billing_unit, p.base_rate_paise, j.status,
+		       COALESCE(jm.farmer_confirmation, 'PENDING'), jm.area_acres_recorded::float8,
+		       (SELECT value::float8 FROM meter_readings mr WHERE mr.job_id=j.id AND mr.kind='START'),
+		       (SELECT value::float8 FROM meter_readings mr WHERE mr.job_id=j.id AND mr.kind='END')
+		FROM jobs j
+		JOIN booking_requests br ON br.id=j.request_id
+		JOIN farmers f ON f.id=br.farmer_id
+		JOIN fields fl ON fl.id=br.field_id
+		JOIN villages v ON v.id=fl.village_id
+		JOIN products p ON p.id=br.product_id
+		LEFT JOIN job_measurements jm ON jm.job_id=j.id
+		WHERE j.id=$1
+	`, jobID).Scan(&fName, &vName, &flLabel, &pName, &pNameHi, &unit, &rate, &status, &conf, &area, &sMeter, &eMeter)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "NOT_FOUND", "Job not found", nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"job_id": jobID, "farmer_name": fName, "village_name": vName, "field_label": flLabel,
+		"product_name": pName, "product_name_hi": pNameHi, "billing_unit": unit, "base_rate_paise": rate,
+		"status": status, "farmer_confirmation": conf, "area_recorded": area,
+		"start_meter": sMeter, "end_meter": eMeter,
+	})
+}
+
+func (s *Server) handlePublicConfirmAction(w http.ResponseWriter, r *http.Request) {
+	jobID := chi.URLParam(r, "jobId")
+	tok := r.URL.Query().Get("token")
+	if tok == "" {
+		writeErr(w, http.StatusUnauthorized, "TOKEN_REQUIRED", "Signed confirmation link token required", nil)
+		return
+	}
+	claims, err := auth.VerifyToken(s.cfg.JWTSecret, tok)
+	if err != nil || claims.Scope != "FARMER_CONFIRM" || claims.EntityID != jobID {
+		writeErr(w, http.StatusUnauthorized, "INVALID_LINK", "Link is invalid or expired", nil)
+		return
+	}
+	var body struct {
+		Action             string   `json:"action"` // CONFIRM | DISPUTE
+		Reason             string   `json:"reason"`
+		FarmerClaimedAcres *float64 `json:"farmer_claimed_acres"`
+	}
+	if err := decodeJSONLax(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid body", nil)
+		return
+	}
+	if body.Action == "DISPUTE" {
+		if err := service.DisputeJob(r.Context(), s.pool, jobID, body.Reason, body.FarmerClaimedAcres, "", "Farmer (signed link)"); err != nil {
+			writeServiceErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "DISPUTED"})
+		return
+	}
+	if err := service.ConfirmJob(r.Context(), s.pool, service.ConfirmJobInput{
+		JobID:    jobID,
+		Method:   "FARMER_LINK",
+		UserName: "Farmer (signed link)",
+		UserRole: domain.RoleFarmer,
+	}); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "CONFIRMED"})
 }
 
 func (s *Server) handleAdjustBill(w http.ResponseWriter, r *http.Request) {

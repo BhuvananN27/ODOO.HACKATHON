@@ -290,21 +290,27 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateRequest(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	c := auth.FromContext(r.Context())
 	var body struct {
-		Status string `json:"status"`
-		Notes  string `json:"notes"`
+		Notes string `json:"notes"`
 	}
 	if err := decodeJSONLax(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid body", nil)
 		return
 	}
+	// C7: Status cannot be arbitrarily overwritten here; use queue override, assign, or cancel endpoints.
+	if body.Notes == "" {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "Only notes can be updated via PATCH /requests/{id}; use /queue/{id}/override or /jobs/{id}/cancel for state changes", nil)
+		return
+	}
 	_, err := s.pool.Exec(r.Context(), `
-		UPDATE booking_requests SET status=COALESCE(NULLIF($1,''), status), notes=COALESCE(NULLIF($2,''), notes), updated_at=now() WHERE id=$3
-	`, body.Status, body.Notes, id)
+		UPDATE booking_requests SET notes=$1, updated_at=now() WHERE id=$2
+	`, body.Notes, id)
 	if err != nil {
 		writeServiceErr(w, err)
 		return
 	}
+	_ = service.WriteAudit(r.Context(), s.pool, "booking_request", id, "REQUEST_NOTES_UPDATED", nil, map[string]any{"notes": body.Notes}, c.UserID, c.Name, "Updated request notes")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

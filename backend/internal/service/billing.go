@@ -164,12 +164,22 @@ func GenerateBillForJob(ctx context.Context, pool *pgxpool.Pool, jobID, userID, 
 		desc = fmt.Sprintf("%s — %s", productName, fieldLabel)
 	}
 
+	// C2: Refuse zero-quantity bills so jobs can never be silently marked BILLED at ₹0
+	if qty <= 0 {
+		return nil, fmt.Errorf("ZERO_QUANTITY_BILL: billable quantity is %.2f; confirm valid acres/hours or resolve dispute first", qty)
+	}
+
 	subtotal := domain.ComputeLineAmountPaise(qty, ratePaise)
+	if subtotal <= 0 {
+		return nil, fmt.Errorf("ZERO_QUANTITY_BILL: calculated bill subtotal is ₹0")
+	}
 	// BR-B-2: tax rate configurable defaulting to 0% (No GST on agricultural machinery hire)
 	taxRate := GetConfigFloat(ctx, pool, "gst_rate_percent", 0)
 	taxPaise := int64(0)
+	taxNote := domain.NoGSTNote
 	if taxRate > 0 {
 		taxPaise = int64(float64(subtotal) * taxRate / 100.0)
+		taxNote = fmt.Sprintf("GST @ %.2f%% applied", taxRate)
 	}
 	total := subtotal + taxPaise
 
@@ -216,7 +226,7 @@ func GenerateBillForJob(ctx context.Context, pool *pgxpool.Pool, jobID, userID, 
 			paid_paise, tax_note, rate_source, evidence, status, due_date, issued_at, issued_by
 		) VALUES ($1, $2, $3, 'JOB', $4::jsonb, $5, $6, $7, $8, 0, $9, $10, $11::jsonb, 'ISSUED', $12, $13, $14)
 		RETURNING id
-	`, billNo, farmerID, jobID, string(linesJSON), subtotal, taxRate, taxPaise, total, domain.NoGSTNote, rateSource, string(evidenceJSON), dueDate, now, nullableUUID(userID)).Scan(&billID)
+	`, billNo, farmerID, jobID, string(linesJSON), subtotal, taxRate, taxPaise, total, taxNote, rateSource, string(evidenceJSON), dueDate, now, nullableUUID(userID)).Scan(&billID)
 	if err != nil {
 		return nil, err
 	}

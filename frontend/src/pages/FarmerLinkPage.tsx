@@ -24,16 +24,16 @@ export function FarmerLinkPage({ billId, token }: { billId: string; token: strin
 
   return (
     <div className="min-h-screen bg-[#faf8f4] p-4">
-      <div className="max-w-md mx-auto bg-white rounded-2xl border border-stone-200 shadow-lg overflow-hidden">
-        <div className="bg-[#14532d] text-white p-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Wheat className="w-6 h-6 text-amber-400" />
+      <div className="max-w-md mx-auto bg-white rounded-3xl border border-black/10 shadow-xl overflow-hidden">
+        <div className="bg-[#141619] text-white p-5 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Wheat className="w-6 h-6 text-[#F5B700]" />
             <div>
-              <div className="font-bold">Dharti Agri Rentals</div>
-              <div className="text-xs text-emerald-200">{t('billTitle', lang)} • {b.bill_number}</div>
+              <div className="font-display font-bold">DHARTI Agri Rentals</div>
+              <div className="text-xs text-[#F5B700]">{t('billTitle', lang)} • {b.bill_number}</div>
             </div>
           </div>
-          <button onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')} className="px-2.5 py-1 rounded bg-amber-500 text-stone-950 font-bold text-xs">
+          <button onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')} className="px-3 py-1 rounded-full bg-[#F5B700] text-[#141619] font-bold text-xs">
             {lang === 'hi' ? 'EN' : 'हिंदी'}
           </button>
         </div>

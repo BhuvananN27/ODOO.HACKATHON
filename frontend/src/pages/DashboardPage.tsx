@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Printer, AlertTriangle, CheckCircle2, Flame, IndianRupee, Tractor, Users, ShieldAlert } from 'lucide-react';
+import { Download, Printer, AlertTriangle, CheckCircle2, Flame, Tractor, Users, ShieldAlert } from 'lucide-react';
 import { api } from '../api';
 import { formatINR, formatIST } from '../components/Money';
 import { StatusBadge } from '../components/StatusBadge';
@@ -99,13 +99,18 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* KPI Cards — Bold Industrial Charcoal + Yellow Hero Strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <KPICard title="Billed Income" value={formatINR(k.billed_income_paise)} sub={`${k.total_jobs_completed} jobs completed`} icon={IndianRupee} tone="green" />
+        <div className="rounded-3xl bg-[#141619] text-white p-5 relative overflow-hidden shadow-lg col-span-2 md:col-span-1">
+          <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-[#F5B700]/20" />
+          <div className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Billed Income</div>
+          <div className="font-display font-bold text-2xl text-[#F5B700] mt-1 tabular-nums">{formatINR(k.billed_income_paise)}</div>
+          <div className="text-[11px] text-neutral-400 mt-0.5">{k.total_jobs_completed} jobs completed</div>
+        </div>
         <KPICard title="Cash Collected" value={formatINR(k.cash_collected_paise)} sub="Cash / UPI / Bank" icon={CheckCircle2} tone="green" />
         <KPICard title="Outstanding Dues" value={formatINR(k.outstanding_dues_paise)} sub="Across all villages" icon={AlertTriangle} tone="amber" />
         <KPICard title="Running Cost" value={formatINR(k.running_cost_paise)} sub="Diesel + Service + Operator" icon={Flame} tone="stone" />
-        <KPICard title="Net Fleet Profit" value={formatINR(k.net_profit_paise)} sub={`${k.idle_machines_count} idle machine(s)`} icon={Tractor} tone={k.net_profit_paise >= 0 ? 'green' : 'red'} />
+        <KPICard title="Net Fleet Profit" value={formatINR(k.net_profit_paise)} sub={`${k.idle_machines_count} idle (indicative)`} icon={Tractor} tone={k.net_profit_paise >= 0 ? 'green' : 'red'} />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

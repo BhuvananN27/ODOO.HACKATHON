@@ -8,46 +8,47 @@ const COLOR_MAP: Record<string, string> = {
   CONVERTED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   SENT: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 
-  PLANNED: 'bg-sky-50 text-sky-800 border-sky-200',
-  SCHEDULED: 'bg-sky-50 text-sky-800 border-sky-200',
-  STARTED: 'bg-blue-50 text-blue-800 border-blue-200',
-  IN_USE: 'bg-blue-50 text-blue-800 border-blue-200',
-  IN_PROGRESS: 'bg-blue-50 text-blue-800 border-blue-200',
-  ISSUED: 'bg-amber-50 text-amber-800 border-amber-200',
-  BILLED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  SUGGESTED: 'bg-amber-50 text-amber-800 border-amber-200',
+  PLANNED: 'bg-[#FFF9E6] text-[#141619] border-[#F5B700]/50',
+  SCHEDULED: 'bg-[#FFF9E6] text-[#141619] border-[#F5B700]/50',
+  STARTED: 'bg-[#141619] text-[#F5B700] border-[#141619]',
+  IN_USE: 'bg-[#141619] text-[#F5B700] border-[#141619]',
+  IN_PROGRESS: 'bg-[#141619] text-[#F5B700] border-[#141619]',
+  ISSUED: 'bg-amber-100 text-amber-900 border-amber-300',
+  BILLED: 'bg-neutral-900 text-white border-neutral-900',
+  SUGGESTED: 'bg-[#FFF9E6] text-amber-900 border-[#F5B700]/60',
   TRIAGED: 'bg-sky-50 text-sky-800 border-sky-200',
   CALLED_BACK: 'bg-sky-50 text-sky-800 border-sky-200',
-  QUEUED: 'bg-stone-100 text-stone-700 border-stone-200',
-  PENDING: 'bg-stone-100 text-stone-600 border-stone-200',
+  QUEUED: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+  PENDING: 'bg-neutral-100 text-neutral-600 border-neutral-200',
 
-  PARTIALLY_PAID: 'bg-amber-50 text-amber-800 border-amber-200',
-  SERVICE_DUE: 'bg-amber-100 text-amber-900 border-amber-300',
+  PARTIALLY_PAID: 'bg-amber-100 text-amber-900 border-amber-300',
+  SERVICE_DUE: 'bg-[#F5B700]/25 text-[#141619] border-[#F5B700]',
   HIGH: 'bg-amber-100 text-amber-900 border-amber-300',
   MEDIUM: 'bg-yellow-50 text-yellow-800 border-yellow-200',
   PAUSED: 'bg-amber-100 text-amber-900 border-amber-300',
   ADJUSTED: 'bg-purple-50 text-purple-800 border-purple-200',
   ENDED: 'bg-teal-50 text-teal-800 border-teal-200',
-  NEW: 'bg-amber-100 text-amber-900 border-amber-300',
+  NEW: 'bg-[#F5B700] text-[#141619] border-[#141619]/15',
 
-  BROKEN: 'bg-red-100 text-red-900 border-red-300',
-  AT_RISK: 'bg-red-100 text-red-900 border-red-300',
-  DISPUTED: 'bg-red-100 text-red-900 border-red-300',
-  OVERDUE: 'bg-red-100 text-red-900 border-red-300',
-  ESCALATED: 'bg-red-100 text-red-900 border-red-300',
-  CRITICAL: 'bg-red-100 text-red-900 border-red-300',
+  BROKEN: 'bg-rose-100 text-rose-900 border-rose-300',
+  AT_RISK: 'bg-rose-100 text-rose-900 border-rose-300',
+  DISPUTED: 'bg-rose-100 text-rose-900 border-rose-300',
+  OVERDUE: 'bg-rose-100 text-rose-900 border-rose-300',
+  ESCALATED: 'bg-rose-100 text-rose-900 border-rose-300',
+  CRITICAL: 'bg-rose-600 text-white border-rose-700',
   IN_REPAIR: 'bg-orange-100 text-orange-900 border-orange-300',
-  REJECTED: 'bg-stone-200 text-stone-700 border-stone-300',
-  DUPLICATE: 'bg-stone-200 text-stone-600 border-stone-300',
-  FLAGGED: 'bg-red-50 text-red-800 border-red-200',
+  REJECTED: 'bg-neutral-200 text-neutral-700 border-neutral-300',
+  DUPLICATE: 'bg-neutral-200 text-neutral-600 border-neutral-300',
+  FLAGGED: 'bg-rose-50 text-rose-800 border-rose-200',
   OVERRIDE: 'bg-orange-100 text-orange-900 border-orange-300',
-  ON_LEAVE: 'bg-stone-200 text-stone-700 border-stone-300',
+  ON_LEAVE: 'bg-neutral-200 text-neutral-700 border-neutral-300',
+  CANCELLED: 'bg-neutral-200 text-neutral-600 border-neutral-300',
 };
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
-  const cls = COLOR_MAP[status] || 'bg-stone-100 text-stone-700 border-stone-200';
+  const cls = COLOR_MAP[status] || 'bg-neutral-100 text-neutral-700 border-neutral-200';
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border whitespace-nowrap ${cls}`}>
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border whitespace-nowrap ${cls}`}>
       {label || status.replace(/_/g, ' ')}
     </span>
   );

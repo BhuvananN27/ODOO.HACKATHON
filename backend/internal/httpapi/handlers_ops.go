@@ -310,14 +310,68 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, row)
 }
 
+func (s *Server) ensureOperatorOwnsJob(r *http.Request, jobID string) error {
+	c := auth.FromContext(r.Context())
+	if c == nil {
+		return fmt.Errorf("FORBIDDEN: authentication required")
+	}
+	if c.Role == domain.RoleOwner || c.Role == domain.RoleManager {
+		return nil
+	}
+	if c.Role != domain.RoleOperator {
+		return fmt.Errorf("FORBIDDEN: role %s cannot modify job execution", c.Role)
+	}
+	var assignedUserID *string
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT o.user_id FROM jobs j LEFT JOIN operators o ON o.id=j.operator_id WHERE j.id=$1
+	`, jobID).Scan(&assignedUserID)
+	if err != nil {
+		return fmt.Errorf("NOT_FOUND: job not found")
+	}
+	if assignedUserID == nil || *assignedUserID != c.UserID {
+		return fmt.Errorf("FORBIDDEN: you can only act on jobs assigned to you")
+	}
+	return nil
+}
+
+func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
+	jobID := chi.URLParam(r, "id")
+	c := auth.FromContext(r.Context())
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSONLax(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid body", nil)
+		return
+	}
+	if err := service.CancelJob(r.Context(), s.pool, jobID, body.Reason, c.UserID, c.Name); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "CANCELLED"})
+}
+
 func (s *Server) handleMyJobs(w http.ResponseWriter, r *http.Request) {
 	c := auth.FromContext(r.Context())
 	var opID string
 	if c.Role == domain.RoleOperator {
-		_ = s.pool.QueryRow(r.Context(), `SELECT id FROM operators WHERE user_id=$1`, c.UserID).Scan(&opID)
-	}
-	if opID == "" && (c.Role == domain.RoleOwner || c.Role == domain.RoleManager) {
+		if err := s.pool.QueryRow(r.Context(), `SELECT id FROM operators WHERE user_id=$1`, c.UserID).Scan(&opID); err != nil || opID == "" {
+			// C6: Fail closed — return empty list when operator has no linked record
+			writeJSON(w, http.StatusOK, map[string]any{"jobs": []any{}})
+			return
+		}
+	} else if c.Role == domain.RoleOwner || c.Role == domain.RoleManager {
 		opID = r.URL.Query().Get("operator_id")
+		if opID == "" {
+			// C6: Owner/Manager preview defaults to explicit operator_id or empty list (fail closed)
+			if r.URL.Query().Get("all") != "true" {
+				writeJSON(w, http.StatusOK, map[string]any{"jobs": []any{}})
+				return
+			}
+		}
+	} else {
+		writeErr(w, http.StatusForbidden, "FORBIDDEN", "Only operators or office dispatchers can view operator jobs", nil)
+		return
 	}
 
 	rows, err := s.pool.Query(r.Context(), `
@@ -410,6 +464,10 @@ func (s *Server) handleMyHours(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStartJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
 	c := auth.FromContext(r.Context())
 	var body struct {
 		MeterValue float64  `json:"meter_value"`
@@ -430,6 +488,10 @@ func (s *Server) handleStartJob(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleEndJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
 	c := auth.FromContext(r.Context())
 	var body struct {
 		EndMeter           float64  `json:"end_meter"`
@@ -451,6 +513,10 @@ func (s *Server) handleEndJob(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAddJobEvent(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
 	c := auth.FromContext(r.Context())
 	var body struct {
 		EventType       string `json:"event_type"` // STUCK, WAITING_FARMER, BREAKDOWN, WEATHER, NOTE
@@ -461,6 +527,10 @@ func (s *Server) handleAddJobEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSONLax(r, &body); err != nil || body.EventType == "" {
 		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "event_type is required", nil)
+		return
+	}
+	if !body.Billable && body.DurationMinutes <= 0 {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "Actual duration in minutes is required for non-billable pause events", nil)
 		return
 	}
 	now := time.Now().UTC()
@@ -485,20 +555,62 @@ func (s *Server) handleAddJobEvent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleConfirmJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
 	c := auth.FromContext(r.Context())
 	var body struct {
-		Method string `json:"method"`
+		Method         string `json:"method"`          // OTP | MANAGER_OVERRIDE
+		OTP            string `json:"otp"`             // required when method=OTP
+		OverrideReason string `json:"override_reason"` // required when method=MANAGER_OVERRIDE
 	}
 	_ = decodeJSONLax(r, &body)
-	if err := service.ConfirmJob(r.Context(), s.pool, id, body.Method, c.UserID, c.Name); err != nil {
+	if body.Method == "" {
+		body.Method = "OTP"
+	}
+	if err := service.ConfirmJob(r.Context(), s.pool, service.ConfirmJobInput{
+		JobID:          id,
+		Method:         body.Method,
+		OTP:            body.OTP,
+		OverrideReason: body.OverrideReason,
+		UserID:         c.UserID,
+		UserName:       c.Name,
+		UserRole:       c.Role,
+	}); err != nil {
 		writeServiceErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "CONFIRMED"})
 }
 
+func (s *Server) handleGetConfirmLink(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
+	tok, err := auth.SignToken(s.cfg.JWTSecret, auth.Claims{
+		Scope:    "FARMER_CONFIRM",
+		EntityID: id,
+		Role:     domain.RoleFarmer,
+	}, 24*time.Hour)
+	if err != nil {
+		writeServiceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token": tok,
+		"path":  fmt.Sprintf("/f/confirm/%s?token=%s", id, tok),
+	})
+}
+
 func (s *Server) handleDisputeJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := s.ensureOperatorOwnsJob(r, id); err != nil {
+		writeServiceErr(w, err)
+		return
+	}
 	c := auth.FromContext(r.Context())
 	var body struct {
 		Reason             string   `json:"reason"`
@@ -630,9 +742,11 @@ func (s *Server) handleAddDiesel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "positive litres required", nil)
 		return
 	}
-	if body.AmountPaise == 0 {
-		body.AmountPaise = int64(body.Litres * 9500) // ₹95/L default estimate
+	if body.AmountPaise <= 0 {
+		writeErr(w, http.StatusBadRequest, "VALIDATION_ERROR", "actual fuel amount_paise is required (no fabricated default rate)", nil)
+		return
 	}
+	// Use random unguessable filenames inside handleUpload in handlers_core; here just handle diesel insert
 	var id string
 	err := s.pool.QueryRow(r.Context(), `
 		INSERT INTO diesel_logs (machine_id, job_id, litres, amount_paise, recorded_by, note)
