@@ -39,6 +39,7 @@ import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines, RemoveVehicleDialog } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
+import { OfficerPortal } from "./officer/OfficerPortal";
 import { OwnerOverview } from "./Owner";
 import "./ops.css";
 const staff = {
@@ -79,11 +80,20 @@ const nav: Record<string, Record<string, any>> = {
     incidents: ["Incidents", ShieldAlert],
     shift: ["Pay & leave", Clock3],
   },
+  officer: {
+    overview: ["Officer desk", ChartNoAxesCombined],
+    enquiries: ["Enquiries CRM", Contact],
+    kyc: ["KYC & docs", UserRoundCheck],
+    licences: ["RTO pipeline", IdCard],
+    schedule: ["Day schedule", CalendarRange],
+    learners: ["Learners", Users],
+    outbox: ["Outbox", Send],
+  },
 };
 function Wordmark() {
   return (
     <a className="op-logo" href="#home">
-      <i />
+      <img src="/mark.svg" width="32" height="28" alt="" />
       FirstGear
     </a>
   );
@@ -106,20 +116,34 @@ function Login({
   const [mode, setMode] = useState<"signin" | "signup">(
     location.hash === "#/signup" ? "signup" : "signin",
   );
+  const gear = sessionStorage.getItem("fgCourse");
   const catalog = useQuery({
     queryKey: ["public-courses"],
-    queryFn: () => api("public/courses").catch(() => null),
+    queryFn: () => api("public/courses"),
     staleTime: 60000,
     retry: false,
   });
   const needsSetup = catalog.data?.needsSetup === true;
-  const demoMode = !needsSetup && catalog.data?.demoMode !== false;
+  const demoMode = !needsSetup && catalog.data?.demoMode === true;
   const courseOptions: Row[] = catalog.data?.courses ?? [
     { id: 1, name: "Two-Wheeler" },
     { id: 2, name: "Car Learner" },
     { id: 3, name: "Car + Licence" },
     { id: 4, name: "Refresher" },
   ];
+  if (catalog.isPending)
+    return (
+      <p className="op-public" role="status">
+        Checking school access…
+      </p>
+    );
+  if (catalog.isError)
+    return (
+      <main className="op-public">
+        <Warning>Unable to load school access.</Warning>
+        <button onClick={() => void catalog.refetch()}>Try again</button>
+      </main>
+    );
   if (needsSetup) {
     return (
       <div className="op-login">
@@ -188,7 +212,7 @@ function Login({
       <section>
         <Wordmark />
         <div>
-          <div className="op-kicker">First light / Pune</div>
+          <div className="op-kicker">FirstGear · Pune</div>
           <h1>{mode === "signin" ? "Welcome back." : "Create account."}</h1>
           <div className="op-tabs">
             <button
@@ -264,13 +288,19 @@ function Login({
                   type="tel"
                   name="phone"
                   required
+                  pattern="[0-9]{10}"
+                  title="Enter a 10-digit mobile number"
+                  inputMode="numeric"
                   placeholder="10 digits"
                   autoComplete="tel"
                 />
               </label>
               <label>
                 Course interest
-                <select name="courseId" defaultValue="2">
+                <select
+                  name="courseId"
+                  defaultValue={gear && /^[0-3]$/.test(gear) ? +gear + 1 : 2}
+                >
                   {courseOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -280,7 +310,7 @@ function Login({
               </label>
               <label>
                 Pick-up address (optional)
-                <input name="address" maxLength={300} />
+                <input name="address" maxLength={160} />
               </label>
               <label>
                 Password (min 8 characters)
@@ -303,16 +333,18 @@ function Login({
         <a href="#home">← Return to school</a>
       </section>
       <section>
-        <div className="op-kicker">Database access</div>
-        <h2>{demoMode ? "Try a role" : "Staff & learner access"}</h2>
+        <div className="op-kicker">
+          {demoMode ? "Demo access" : "Account access"}
+        </div>
+        <h2>{demoMode ? "Step inside." : "Staff & learner access"}</h2>
         <p>
           {demoMode
-            ? "Sign in with your real account on the left, or toggle the seeded demo accounts below."
+            ? "Explore a role with sample data. Changes stay in this school."
             : "New learners can create an account on the left. Instructors, parents, and staff are provisioned by Admin under Accounts."}
         </p>
         {demoMode && (
           <details open>
-            <summary>Demo accounts (toggle)</summary>
+            <summary>Demo accounts</summary>
             {Object.keys(nav).map((role) => (
               <button
                 key={role}
@@ -320,7 +352,21 @@ function Login({
                 disabled={busy}
                 onClick={() => demoLogin(role)}
               >
-                {words(role)} <ArrowRight size={17} />
+                <div>
+                  <strong>{words(role)}</strong>
+                  <small aria-hidden="true">
+                    {
+                      {
+                        admin: "Schedule & fleet recovery",
+                        owner: "Revenue & payroll",
+                        instructor: "Lessons & assessments",
+                        parent: "Progress & invoices",
+                        learner: "Bookings & practice",
+                      }[role]
+                    }
+                  </small>
+                </div>{" "}
+                <ArrowRight size={17} />
               </button>
             ))}
           </details>
@@ -397,7 +443,10 @@ function Accounts() {
       </section>
       <section className="op-panel">
         <h2>Create account</h2>
-        <p>Add a real database login for an instructor, learner, parent, or staff member.</p>
+        <p>
+          Add a real database login for an instructor, learner, parent, or staff
+          member.
+        </p>
         <form
           onSubmit={async (e) => {
             const form = e.currentTarget;
@@ -411,23 +460,28 @@ function Accounts() {
             if (role === "instructor") payload.instructorId = +d.instructorId;
             if (role === "learner" || role === "parent")
               payload.learnerId = +d.learnerId;
-            const res = await post("users", payload, "Account created in database");
+            const res = await post(
+              "users",
+              payload,
+              "Account created in database",
+            );
             if (res) {
               form.reset();
               void client.invalidateQueries({ queryKey: ["opusers"] });
             }
           }}
         >
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="instructor">Instructor</option>
-              <option value="learner">Learner</option>
-              <option value="parent">Parent</option>
-              <option value="admin">Admin</option>
-              {me.role === "owner" && <option value="owner">Owner</option>}
-            </select>
-          </label>
+            <label>
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="officer">Officer</option>
+                <option value="instructor">Instructor</option>
+                <option value="learner">Learner</option>
+                <option value="parent">Parent</option>
+                <option value="admin">Admin</option>
+                {me.role === "owner" && <option value="owner">Owner</option>}
+              </select>
+            </label>
           {role === "instructor" &&
             (s.instructors.length ? (
               <label>
@@ -554,10 +608,10 @@ export default function Ops() {
   const shared = route.startsWith("share/");
   const auth = useQuery({
     queryKey: ["opauth"],
-    queryFn: () => api("session").catch(() => null),
+    queryFn: () => api("session"),
     retry: false,
     enabled: !shared,
-    staleTime: Infinity,
+    staleTime: 30000,
   });
   const me = auth.data;
   const isPendingApproval = me?.role === "learner" && me?.approved === false;
@@ -570,7 +624,8 @@ export default function Ops() {
   });
   const s = state.data;
   useEffect(() => {
-    if (state.error?.message === "Please sign in") {
+    const err = state.error as (Error & { status?: number }) | null;
+    if (err?.status === 401 || err?.message?.startsWith("Please sign in")) {
       client.setQueryData(["opauth"], null);
       show(null);
       go("login");
@@ -614,8 +669,22 @@ export default function Ops() {
         path === "demo-login" ||
         path === "logout"
       ) {
+        close();
+        setMenu(false);
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
+        if (path === "register") {
+          const { phone, courseId, address } = body;
+          client.setQueryData(["registration", r.id], {
+            phone,
+            courseId,
+            address,
+          });
+          sessionStorage.setItem("fgCourse", String(courseId - 1));
+        } else if (path === "logout") {
+          sessionStorage.removeItem("fgCourse");
+          sessionStorage.removeItem("fgTrial");
+        }
         client.setQueryData(["opauth"], path === "logout" ? null : r);
         void client.invalidateQueries({ queryKey: ["public-courses"] });
         go(path === "logout" ? "login" : "app");
@@ -632,6 +701,28 @@ export default function Ops() {
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (!menu) return;
+    const navigation =
+      document.querySelector<HTMLButtonElement>(".op-mobile button");
+    document
+      .querySelector<HTMLAnchorElement>(".op nav a[aria-current]")
+      ?.focus();
+    function hide() {
+      setMenu(false);
+      navigation?.focus();
+    }
+    const wide = matchMedia("(min-width: 1101px)");
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") hide();
+    }
+    window.addEventListener("keydown", escape);
+    wide.addEventListener("change", hide);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      wide.removeEventListener("change", hide);
+    };
+  }, [menu]);
   const links = nav[me?.role] || {};
   const key = Object.hasOwn(links, route) ? route : Object.keys(links)[0];
   const pages: Record<string, any> = {
@@ -671,7 +762,7 @@ export default function Ops() {
     <Desk.Provider
       value={{ s, me, error, open, close, modal, post, go: (r) => go(r, me?.role === "owner"), busy, notify }}
     >
-      <div className="op">
+      <div className={"op" + (me?.role === "instructor" ? " op-instructor" : "")}>
         {shared ? (
           <main className="op-public">
             <Wordmark />
@@ -679,6 +770,11 @@ export default function Ops() {
           </main>
         ) : auth.isFetching && !me ? (
           <p>Checking access…</p>
+        ) : auth.isError ? (
+          <main className="op-public">
+            <Warning>School service unavailable. Check the local API.</Warning>
+            <button onClick={() => void auth.refetch()}>Try again</button>
+          </main>
         ) : !me ? (
           <Login
             busy={busy}
@@ -703,23 +799,36 @@ export default function Ops() {
                 </h1>
                 <p>
                   {me.enquiryId
-                    ? `Your enquiry (${me.enquiryStatus || "New"}) is with the owner. Once confirmed, refresh this page or sign in again to access FirstGear.`
-                    : `Welcome, ${me.name}! Your account is ready. Head back to the school landing page to submit your course enquiry.`}
+                    ? `Your enquiry (${me.enquiryStatus || "New"}) is with the owner. Choose Refresh status to check for approval.`
+                    : `Welcome, ${me.name}! Your account is ready. Confirm your course and preferred time to send your enquiry.`}
                 </p>
                 <div className="op-bar" style={{ marginTop: 20 }}>
-                  <a className="op-hot" href="#home" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44, padding: "9px 18px", borderRadius: 5, background: "var(--tone)", color: "var(--bg)", fontWeight: 600 }}>
-                    {me.enquiryId ? "View landing page" : "Go to enquiry form"} <ArrowRight size={18} />
+                  <a
+                    className="op-hot"
+                    href={me.enquiryId ? "#home" : "#enquiry"}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 8,
+                      minHeight: 44,
+                      padding: "9px 18px",
+                      borderRadius: 5,
+                      background: "var(--tone)",
+                      color: "var(--bg)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {me.enquiryId ? "View landing page" : "Go to enquiry form"}{" "}
+                    <ArrowRight size={18} />
                   </a>
                   <button
                     type="button"
+                    disabled={auth.isFetching}
                     onClick={() => void auth.refetch()}
                   >
-                    Refresh status
+                    {auth.isFetching ? "Checking…" : "Refresh status"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void post("logout")}
-                  >
+                  <button type="button" onClick={() => void post("logout")}>
                     <LogOut size={16} /> Sign out
                   </button>
                 </div>
@@ -786,7 +895,7 @@ export default function Ops() {
                 </button>
               </div>
             </aside>
-            <main className="op-main">
+            <main className="op-main" inert={menu}>
               {state.isError ? (
                 <>
                   <Warning>{state.error.message}</Warning>
@@ -805,6 +914,11 @@ export default function Ops() {
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />
+                  ) : me.role === "officer" &&
+                    ["overview", "enquiries", "kyc", "licences"].includes(
+                      key,
+                    ) ? (
+                    <OfficerPortal key={key} view={key} />
                   ) : (
                     <Page
                       key={key}

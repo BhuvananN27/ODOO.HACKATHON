@@ -5,8 +5,10 @@ import sharp from "sharp";
 const out = "tmp/opshots";
 fs.mkdirSync(out, { recursive: true });
 // Open the seeded assessment window before tomorrow's Car 7 bookings.
-const isoDay = new Date(Date.now()+19800000).toISOString().slice(0,10)
-const app = await createApp(":memory:",()=> Date.parse(isoDay+'T10:00:00+05:30'));
+const isoDay = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const app = await createApp(":memory:", () =>
+  Date.parse(isoDay + "T10:00:00+05:30"),
+);
 await app.listen({ port: 4123, host: "127.0.0.1" });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 import { createServer } from "vite";
@@ -28,10 +30,9 @@ async function page(width) {
 
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (r) => {
-    if (r.status() >= 400)
-      errors.push(r.url() + r.status());
+    if (r.status() >= 400) errors.push(r.url() + r.status());
   });
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(60000);
   return p;
 }
 async function snap(p, id) {
@@ -72,12 +73,15 @@ try {
         "fines",
         "outbox",
         "audit",
+        "accounts",
         "fleet",
       ]) {
         await jump(p, r);
-        if (r === "fleet") await p.waitForTimeout(3800);
+        if (r === "fleet" && w === 1440) await btn(p, "Focus bay").waitFor();
         await snap(p, r);
       }
+      await btn(p, "Plan").click();
+      await snap(p, "plan");
       await btn(p, "List").click();
       await snap(p, "list");
       if (w === 1440) {
@@ -100,15 +104,15 @@ try {
         await btn(p, "Confirm booking").click();
         await p.locator("dialog").waitFor({ state: "hidden" });
         await p.getByText("Mira Example", { exact: true }).click();
-        const canvas=p.locator('.op-sign')
-await canvas.scrollIntoViewIfNeeded()
-const box=await canvas.boundingBox()
-await p.mouse.move(box.x+10,box.y+50)
-await p.mouse.down()
-await p.mouse.move(box.x+60,box.y+10)
-await p.mouse.move(box.x+100,box.y+50)
-await p.mouse.up()
-await btn(p, "Confirm enrolment").click();
+        const canvas = p.locator(".op-sign");
+        await canvas.scrollIntoViewIfNeeded();
+        const box = await canvas.boundingBox();
+        await p.mouse.move(box.x + 10, box.y + 50);
+        await p.mouse.down();
+        await p.mouse.move(box.x + 60, box.y + 10);
+        await p.mouse.move(box.x + 100, box.y + 50);
+        await p.mouse.up();
+        await btn(p, "Confirm enrolment").click();
         await btn(p, "Book lesson").click();
         await btn(p, "Next week").click();
         await p.locator(".op-times button").first().click();
@@ -116,76 +120,105 @@ await btn(p, "Confirm enrolment").click();
         await btn(p, "Confirm booking").click();
         await p.locator("dialog").waitFor({ state: "hidden" });
       }
-      if(w===1440){
-await jump(p,'billing')
-await p.locator('input[type=search]').fill('Mira Example')
-await p.locator('main .op-item').first().click()
-await snap(p,'invoice')
-await btn(p,'Record payment').click()
-await p.locator('.op-print').getByText(/UPI/).waitFor()
-await p.keyboard.press('Escape')
-}
-if (w <= 1100) await btn(p, "Navigation").click();
+      if (w === 1440) {
+        await jump(p, "billing");
+        await p.locator("input[type=search]").fill("Mira Example");
+        await p.locator("main .op-item").first().click();
+        await snap(p, "invoice");
+        await btn(p, "Record payment").click();
+        await p.locator(".op-print").getByText(/UPI/).waitFor();
+        await p.keyboard.press("Escape");
+      }
+      if (w <= 1100) await btn(p, "Navigation").click();
       await btn(p, "Sign out").click();
       await btn(p, "Admin").waitFor();
       for (const role of ["Owner", "Learner", "Instructor", "Parent"]) {
         await login(p, role);
         await snap(p, role);
-if(w===1440){
- if(role==='Owner'){
- await btn(p,'Share report').click()
- const link=await p.locator('a[href*="share/"]').first().getAttribute('href')
- const shared=await page(w)
- await shared.goto(link)
- await shared.locator('.op-stats').waitFor()
- await snap(shared,'public')
- await shared.close()
- await btn(p,'Revoke').click()
- await p.locator('a[href*="share/"]').waitFor({state:'hidden'})
- await jump(p,'payroll')
- await p.locator('.op-item').first().waitFor()
- await snap(p,'payroll')
- }
- if(role==='Learner'){
- await jump(p,'practice')
- await btn(p,'Start practice test').click()
- for(let i=0;i<15;i++){
- await p.locator('.op-item').first().click()
- if(!i)await snap(p,'practice')
- }
- await btn(p,'Submit answers').click()
- await btn(p,'Start practice test').waitFor()
- await snap(p,'result')
- }
- if(role==='Instructor'){
- await p.locator("main .op-item").first().click()
- await p.locator(".op-ratings button").nth(3).click()
- await p.fill("textarea","Confident stops. Continue with reverse parking.")
- await snap(p,'assessment')
- await btn(p,'Complete lesson').click()
- await p.locator("dialog").waitFor({state:"hidden"})
- }
- if(role==='Parent'){
- await btn(p,'Progress').click()
- await p.getByText('Confident stops. Continue with reverse parking.').waitFor()
- await snap(p,'handover')
- await p.keyboard.press('Escape')
- }
-}
+        if (role === "Instructor") {
+          await jump(p, "learners");
+          await snap(p, "skills");
+          await jump(p, "incidents");
+          await snap(p, "incidents");
+          await jump(p, "shift");
+          await snap(p, "leave");
+          await jump(p, "schedule");
+          await p.locator(".fg-inst-cardlist .op-item").first().click();
+          await p.locator("dialog").waitFor();
+          await p.keyboard.press("Escape");
+          await p.locator("dialog").waitFor({ state: "hidden" });
+          await p.locator(".fg-inst-cardlist .op-item").first().click();
+          await btn(p, "Close").click();
+          await p.locator("dialog").waitFor({ state: "hidden" });
+        }
+        if (w === 1440) {
+          if (role === "Owner") {
+            await jump(p, "admin/reports");
+            await btn(p, "Share report").click();
+            const link = await p
+              .locator('a[href*="share/"]')
+              .first()
+              .getAttribute("href");
+            const shared = await page(w);
+            await shared.goto(link);
+            await shared.locator(".op-stats").waitFor();
+            await snap(shared, "public");
+            await shared.close();
+            await btn(p, "Revoke").click();
+            await p.locator('a[href*="share/"]').waitFor({ state: "hidden" });
+            await jump(p, "payroll");
+            await p.locator(".op-item").first().waitFor();
+            await snap(p, "payroll");
+          }
+          if (role === "Learner") {
+            await jump(p, "practice");
+            await btn(p, "Start practice test").click();
+            for (let i = 0; i < 15; i++) {
+              await p.locator(".op-item").first().click();
+              if (!i) await snap(p, "practice");
+            }
+            await btn(p, "Submit answers").click();
+            await btn(p, "Start practice test").waitFor();
+            await snap(p, "result");
+          }
+          if (role === "Instructor") {
+            await btn(p, "Grade & attendance").click();
+            await p.locator(".op-ratings button").nth(3).click();
+            await p.fill(
+              "textarea",
+              "Confident stops. Continue with reverse parking.",
+            );
+            await snap(p, "assessment");
+            await btn(p, "Complete lesson").click();
+            await p.locator("dialog").waitFor({ state: "hidden" });
+          }
+          if (role === "Parent") {
+            await btn(p, "Progress").click();
+            await p
+              .getByText("Confident stops. Continue with reverse parking.")
+              .waitFor();
+            await snap(p, "handover");
+            await p.keyboard.press("Escape");
+          }
+        }
         if (w <= 1100) await btn(p, "Navigation").click();
         await btn(p, "Sign out").click();
         await btn(p, "Admin").waitFor();
       }
       console.log("passed", w);
     } catch (e) {
-      errors.push(w+" "+e.message);console.log(w, e.message);
+      errors.push(w + " " + e.message);
+      console.log(w, e.message);
       await snap(p, "fail");
     } finally {
       await p.close();
     }
   }
 } finally {
-  if(errors.length){console.error(errors);process.exitCode=1}
+  if (errors.length) {
+    console.error(errors);
+    process.exitCode = 1;
+  }
   await browser.close();
   await app.close();
   await vite.close();

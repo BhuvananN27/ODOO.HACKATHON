@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { VehicleFittings, finishPart } from './VehicleFittings'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as T from 'three'
@@ -14,16 +15,23 @@ type VehicleProps = {
 }
 
 const paint: Record<string, [string, number, number]> = {
-  glass: ['#122231', 0.48, 0.14],
-  alloy: ['#bfc8cf', 0.82, 0.3],
-  steel: ['#687381', 0.62, 0.4],
+  glass: ['#213346', 0.65, 0.18],
+  alloy: ['#d1d9e1', 0.76, 0.24],
+  steel: ['#8b959e', 0.71, 0.33],
   trim: ['#191b20', 0.1, 0.58],
-  lightRed: ['#d71917', 0.4, 0.27],
+  lightRed: ['#b8150b', 0.19, 0.17],
   lightWhite: ['#eeeeeb', 0.45, 0.23],
   lightAmber: ['#ff7007', 0.27, 0.21],
   ivory: ['#fffcf4', 0.05, 0.3],
-  interior: ['#402925', 0.01, 0.7],
-  lamp: ['#fff8d6', 0.6, 0.19],
+  interior: ['#5b3726', 0.01, 0.59],
+  lamp: ['#b9c8d5', 0.7, 0.12],
+}
+
+// The compact model places a 304 mm tyre on a 310 mm axle.
+function wheelScale(part: T.Object3D) {
+  return part.name.startsWith('wheel') && part.position.x !== 0
+    ? 0.31 / 0.304
+    : 1
 }
 
 const joined = new WeakMap<T.Object3D, T.BufferGeometry>()
@@ -38,7 +46,11 @@ function park(scene: T.Object3D) {
       ['enamel', 'glass', 'lamp', 'lightWhite'].includes(node.name)
     )
       return
-    const part = node.geometry.clone().applyMatrix4(node.matrixWorld)
+    const scale = wheelScale(node)
+    const part = node.geometry
+      .clone()
+      .scale(1, scale, scale)
+      .applyMatrix4(node.matrixWorld)
     const tint = new T.Color(paint[node.name.split('_').pop()!][0])
     const colors = new T.BufferAttribute(
       new Float32Array(part.attributes.position.count * 3),
@@ -166,6 +178,20 @@ export default function Vehicle({
   )
   const wheels = useRef(new Set<T.Mesh>())
   const parked = fleet && !travel
+  const finish = useMemo(() => {
+    const parts = new Map<T.Mesh, T.BufferGeometry>()
+    if (!fleet)
+      for (const m of scene.children) {
+        if (
+          m instanceof T.Mesh &&
+          (m.name === 'enamel' ||
+            (m.name.startsWith('wheel') && m.name.endsWith('_trim')))
+        )
+          parts.set(m, finishPart(m))
+      }
+    return parts
+  }, [scene, fleet])
+  useEffect(() => () => finish.forEach((g) => g.dispose()), [finish])
   useFrame(() => {
     if (!travel) return
     for (const m of wheels.current) {
@@ -190,15 +216,17 @@ export default function Vehicle({
         if (parked && !['enamel', 'glass', 'lamp', 'lightWhite'].includes(key))
           return null
         const [tint, metalness, roughness] = paint[key] || [color, 0.3, 0.28]
+        const scale = wheelScale(m)
         const lit =
           lights && (key === 'lamp' || (scooter && key === 'lightWhite'))
         return (
           <mesh
             key={m.name}
             name={m.name}
-            castShadow
+            castShadow={fleet || key !== 'glass'}
             receiveShadow
-            geometry={m.geometry}
+            geometry={finish.get(m) ?? m.geometry}
+            scale={[1, scale, scale]}
             position={m.position}
             ref={
               m.name.startsWith('wheel')
@@ -214,11 +242,30 @@ export default function Vehicle({
           >
             {key === 'enamel' && !fleet ? (
               <meshPhysicalMaterial
+                vertexColors
                 color={color}
-                roughness={0.29}
-                metalness={0.28}
-                clearcoat={0.68}
-                clearcoatRoughness={0.13}
+                roughness={0.35}
+                metalness={0.39}
+                clearcoat={0.96}
+                clearcoatRoughness={0.105}
+              />
+            ) : key === 'glass' && !fleet ? (
+              <meshPhysicalMaterial
+                color="#192f42"
+                roughness={0.135}
+                ior={1.55}
+                clearcoat={0.8}
+                clearcoatRoughness={0.105}
+                transparent
+                opacity={0.74}
+                side={T.DoubleSide}
+                depthWrite={false}
+              />
+            ) : finish.has(m) ? (
+              <meshStandardMaterial
+                vertexColors
+                roughness={0.65}
+                metalness={0.08}
               />
             ) : (
               <meshStandardMaterial
@@ -226,14 +273,19 @@ export default function Vehicle({
                 metalness={metalness}
                 roughness={roughness}
                 emissive={
-                  lit ? '#ffebbb' : key === 'lightRed' ? '#ac0802' : '#000000'
+                  lit
+                    ? '#ffebc7'
+                    : lights && key === 'lightRed'
+                      ? '#d60900'
+                      : '#000000'
                 }
-                emissiveIntensity={lit ? 5 : 0.48}
+                emissiveIntensity={lit ? 4.1 : 0.55}
               />
             )}
           </mesh>
         )
       })}
+      {!fleet && <VehicleFittings scooter={scooter} />}
       {!scooter && <Markings fleet={fleet} />}
     </group>
   )

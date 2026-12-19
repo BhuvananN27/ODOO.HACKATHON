@@ -25,7 +25,10 @@ const papers = ["rc", "insurance", "puc"];
 function Recovery({ b }: { b: Row }) {
   const { s, post, open } = useDesk();
   return (
-    <section className="op-recovery" key={String(b.applied)}>
+    <section
+      className={b.applied ? "op-recovery confirmed" : "op-recovery"}
+      key={String(b.applied)}
+    >
       <div className="op-kicker">
         {b.applied ? "Confirmed changes" : "Proposed changes"} ·{" "}
         {b.items.length} affected · {b.reportedAt ? dateTime(b.reportedAt) : day(b.date, true)}
@@ -134,10 +137,75 @@ function Cost() {
     </label>
   );
 }
+function BayPlan({
+  vehicles,
+  id,
+  pick,
+  targets,
+}: {
+  vehicles: Row[];
+  id: number | undefined;
+  pick: (n: number) => void;
+  targets: number[];
+}) {
+  return (
+    <div className="op-bays" role="group" aria-label="Workshop plan">
+      {vehicles.map((v) => {
+        const fault = v.status !== "operational";
+        const transfer = targets.includes(v.id);
+        return (
+          <button
+            key={v.id}
+            className={fault ? "fault" : transfer ? "transfer" : ""}
+            aria-pressed={id === v.id}
+            aria-label={
+              v.name +
+              ", " +
+              words(v.status) +
+              (transfer ? ", reassignment destination" : "")
+            }
+            onClick={() => pick(v.id)}
+          >
+            <svg viewBox="0 0 52 84" fill="currentColor" aria-hidden="true">
+              {v.type === "scooter" ? (
+                <>
+                  <path d="M22 3h8v75h-8zM7 21h38v5H7z" />
+                  <rect x="15" y="12" width="22" height="26" rx="9" />
+                  <rect x="16" y="41" width="20" height="34" rx="9" />
+                  <rect
+                    x="19"
+                    y="44"
+                    width="14"
+                    height="24"
+                    rx="6"
+                    fill="#212b37"
+                  />
+                </>
+              ) : (
+                <>
+                  <path d="M8 17Q8 5 17 4H35Q44 5 44 17V73Q44 80 36 80H16Q8 80 8 73Z" />
+                  <path
+                    d="M11 24Q26 19 41 24L37 36H15ZM12 66L15 57H37L40 66Q26 71 12 66ZM11 29L14 37V54L11 62ZM41 29L38 37V54L41 62Z"
+                    fill="#182533"
+                  />
+                  <path d="M4 29h7v4H4zM41 29h7v4h-7z" />
+                  <path stroke="#dc4e28" strokeWidth="3" d="M11 75h7m16 0h7" />
+                  <path stroke="white" strokeWidth="3" d="M11 12h8m14 0h8" />
+                </>
+              )}
+            </svg>
+            {fault ? "! " : transfer ? "→ " : ""}
+            {v.name.replace("Scooter ", "S")}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 export function Garage({ focus }: { focus?: string } = {}) {
   const { s, post, go, open } = useDesk();
-  const [id, set] = useState<number | undefined>(7),
-    [view, mode] = useState(focus ? "list" : "garage"),
+  const [id, set] = useState<number | undefined>(() => find(s.vehicles, 7)?.id ?? s.vehicles.find((vehicle: Row) => vehicle.status !== "retired" && vehicle.active !== false)?.id ?? s.vehicles[0]?.id ?? 7),
+    [view, mode] = useState(() => focus ? "list" : matchMedia("(max-width: 800px), (prefers-reduced-motion: reduce)").matches ? "plan" : "garage"),
     [tab, change] = useState(focus === "alerts" ? "papers" : "overview"),
     [adding, setAdding] = useState(false),
     [search, setSearch] = useState(""),
@@ -200,7 +268,11 @@ export function Garage({ focus }: { focus?: string } = {}) {
     .filter((l) => l.status === "scheduled")
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const latest = selected("breakdowns")[0],
-    broken = v?.status === "broken_down";
+    broken = v.status === "broken_down";
+  const targets: number[] =
+    broken && latest
+      ? latest.items.flatMap((r: Row) => (r.vehicleId ? [r.vehicleId] : []))
+      : [];
   const due = (r: Row) =>
     dates
       .filter((k) => ["expired", "due_soon"].includes(deadlineStatus(r[k], s.today)))
@@ -210,10 +282,11 @@ export function Garage({ focus }: { focus?: string } = {}) {
   const assignments = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === id);
   const activeAssignments = assignments.filter((a: Row) => !a.endDate);
   const currentInstructor = (assignment: Row) => find(s.instructors, assignment.instructorId);
+  const assignedNames = (vehicleId: number) => (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === vehicleId && !a.endDate).map((a: Row) => find(s.instructors, a.instructorId)?.name).filter(Boolean).join(", ");
   const filteredVehicles = s.vehicles.filter((r: Row) => {
     const inactive = r.status === "retired" || r.active === false;
     if (statusFilter === "inactive" ? !inactive : inactive) return false;
-    const assigned = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === r.id && !a.endDate).map((a: Row) => find(s.instructors, a.instructorId)?.name ?? "").join(" ");
+    const assigned = assignedNames(r.id);
     const haystack = `${r.plate} ${r.name} ${r.make ?? ""} ${r.model ?? ""} ${assigned}`.toLowerCase();
     const assignedIds = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === r.id && !a.endDate).map((a: Row) => String(a.instructorId));
     return haystack.includes(search.toLowerCase()) && (statusFilter === "all" || (statusFilter === "available" ? r.status === "operational" : statusFilter === "maintenance" ? r.status === "in_garage" : statusFilter === "inactive" ? inactive : r.status === "broken_down")) && (typeFilter === "all" || r.type === typeFilter) && (transmissionFilter === "all" || r.gearbox === transmissionFilter) && (assignedFilter === "all" ? true : assignedFilter === "none" ? assignedIds.length === 0 : assignedIds.includes(assignedFilter));
@@ -222,7 +295,7 @@ export function Garage({ focus }: { focus?: string } = {}) {
     <div className="op-garage">
       <section>
         <div className="op-bar">
-          <Tabs list={["garage", "list"]} value={view} set={(next) => { mode(next); if (next === "garage" && statusFilter === "inactive") setStatusFilter("all"); }} />
+          <Tabs list={["garage", "plan", "list"]} value={view} set={(next) => { mode(next); if (next !== "list" && statusFilter === "inactive") setStatusFilter("all"); }} />
           <button type="button" onClick={() => setAdding((x) => !x)}>{adding ? "Close" : "+ Add Vehicle"}</button>
           <label>
             <select
@@ -238,7 +311,7 @@ export function Garage({ focus }: { focus?: string } = {}) {
             </select>
           </label>
         </div>
-        <details open={adding}>
+        <details open={adding} onToggle={e => setAdding(e.currentTarget.open)}>
           <summary>Register vehicle</summary>
           <form onSubmit={async (e) => {
             const form = e.currentTarget;
@@ -268,16 +341,53 @@ export function Garage({ focus }: { focus?: string } = {}) {
             <Action>Add to fleet</Action>
           </form>
         </details>
-        {view === "garage" ? (
+        {view !== "list" ? (
           <>
             <div className="op-world">
-              <Suspense fallback={<p>Opening the workshop…</p>}>
-                <Fleet vehicles={filteredVehicles.map((r: Row) => { const instructorName=(s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === r.id && !a.endDate).map((a: Row) => find(s.instructors,a.instructorId)?.name).filter(Boolean).join(", "); return {...r, name: `${r.plate || r.name} · ${instructorName || "No instructor"}`, instructorName}; })} selected={id} onSelect={pick} />
-              </Suspense>
+              {view === "plan" ? (
+                <BayPlan
+                  vehicles={filteredVehicles}
+                  id={id}
+                  pick={pick}
+                  targets={targets}
+                />
+              ) : (
+                <Suspense
+                  fallback={
+                    <BayPlan
+                      vehicles={filteredVehicles}
+                      id={id}
+                      pick={pick}
+                      targets={targets}
+                    />
+                  }
+                >
+                  <Fleet
+                    plan={
+                      <BayPlan
+                        vehicles={filteredVehicles}
+                        id={id}
+                        pick={pick}
+                        targets={targets}
+                      />
+                    }
+                    targets={targets}
+                    fallback={() => mode("plan")}
+                    vehicles={filteredVehicles.map((r: Row) => ({...r, instructorName: assignedNames(r.id)}))}
+                    selected={id}
+                    onSelect={pick}
+                  />
+                </Suspense>
+              )}
             </div>
             <div className="op-legend">
               <span style={{ color: "#4ed5aa" }}>○ Operational</span>
               <span>› Selected</span>
+              {targets.length > 0 && (
+                <span style={{ color: "#8dc9ff" }}>
+                  → {latest.applied ? "Reassigned" : "Proposed"}
+                </span>
+              )}
               <span className="op-alert">! Unavailable</span>
             </div>
             <h3>Compliance & service deadlines</h3>
@@ -301,11 +411,16 @@ export function Garage({ focus }: { focus?: string } = {}) {
             <LinkRow
               key={r.id}
               onClick={() => pick(r.id)}
-              sub={`${r.plate} · ${r.make ? `${r.make} ${r.model ?? ""}` : r.name} · ${r.gearbox} · ${r.fuelType ?? "Fuel not recorded"} · ${(s.vehicleAssignments ?? []).filter((a: Row)=>a.vehicleId===r.id&&!a.endDate).map((a: Row)=>find(s.instructors,a.instructorId)?.name).filter(Boolean).join(", ") || "Not assigned"}`}
+              sub={[r.plate, r.make && [r.make,r.model].filter(Boolean).join(" "), r.gearbox, r.fuelType || "Fuel not recorded", assignedNames(r.id) || "Not assigned", due(r) && "Due · " + due(r)].filter(Boolean).join(" · ")}
               extra={words(r.status)}
             >
               {r.name}
               {r.id === id ? " · Selected" : ""}
+              {targets.includes(r.id)
+                ? latest.applied
+                  ? " · Reassigned"
+                  : " · Proposed"
+                : ""}
             </LinkRow>
           ))}{!filteredVehicles.length && <Empty>No vehicles match those filters.</Empty>}
           </>

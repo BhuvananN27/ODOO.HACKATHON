@@ -113,6 +113,21 @@ it("registers a real learner account, gates enquiry behind sign-in, and unlocks 
   await req("/state", loginRes.cookie, undefined, 200);
 });
 
+it("keeps a walk-in enrolment separate from the staff account entering it", async () => {
+  const lead = await req("/enquiries", adminCookie, {
+    name: "Walk-in learner",
+    phone: "9876543299",
+    courseId: 2,
+    channel: "Walk-in",
+  });
+  const path = "/enquiries/" + lead.json.id;
+  expect((await req("/session", adminCookie)).json.enquiryId).toBeNull();
+  await req(path + "/approve", ownerCookie, {}, 400);
+  const enrolled = await req(path + "/enrol", adminCookie, {});
+  expect(enrolled.json.learnerId).toBeGreaterThan(0);
+  expect((await req("/session", adminCookie)).json.learnerId).toBeUndefined();
+});
+
 it("enforces RBAC on /users and allows creating a real linked instructor account", async () => {
   await req("/users", "", undefined, 401);
   await req("/users", learnerCookie, undefined, 403);

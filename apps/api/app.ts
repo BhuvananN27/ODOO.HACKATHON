@@ -7,10 +7,11 @@ import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
 import { courses, hash, add, type User } from "./data";
-import { report, view, staff, reminders } from "./views";
+import { report, view, office, staff, reminders } from "./views";
 import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
+import { handleOfficerGet, handleOfficerPost } from "./officer";
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -39,10 +40,9 @@ export async function createApp(path?: string, now = Date.now) {
     Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RENDER);
   const app = Fastify({ bodyLimit: 4400000, trustProxy });
   await app.register(cookie, {
-    secret: process.env.SESSION_SECRET || randomBytes(48).toString("hex"),
+    secret: process.env.SESSION_SECRET || school.cookieSecret(),
   });
   await app.register(rateLimit, { global: false });
-  const sessions = new Map<string, { id: number; expiry: number }>();
   const base = "/api/v1";
   const demoEnabled = process.env.DISABLE_DEMO_BUTTONS !== "1";
   const distDir = resolve(process.env.WEB_DIST || "apps/web/dist");
@@ -122,13 +122,39 @@ export async function createApp(path?: string, now = Date.now) {
     };
   });
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
+  function sessionKey(req: {
+    headers: Record<string, unknown>;
+    unsignCookie: (v: string) => { valid: boolean; value: string | null };
+  }) {
+    const raw = String(req.headers.cookie || "");
+    if (!raw) return undefined;
+    const msNow = now();
+    for (const part of raw.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx === -1) continue;
+      const name = part.slice(0, idx).trim();
+      if (name !== "fg") continue;
+      const rawVal = part.slice(idx + 1).trim();
+      let val = rawVal;
+      try {
+        val = decodeURIComponent(rawVal);
+      } catch {
+        continue;
+      }
+      const unsigned = req.unsignCookie(val);
+      if (!unsigned.valid || !unsigned.value) continue;
+      const found = school.getSession(unsigned.value);
+      if (found && found.expiry > msNow) return { key: unsigned.value, session: found };
+    }
+    return undefined;
+  }
   function issueSession(
     req: { protocol: string; headers: Record<string, unknown> },
     res: any,
     user: User,
   ) {
     const key = randomBytes(32).toString("hex");
-    sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
+    school.setSession(key, user.id, now() + 12 * 3600000);
     const latestEnquiry = [...school.read().enquiries]
       .reverse()
       .find(
@@ -141,6 +167,11 @@ export async function createApp(path?: string, now = Date.now) {
       String(req.headers["x-forwarded-proto"] || "")
         .split(",")[0]
         .trim() === "https";
+    const hasLegacyCookie =
+      String(req.headers.cookie || "")
+        .split(";")
+        .filter((part) => part.trim().startsWith("fg=")).length > 0;
+    if (hasLegacyCookie) res.clearCookie("fg", { path: base });
     return res
       .setCookie("fg", key, {
         signed: true,
@@ -195,7 +226,14 @@ export async function createApp(path?: string, now = Date.now) {
     requireThat(demoEnabled, "Demo login is disabled", 404);
     const { role } = z
       .object({
-        role: z.enum(["admin", "owner", "instructor", "learner", "parent"]),
+        role: z.enum([
+          "admin",
+          "owner",
+          "officer",
+          "instructor",
+          "learner",
+          "parent",
+        ]),
       })
       .parse(req.body);
     const row = school.read().users.find((u) => u.role === role);
@@ -265,8 +303,8 @@ export async function createApp(path?: string, now = Date.now) {
     return issueSession(req, res, user);
   });
   app.post(base + "/logout", async (req, res) => {
-    const key = req.unsignCookie(req.cookies.fg || "").value;
-    if (key) sessions.delete(key);
+    const hit = sessionKey(req);
+    if (hit) school.deleteSession(hit.key);
     return res.clearCookie("fg", { path: "/api" }).clearCookie("fg", { path: base }).send({ ok: true });
   });
   app.get(base + "/share/:token", async (req) => {
@@ -286,9 +324,8 @@ export async function createApp(path?: string, now = Date.now) {
     config: { rateLimit: { max: 600, timeWindow: "1 minute" } },
     handler: async (req) => {
       const msNow = now();
-      const key = req.unsignCookie(req.cookies.fg || "").value;
-      const session = key ? sessions.get(key) : undefined;
-      const account = session && session.expiry > msNow
+      const session = sessionKey(req)?.session;
+      const account = session
         ? school.read().users.find((x) => x.id === session.id)
         : undefined;
       requireThat(account, "Please sign in", 401);
@@ -559,13 +596,11 @@ export async function createApp(path?: string, now = Date.now) {
       const route = req.url.split("?")[0].slice(base.length);
       const ms = now(),
         c = clock(ms);
-      const key = req.unsignCookie(req.cookies.fg || "").value;
-      const session = key ? sessions.get(key) : undefined;
+      const session = sessionKey(req)?.session;
       const s = school.read();
-      const account =
-        session && session.expiry > ms
-          ? s.users.find((x) => x.id === session.id)
-          : undefined;
+      const account = session
+        ? s.users.find((x) => x.id === session.id)
+        : undefined;
       const user: User | undefined = account
         ? (({ hash, ...u }) => u)(account)
         : undefined;
@@ -585,7 +620,7 @@ export async function createApp(path?: string, now = Date.now) {
           enquiryId: latestEnquiry?.id ?? null,
         });
       }
-      requireThat(user, "Please sign in to continue", 401);
+      requireThat(user, "Please sign in", 401);
       if (req.method === "POST") {
         const actor = user;
         const isPendingUser = actor.role === "learner" && actor.approved === false;
@@ -664,6 +699,7 @@ export async function createApp(path?: string, now = Date.now) {
               role: z.enum([
                 "admin",
                 "owner",
+                "officer",
                 "instructor",
                 "learner",
                 "parent",
@@ -748,9 +784,14 @@ export async function createApp(path?: string, now = Date.now) {
         }
         return school.change((state) => {
           const inst = handleInstructorPost(state, actor, c, ms, route, req.body);
+          const off = inst
+            ? null
+            : handleOfficerPost(state, actor, c, ms, route, req.body);
           const result = inst
             ? inst.result
-            : mutate(state, actor, c, ms, route, req.body, school);
+            : off
+              ? off.result
+              : mutate(state, actor, c, ms, route, req.body, school);
           add(state.audit, {
             date: c.today,
             time: c.now,
@@ -778,13 +819,15 @@ export async function createApp(path?: string, now = Date.now) {
         return availability(s, user, ms, req.query);
       const instGet = handleInstructorGet(s, user, c, route, req.query);
       if (instGet !== null) return instGet;
+      const offGet = handleOfficerGet(s, user, c, route, req.query);
+      if (offGet !== null) return offGet;
       if (route.startsWith("/documents/")) {
         const d = s.documents.find(
           (x) => x.id === id.parse(route.split("/")[2]),
         );
         requireThat(
           d &&
-            (staff(user) ||
+            (office(user) ||
               (user.role === "learner" && user.learnerId === d.learnerId)),
           "Unavailable",
           403,
@@ -871,8 +914,7 @@ export async function createApp(path?: string, now = Date.now) {
   function tick() {
     const c = clock(now());
     school.change((s) => reminders(s, c));
-    for (const [key, session] of sessions)
-      if (session.expiry < now()) sessions.delete(key);
+    school.pruneSessions(now());
   }
   tick();
   const timer = setInterval(tick, 30 * 60000);

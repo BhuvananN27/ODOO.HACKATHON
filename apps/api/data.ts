@@ -11,7 +11,13 @@ import {
   licence,
 } from "../../packages/shared/rules";
 
-export type Role = "admin" | "owner" | "instructor" | "learner" | "parent";
+export type Role =
+  | "admin"
+  | "owner"
+  | "officer"
+  | "instructor"
+  | "learner"
+  | "parent";
 export type User = {
   id: number;
   name: string;
@@ -53,6 +59,7 @@ export type Enquiry = {
   learnerId?: number;
   userId?: number;
   followUp?: string;
+  notes?: { date: string; time: string; actor: string; note: string }[];
 };
 export type Invoice = ReturnType<typeof bill> & {
   id: number;
@@ -164,7 +171,16 @@ export type School = {
     to: string;
     reason: string;
   }[];
-  documents: { id: number; learnerId: number; kind: string; date: string }[];
+  documents: {
+    id: number;
+    learnerId: number;
+    kind: string;
+    date: string;
+    status?: "pending" | "verified" | "rejected";
+    reviewNote?: string;
+    reviewedBy?: string;
+    reviewedAt?: string;
+  }[];
   attempts: {
     id: number;
     learnerId: number;
@@ -529,6 +545,7 @@ export function seed(today = clock().today): School {
   for (const [role, name] of Object.entries({
     admin: "Neha Shah",
     owner: "Vijay Patil",
+    officer: "Pooja Deshmukh",
     learner: s.learners[0].name,
     parent: "Anil Gokhale",
     instructor: names[0],
