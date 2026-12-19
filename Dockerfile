@@ -20,7 +20,6 @@ ENV HOST=0.0.0.0
 ENV PORT=4100
 ENV DATA_PATH=/data/school.sqlite
 
-VOLUME ["/data"]
 EXPOSE 4100
 
 CMD ["npm", "start"]
