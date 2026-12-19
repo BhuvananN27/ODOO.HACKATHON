@@ -883,9 +883,13 @@ export default function Ops() {
       }}
     >
       <div
-        data-theme={interior?theme:!me?undefined:"dark"}
-        data-view={interior?key:undefined}
-        className={interior?"op os op-tactile"+(me.role==="instructor"?" op-instructor":""):"op"+(me?" op-tactile":"")}
+        data-theme={me?.role === "instructor" ? "dark" : theme}
+        className={
+          "op" +
+          (me?.role === "instructor" ? " op-instructor" : "") +
+          (isTactileRole ? " op-tactile" : "") +
+          (isHeroPage ? " op-hero-page" : "")
+        }
       >
         {shared ? (
           <main className="op-public">
