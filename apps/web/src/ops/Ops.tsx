@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
   Clock3,
   Menu,
   CalendarRange,
@@ -25,17 +24,17 @@ import {
   Desk,
   useDesk,
   api,
-  dataOf,
   day,
   Warning,
-  words,
   type Row,
 } from "./elements";
 import { Schedule, Booking, Lesson, Staff } from "./Schedule";
 import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines } from "./Garage";
 import { Money, Bill, Report, Payroll } from "./Money";
+import Access from "./Access";
 import "./ops.css";
+import "./access.css";
 const staff = {
   schedule: ["Day board", CalendarRange],
   enquiries: ["Enquiries", Contact],
@@ -73,70 +72,6 @@ function Wordmark() {
       <i />
       FirstGear
     </a>
-  );
-}
-function Login({
-  login,
-  error,
-  busy,
-}: {
-  login: (data: Row) => void;
-  error: string;
-  busy: boolean;
-}) {
-  return (
-    <div className="op-login">
-      <section>
-        <Wordmark />
-        <div>
-          <div className="op-kicker">First light / Pune</div>
-          <h1>Welcome back.</h1>
-          <form onSubmit={(e) => login(dataOf(e))}>
-            <label>
-              Email
-              <input
-                type="email"
-                name="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                name="password"
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            {error && <Warning>{error}</Warning>}
-            <button className="op-hot" disabled={busy}>
-              <KeyRound size={18} />
-              Sign in <ArrowRight size={18} />
-            </button>
-          </form>
-        </div>
-        <a href="#home">← Return to school</a>
-      </section>
-      <section>
-        <div className="op-kicker">Demo access</div>
-        <h2>Choose a role</h2>
-        <p>Try a sample account with saved school data.</p>
-        {Object.keys(nav).map((role) => (
-          <button
-            key={role}
-            className="op-item"
-            disabled={busy}
-            onClick={() =>
-              login({ email: role + "@firstgear.test", password: "FirstGear!" })
-            }
-          >
-            {words(role)} <ArrowRight size={17} />
-          </button>
-        ))}
-      </section>
-    </div>
   );
 }
 function Log({ audit }: { audit: boolean }) {
@@ -228,7 +163,7 @@ export default function Ops() {
     setBusy(true);
     try {
       const r = await api(path, body);
-      if (path === "login" || path === "logout") {
+      if (path === "signup" || path === "login" || path === "logout") {
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
         client.setQueryData(["opauth"], path === "logout" ? null : r);
@@ -287,11 +222,7 @@ export default function Ops() {
         ) : auth.isFetching && !me ? (
           <p>Checking access…</p>
         ) : !me ? (
-          <Login
-            busy={busy}
-            error={error}
-            login={(d) => void post("login", d)}
-          />
+          <Access signup={route === "signup"} roles={["learner", "instructor", "admin", "owner", "parent"]} />
         ) : (
           <>
             <header className="op-mobile">

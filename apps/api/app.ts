@@ -1,3 +1,4 @@
+import type { FastifyReply } from 'fastify'
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
@@ -54,6 +55,33 @@ export async function createApp(path?: string, now = Date.now) {
     }
   });
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
+  function startSession(res:FastifyReply,user:User){
+    const key = randomBytes(32).toString("hex");
+    sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
+    return res.setCookie("fg",key,{signed:true,httpOnly:true,sameSite:"strict",path:base,maxAge:43200}).send(user)
+  }
+  // Self-registration only creates a fresh, unenrolled learner. Never link by phone or name.
+  app.post(base+"/signup",limits,async(req,res)=>{
+    const p=z.strictObject({
+      name:z.string().trim().min(2).max(80),
+      phone:z.string().regex(/^\d{10}$/),
+      email:z.email().max(254).toLowerCase(),
+      password:z.string().min(8).max(128),
+      courseId:id.max(4)
+    }).parse(req.body)
+    const date=clock(now()).today
+    const account=school.change(s=>{
+      requireThat(!s.users.some(u=>u.email.toLowerCase()===p.email),"This email already has an account. Sign in instead.")
+      const contact={name:p.name,phone:p.phone,date,courseId:p.courseId,address:"",time:""}
+      const enquiry=add(s.enquiries,{...contact,hasLL:false,trial:false,status:"New",channel:"Web"})
+      const learner=add(s.learners,{...contact,enrolled:false,fullLicence:false,enquiryId:enquiry.id})
+      enquiry.learnerId=learner.id
+      const {hash:_,...user}=add(s.users,{name:p.name,email:p.email,role:"learner",learnerId:learner.id,hash:hash(p.password)})
+      add(s.audit,{date,time:clock(now()).now,actor:p.name,action:"/signup",detail:"Learner "+learner.id})
+      return user
+    })
+    return startSession(res,account)
+  })
   app.post(base + "/login", limits, async (req, res) => {
     const { email, password } = z
       .object({ email: z.email(), password: z.string().max(128) })
@@ -68,17 +96,7 @@ export async function createApp(path?: string, now = Date.now) {
       401,
     );
     const { hash: unused, ...user } = row;
-    const key = randomBytes(32).toString("hex");
-    sessions.set(key, { id: user.id, expiry: now() + 12 * 3600000 });
-    return res
-      .setCookie("fg", key, {
-        signed: true,
-        httpOnly: true,
-        sameSite: "strict",
-        path: base,
-        maxAge: 43200,
-      })
-      .send(user);
+    return startSession(res,user)
   });
   app.post(base + "/logout", async (req, res) => {
     const key = req.unsignCookie(req.cookies.fg || "").value;
