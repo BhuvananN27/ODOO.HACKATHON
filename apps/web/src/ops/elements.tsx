@@ -24,24 +24,56 @@ export const api = async (path: string, body?: Row) => {
   if (!r.ok) throw new Error(data?.error || "Unable to reach the school");
   return data;
 };
+export const adminApi = async (path: string, body?: Row) => {
+  const r = await fetch(
+    "/api/admin/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(data?.error || "Unable to load owner data");
+  return data;
+};
 export const rupee = (n: number) =>
   "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 export const words = (s: string) =>
   s?.replace(/[_-]/g, " ").replace(/(^|\s)\w/g, (a) => a.toUpperCase());
 export const day = (s: string, long = false) =>
   s
-    ? new Date(s.slice(0, 10) + "T12:00:00").toLocaleDateString(
+    ? new Date(s.slice(0, 10) + "T00:00:00+05:30").toLocaleDateString(
         "en-IN",
         long
-          ? { day: "numeric", month: "short", year: "numeric" }
-          : { weekday: "short", day: "numeric", month: "short" },
+          ? { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }
+          : { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" },
       )
     : "—";
-export const plus = (s: string, n: number) =>
-  new Date(Date.parse(s) + 86400000 * n).toISOString().slice(0, 10);
+export const plus = (s: string, n: number) => {
+  const date = new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + n);
+  return date.toISOString().slice(0, 10);
+};
+export const dateTime = (s?: string) =>
+  s
+    ? new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date(s))
+    : "";
 export const dataOf = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
-  return Object.fromEntries(new FormData(e.currentTarget)) as Row;
+  return Object.fromEntries(
+    [...new FormData(e.currentTarget)].filter(([, value]) => value !== ""),
+  ) as Row;
 };
 export const find = (rows: Row[] | undefined, id: number) =>
   rows?.find((r) => r.id === id);

@@ -26,6 +26,7 @@ import {
 import {
   Desk,
   useDesk,
+  adminApi,
   api,
   dataOf,
   day,
@@ -36,8 +37,9 @@ import {
 import { Schedule, Booking, Lesson, Staff } from "./Schedule";
 import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines } from "./Garage";
-import { Money, Bill, Report, Payroll } from "./Money";
+import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
+import { OwnerOverview } from "./Owner";
 import "./ops.css";
 const staff = {
   schedule: ["Day board", CalendarRange],
@@ -46,8 +48,12 @@ const staff = {
   licences: ["Licences", IdCard],
   instructors: ["Instructors", UserRoundCheck],
   fleet: ["Fleet garage", Car],
+  fleetAlerts: ["Compliance alerts", TrafficCone],
+  fleetRescue: ["Breakdown rescue", TrafficCone],
   fines: ["Fine tracing", TrafficCone],
   billing: ["Billing", Wallet],
+  invoices: ["Invoices", Wallet],
+  payments: ["Payments & dues", Wallet],
   outbox: ["Outbox", Send],
   accounts: ["Accounts", UserPlus],
   audit: ["Audit log", ClipboardList],
@@ -58,9 +64,10 @@ const personal = {
   billing: ["Invoices", Wallet],
 };
 const nav: Record<string, Record<string, any>> = {
-  admin: staff,
+  admin: { overview: ["Overview", ChartNoAxesCombined], ...staff },
   owner: {
-    reports: ["School report", ChartNoAxesCombined],
+    overview: ["Overview", ChartNoAxesCombined],
+    reports: ["Business reports", ChartNoAxesCombined],
     payroll: ["Payroll", Clock3],
     ...staff,
   },
@@ -516,11 +523,28 @@ function Log({ audit }: { audit: boolean }) {
     </>
   );
 }
-function go(r: string) {
-  location.hash = "/" + r;
+const adminPaths: Record<string, string> = {
+  overview: "", reports: "reports", fleet: "fleet", fleetAlerts: "fleet/alerts", fleetRescue: "fleet/rescue", fines: "fleet/fines",
+  billing: "finance", invoices: "finance/invoices", payments: "finance/payments", payroll: "finance/payroll", schedule: "schedule",
+  enquiries: "enquiries", learners: "learners", licences: "licences",
+  instructors: "instructors", outbox: "outbox", audit: "audit",
+};
+function routeFromLocation() {
+  const hash = location.hash.slice(1);
+  const route = hash.startsWith("/admin") ? hash.slice(6) :
+    location.pathname.startsWith("/admin") ? location.pathname.slice(6) : hash.slice(1);
+  const clean = route.replace(/^\/+|\/+$/g, "");
+  if (!clean) return "overview";
+  if (clean.startsWith("fleet/")) return clean === "fleet/fines" ? "fines" : clean === "fleet/alerts" ? "fleetAlerts" : clean === "fleet/rescue" ? "fleetRescue" : "fleet";
+  if (clean.startsWith("finance/")) return clean === "finance/payroll" ? "payroll" : clean === "finance/invoices" ? "invoices" : clean === "finance/payments" ? "payments" : "billing";
+  if (clean === "finance") return "billing";
+  return clean;
+}
+function go(r: string, owner = false) {
+  location.hash = owner ? "/admin" + (adminPaths[r] ? "/" + adminPaths[r] : "") : "/" + r;
 }
 export default function Ops() {
-  const [route, setRoute] = useState(location.hash.slice(2)),
+  const [route, setRoute] = useState(routeFromLocation()),
     [error, setError] = useState(""),
     [toast, notify] = useState(""),
     [menu, setMenu] = useState(false),
@@ -562,7 +586,7 @@ export default function Ops() {
   };
   useEffect(() => {
     function hash() {
-      setRoute(location.hash.slice(2));
+      setRoute(routeFromLocation());
       close();
       setMenu(false);
       window.scrollTo(0, 0);
@@ -580,7 +604,9 @@ export default function Ops() {
     setError("");
     setBusy(true);
     try {
-      const r = await api(path, body);
+      const r = path.startsWith("admin/")
+        ? await adminApi(path.slice("admin/".length), body)
+        : await api(path, body);
       if (
         path === "login" ||
         path === "register" ||
@@ -610,14 +636,19 @@ export default function Ops() {
   const key = Object.hasOwn(links, route) ? route : Object.keys(links)[0];
   const pages: Record<string, any> = {
     home: Home,
+    overview: OwnerOverview,
     schedule: Schedule,
     enquiries: Leads,
     learners: People,
     licences: People,
     instructors: Staff,
     fleet: Garage,
+    fleetAlerts: Garage,
+    fleetRescue: Garage,
     fines: Fines,
     billing: Money,
+    invoices: Money,
+    payments: Payments,
     practice: Quiz,
     payroll: Payroll,
     reports: Report,
@@ -637,7 +668,7 @@ export default function Ops() {
     )[modal?.kind];
   return (
     <Desk.Provider
-      value={{ s, me, error, open, close, modal, post, go, busy, notify }}
+      value={{ s, me, error, open, close, modal, post, go: (r) => go(r, me?.role === "owner"), busy, notify }}
     >
       <div className="op">
         {shared ? (
@@ -733,7 +764,7 @@ export default function Ops() {
               <nav>
                 {Object.entries(links).map(([id, [title, Icon]]) => (
                   <a
-                    href={"#/" + id}
+                    href={me.role === "owner" ? "#/admin" + (adminPaths[id] ? "/" + adminPaths[id] : "") : "#/" + id}
                     onClick={() => setMenu(false)}
                     aria-current={id === key ? "page" : undefined}
                     key={id}
@@ -778,6 +809,7 @@ export default function Ops() {
                       key={key}
                       licences={key === "licences"}
                       audit={key === "audit"}
+                      focus={key === "fleetAlerts" ? "alerts" : key === "fleetRescue" ? "rescue" : undefined}
                     />
                   )}
                   {Dialog && <Dialog key={modal!.kind + modal!.id} />}
