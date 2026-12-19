@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-soil-50: #faf8f4;
+  --color-soil-100: #f3efe6;
+  --color-soil-200: #e7dfd0;
+  --color-forest-700: #166534;
+  --color-forest-800: #14532d;
+  --color-forest-900: #0f3f22;
+  --color-harvest-500: #d97706;
+  --color-harvest-600: #b45309;
+}
+
+@media print {
+  aside, .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
+
+html, body {
+  font-family: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+}
