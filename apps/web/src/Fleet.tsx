@@ -11,7 +11,7 @@ type Props = {
   targets: number[];
   fallback: () => void;
   vehicles: { id: ID; type: string; name: string; status: string; plate?: string; instructorName?: string }[];
-  selected: ID | null;
+  selected: ID | null | undefined;
   onSelect: (id: any) => void;
 };
 const bay = (i: number) => [
@@ -38,7 +38,7 @@ function Workshop({
   const kit = useMemo(() => {
     let k = new Kit(),
       b = k.box;
-    for (let row = 0; row < 3; row++) {
+    for (let row = 0; row < Math.max(3, Math.ceil(vehicles.length / 6)); row++) {
       const z = bay(row * 6)[1];
       for (let i = 0; i < 7; i++)
         b((i - 3) * 3.2, 0.018, z, 0.065, 0.02, 4.96, cream);
@@ -69,7 +69,7 @@ function Workshop({
       for (let i = 0; i < 8; i++) k.cone(x * 0.955, i * 2.25 - 8);
     }
     return k;
-  }, []);
+  }, [vehicles.length]);
   const aim = useRef(new T.Vector3()),
     pos = new T.Vector3(),
     target = new T.Vector3();
@@ -83,7 +83,7 @@ function Workshop({
     }
     let [x, z] = bay(idx),
       close = idx >= 0 && focus;
-    let distance = Math.max(1, (1.32 * size.height) / size.width);
+    let distance = Math.max(1, (1.32 * size.height) / size.width, Math.ceil(vehicles.length / 6) * 0.46);
     if (close) {
       pos.set(x + 3.25, 5.9 * distance, z + 6.85 * distance);
       target.set(x, 0, z);
@@ -122,7 +122,7 @@ function Workshop({
         shadow-bias={-0.00028}
         shadow-normalBias={0.019}
       />
-      <Tarmac w={23} d={21} z={0} />
+      <Tarmac w={23} d={Math.max(21, Math.ceil(vehicles.length / 6) * 6.1 + 9)} z={(Math.ceil(vehicles.length / 6) - 3) * 3.05} />
       <Parts kit={kit} />
       <Sign
         text="FIRSTGEAR   /   SERVICE"
@@ -135,7 +135,7 @@ function Workshop({
       {vehicles.map((v, i) => {
         const [x, z] = bay(i),
           s = v.type === "scooter",
-          fault = v.status !== "operational",
+          fault = v.status === "broken_down",
           active = i === idx;
         const transfer = targets.includes(Number(v.id)),
           tint = v.status === "in_garage" ? "#f3a84b" : v.status === "retired" ? "#87909a" : fault
@@ -168,7 +168,7 @@ function Workshop({
                   ? yellow
                   : ["#e0e5ec", "#447f93", "#cf562e", "#e5dfcf"][i % 4]
               }
-              lights={active && !fault}
+              lights={active && v.status === "operational"}
             />
             <Soft y={0.04} w={s ? 1.3 : 3} d={s ? 2.8 : 5} />
             <mesh

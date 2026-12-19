@@ -8,7 +8,7 @@ import { z } from "zod";
 import { store } from "./store";
 import { courses, hash, add, type User } from "./data";
 import { report, view, office, staff, reminders } from "./views";
-import { calendarDaysBetween, clock, deadlineStatus, pay } from "../../packages/shared/rules";
+import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
 import { handleOfficerGet, handleOfficerPost } from "./officer";
@@ -369,12 +369,42 @@ export async function createApp(path?: string, now = Date.now) {
         return school.change((state) => {
           let result: unknown;
           const vehicleUpdate = route.match(/^\/vehicles\/(\d+)$/);
+          const deactivateVehicle = route.match(/^\/vehicles\/(\d+)\/deactivate$/);
           const vehicleStatus = route.match(/^\/vehicles\/(\d+)\/status$/);
           const vehicleExpense = route.match(/^\/vehicles\/(\d+)\/expenses$/);
           const rescue = route.match(/^\/incidents\/(\d+)\/rescue$/);
           const invoicePayment = route.match(/^\/invoices\/(\d+)\/payments$/);
           const assignmentCreate = route.match(/^\/vehicles\/(\d+)\/assignments$/);
-          if (route === "/vehicles" && req.method === "POST") {
+          if (deactivateVehicle && req.method === "PATCH") {
+            const vehicleId = Number(deactivateVehicle[1]);
+            const vehicle = state.vehicles.find((item) => item.id === vehicleId);
+            requireThat(vehicle, "Vehicle not found", 404);
+            requireThat(vehicle.status !== "retired" && vehicle.active !== false, "Vehicle is already inactive", 409);
+            const activeLessons = state.lessons.filter((lesson) =>
+              lesson.vehicleId === vehicleId && lesson.status === "scheduled" &&
+              utc(lesson.date, lesson.time) + lesson.minutes * 60000 > msNow,
+            );
+            const activeUsage = state.usage.filter((usage) =>
+              usage.vehicleId === vehicleId && utc(usage.date, usage.end) > msNow,
+            );
+            const unresolvedBreakdowns = state.breakdowns.filter((fault) => fault.vehicleId === vehicleId && !fault.applied);
+            requireThat(!activeLessons.length, "Resolve or cancel " + activeLessons.length + " upcoming or ongoing lesson(s) before removing this vehicle", 409);
+            requireThat(!activeUsage.length, "Resolve " + activeUsage.length + " active or upcoming vehicle allocation(s) before removing this vehicle", 409);
+            requireThat(!unresolvedBreakdowns.length, "Resolve " + unresolvedBreakdowns.length + " unresolved breakdown incident(s) before removing this vehicle", 409);
+            let endedAssignments = 0;
+            for (const assignment of state.vehicleAssignments.filter((item) => item.vehicleId === vehicleId && !item.endDate)) {
+              assignment.endDate = c.today;
+              assignment.updatedAt = new Date(msNow).toISOString();
+              endedAssignments++;
+              const instructor = state.instructors.find((item) => item.id === assignment.instructorId);
+              state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n, row) => Math.max(n, row.id), 0) + 1, vehicleId, date: c.today, time: c.now, actorId: actor.id, action: "instructor_assignment_ended", detail: (instructor?.name ?? "Instructor") + " assignment ended because vehicle was deactivated" });
+            }
+            vehicle.status = "retired";
+            vehicle.active = false;
+            vehicle.updatedAt = new Date(msNow).toISOString();
+            state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n, row) => Math.max(n, row.id), 0) + 1, vehicleId, date: c.today, time: c.now, actorId: actor.id, action: "vehicle_deactivated", detail: "Vehicle " + vehicle.plate + " deactivated; " + endedAssignments + " instructor assignment(s) ended" });
+            result = { vehicleId, status: "inactive", endedAssignments };
+          } else if (route === "/vehicles" && req.method === "POST") {
             const p = z.object({ registration: z.string().trim().min(3).max(20), make: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(60), display_name: z.string().trim().max(60).optional(), type: z.enum(["car", "scooter", "other"]), transmission: z.enum(["Manual", "Automatic"]).default("Manual"), fuel_type: z.enum(["Petrol", "Diesel", "Electric", "Hybrid"]).default("Petrol"), colour: z.string().trim().max(40).optional(), model_year: z.coerce.number().int().min(1950).max(new Date().getFullYear() + 1).optional(), odometer: z.coerce.number().nonnegative().optional(), status: z.enum(["available", "maintenance", "breakdown", "inactive"]).default("available"), notes: z.string().trim().max(1000).optional(), rc_expiry: z.iso.date().optional(), insurance_expiry: z.iso.date().optional(), pucc_expiry: z.iso.date().optional() }).parse(body);
             const plate = p.registration.toUpperCase().replace(/\s+/g, " ").trim();
             requireThat(!state.vehicles.some((x) => x.plate.toUpperCase().replace(/\s+/g, " ").trim() === plate), "Registration number already exists", 409);
@@ -404,6 +434,7 @@ export async function createApp(path?: string, now = Date.now) {
             result = mutate(state, actor, c, msNow, `/vehicles/${vehicleStatus[1]}`, { status: status === "active" ? "operational" : status === "garage" ? "in_garage" : "broken_down" }, school);
           } else if (vehicleUpdate && ["PUT", "PATCH", "POST"].includes(req.method)) {
             const requestedStatus = body.status;
+            requireThat(requestedStatus !== "inactive" && requestedStatus !== "retired", "Use the Remove Vehicle confirmation to safely deactivate this vehicle", 409);
             const mapped: Record<string, unknown> = { ...body, insurance: body.insurance_expiry ?? body.insurance, puc: body.pucc_expiry ?? body.puc, lastService: body.last_service ?? body.lastService, service: body.service_due ?? body.service };
             if (requestedStatus === "inactive") mapped.active = false;
             if (requestedStatus === "available") mapped.active = true;

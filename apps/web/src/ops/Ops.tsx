@@ -37,7 +37,7 @@ import {
 } from "./elements";
 import { Schedule, Booking, Lesson, Staff } from "./Schedule";
 import { Leads, Intake, People, Person, Quiz, Home } from "./People";
-import { Garage, Fines } from "./Garage";
+import { Garage, Fines, RemoveVehicleDialog } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
 import { OfficerPortal } from "./officer/OfficerPortal";
@@ -664,13 +664,13 @@ export default function Ops() {
     const t = setTimeout(() => notify(""), 3500);
     return () => clearTimeout(t);
   }, [toast]);
-  async function post(path: string, body: Row = {}, success = "") {
+  async function post(path: string, body: Row = {}, success = "", method = "POST") {
     if (busy) return null;
     setError("");
     setBusy(true);
     try {
       const r = path.startsWith("admin/")
-        ? await adminApi(path.slice("admin/".length), body)
+        ? await adminApi(path.slice("admin/".length), body, method)
         : await api(path, body);
       if (
         path === "login" ||
@@ -765,6 +765,7 @@ export default function Ops() {
         lead: Intake,
         person: Person,
         bill: Bill,
+        removeVehicle: RemoveVehicleDialog,
       } as Record<string, any>
     )[modal?.kind];
   return (

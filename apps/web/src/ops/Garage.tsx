@@ -11,14 +11,14 @@ import {
   Empty,
   Warning,
   Tabs,
+  Sheet,
   Stat,
   rupee,
-  plus,
   dataOf,
   type Row,
 } from "./elements";
 import { LessonRow } from "./Schedule";
-import { deadlineStatus } from "../../../../packages/shared/rules";
+import { deadlineStatus, utc } from "../../../../packages/shared/rules";
 const Fleet = lazy(() => import("../Fleet"));
 const dates = ["rc", "insurance", "puc", "service"];
 const papers = ["rc", "insurance", "puc"];
@@ -144,7 +144,7 @@ function BayPlan({
   targets,
 }: {
   vehicles: Row[];
-  id: number;
+  id: number | undefined;
   pick: (n: number) => void;
   targets: number[];
 }) {
@@ -203,8 +203,8 @@ function BayPlan({
   );
 }
 export function Garage({ focus }: { focus?: string } = {}) {
-  const { s, post, go } = useDesk();
-  const [id, set] = useState(() => find(s.vehicles, 7)?.id ?? s.vehicles[0]?.id ?? 7),
+  const { s, post, go, open } = useDesk();
+  const [id, set] = useState<number | undefined>(() => find(s.vehicles, 7)?.id ?? s.vehicles.find((vehicle: Row) => vehicle.status !== "retired" && vehicle.active !== false)?.id ?? s.vehicles[0]?.id ?? 7),
     [view, mode] = useState(() => focus ? "list" : matchMedia("(max-width: 800px), (prefers-reduced-motion: reduce)").matches ? "plan" : "garage"),
     [tab, change] = useState(focus === "alerts" ? "papers" : "overview"),
     [adding, setAdding] = useState(false),
@@ -224,62 +224,39 @@ export function Garage({ focus }: { focus?: string } = {}) {
           ?.scrollIntoView({ block: "start" }),
       );
   };
-  const v = find(s.vehicles, id) ?? s.vehicles[0];
+  const v = id == null ? undefined : find(s.vehicles, id) ?? s.vehicles.find((vehicle: Row) => vehicle.status !== "retired" && vehicle.active !== false) ?? s.vehicles[0];
   if (!v) {
     return (
       <div className="op-panel">
-        <h2>Add first vehicle</h2>
-        <p>No vehicles are in the database yet. Add a car or scooter below.</p>
+        <h2>No active vehicles</h2>
+        <p>Register a vehicle to add it to the active fleet.</p>
         <form
           onSubmit={async (e) => {
-            const d = dataOf(e);
-            const res = await post("vehicles", d, "Vehicle added");
+            const d = Object.fromEntries(Object.entries(dataOf(e)).filter(([, value]) => value !== ""));
+            const res = await post("admin/vehicles", d, "Vehicle added");
             if (res?.id) pick(res.id);
           }}
         >
           <div className="op-pair">
-            <label>
-              Vehicle name
-              <input name="name" placeholder="Car 1" required />
-            </label>
-            <label>
-              Plate number
-              <input name="plate" placeholder="MH 12 FG 4001" required />
-            </label>
+            <label>Registration number<input name="registration" required maxLength={20} /></label>
+            <label>Brand<input name="make" required maxLength={60} /></label>
           </div>
           <div className="op-pair">
-            <label>
-              Type
-              <select name="type">
-                <option value="car">Car</option>
-                <option value="scooter">Scooter</option>
-              </select>
-            </label>
-            <label>
-              Gearbox
-              <input name="gearbox" defaultValue="Manual" required />
-            </label>
+            <label>Model<input name="model" required maxLength={60} /></label>
+            <label>Vehicle nickname<input name="display_name" maxLength={60} /></label>
           </div>
           <div className="op-pair">
-            <DateField name="rc" title="RC expiry" value={plus(s.today, 365)} />
-            <DateField
-              name="insurance"
-              title="Insurance expiry"
-              value={plus(s.today, 180)}
-            />
+            <label>Vehicle type<select name="type"><option value="car">Car</option><option value="scooter">Scooter</option><option value="other">Other</option></select></label>
+            <label>Transmission<select name="transmission"><option>Manual</option><option>Automatic</option></select></label>
           </div>
           <div className="op-pair">
-            <DateField
-              name="puc"
-              title="PUC expiry"
-              value={plus(s.today, 180)}
-            />
-            <DateField
-              name="service"
-              title="Next service"
-              value={plus(s.today, 90)}
-            />
+            <label>Fuel type<select name="fuel_type"><option>Petrol</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label>
+            <label>Colour<input name="colour" maxLength={40} /></label>
           </div>
+          <div className="op-pair"><label>Model year<input name="model_year" type="number" min="1950" max={new Date().getFullYear()+1} /></label><label>Odometer<input name="odometer" type="number" min="0" /></label></div>
+          <div className="op-pair"><DateField name="rc_expiry" title="Registration expiry" required={false} /><DateField name="insurance_expiry" title="Insurance expiry" required={false} /></div>
+          <div className="op-pair"><DateField name="pucc_expiry" title="PUCC expiry" required={false} /><label>Status<select name="status"><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="breakdown">Breakdown</option><option value="inactive">Inactive</option></select></label></div>
+          <label>Notes<textarea name="notes" maxLength={1000} /></label>
           <Action>Add vehicle</Action>
         </form>
       </div>
@@ -307,24 +284,26 @@ export function Garage({ focus }: { focus?: string } = {}) {
   const currentInstructor = (assignment: Row) => find(s.instructors, assignment.instructorId);
   const assignedNames = (vehicleId: number) => (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === vehicleId && !a.endDate).map((a: Row) => find(s.instructors, a.instructorId)?.name).filter(Boolean).join(", ");
   const filteredVehicles = s.vehicles.filter((r: Row) => {
+    const inactive = r.status === "retired" || r.active === false;
+    if (statusFilter === "inactive" ? !inactive : inactive) return false;
     const assigned = assignedNames(r.id);
     const haystack = `${r.plate} ${r.name} ${r.make ?? ""} ${r.model ?? ""} ${assigned}`.toLowerCase();
     const assignedIds = (s.vehicleAssignments ?? []).filter((a: Row) => a.vehicleId === r.id && !a.endDate).map((a: Row) => String(a.instructorId));
-    return haystack.includes(search.toLowerCase()) && (statusFilter === "all" || (statusFilter === "available" ? r.status === "operational" : statusFilter === "maintenance" ? r.status === "in_garage" : statusFilter === "inactive" ? r.status === "retired" : r.status === "broken_down")) && (typeFilter === "all" || r.type === typeFilter) && (transmissionFilter === "all" || r.gearbox === transmissionFilter) && (assignedFilter === "all" ? true : assignedFilter === "none" ? assignedIds.length === 0 : assignedIds.includes(assignedFilter));
+    return haystack.includes(search.toLowerCase()) && (statusFilter === "all" || (statusFilter === "available" ? r.status === "operational" : statusFilter === "maintenance" ? r.status === "in_garage" : statusFilter === "inactive" ? inactive : r.status === "broken_down")) && (typeFilter === "all" || r.type === typeFilter) && (transmissionFilter === "all" || r.gearbox === transmissionFilter) && (assignedFilter === "all" ? true : assignedFilter === "none" ? assignedIds.length === 0 : assignedIds.includes(assignedFilter));
   });
   return (
     <div className="op-garage">
       <section>
         <div className="op-bar">
-          <Tabs list={["garage", "plan", "list"]} value={view} set={mode} />
+          <Tabs list={["garage", "plan", "list"]} value={view} set={(next) => { mode(next); if (next !== "list" && statusFilter === "inactive") setStatusFilter("all"); }} />
           <button type="button" onClick={() => setAdding((x) => !x)}>{adding ? "Close" : "+ Add Vehicle"}</button>
           <label>
             <select
               aria-label="Select vehicle"
-              value={id}
+              value={id ?? ""}
               onChange={(e) => pick(e.target.value)}
             >
-              {s.vehicles.map((r: Row) => (
+              {filteredVehicles.map((r: Row) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>
@@ -456,6 +435,10 @@ export function Garage({ focus }: { focus?: string } = {}) {
           <strong className={broken ? "op-alert" : ""}>
             {words(v.status)}
           </strong>
+          {v.status !== "retired" && v.active !== false && <button type="button" className="op-danger" onClick={() => {
+            const fallback = s.vehicles.find((vehicle: Row) => vehicle.id !== id && vehicle.status !== "retired" && vehicle.active !== false);
+            open("removeVehicle", v.id, { onRemoved: () => set(fallback?.id) });
+          }}>Remove Vehicle</button>}
         </div>
         <Tabs
           list={["overview", "papers", "services", "fuel", "usage", "history"]}
@@ -533,24 +516,10 @@ export function Garage({ focus }: { focus?: string } = {}) {
           <form
             onSubmit={(e) => {
               const d = dataOf(e);
-              void post("vehicles/" + id, d, "Vehicle details saved");
+              void post("admin/vehicles/" + id, d, "Vehicle details saved");
             }}
           >
-            <label>
-              Status
-              <select name="status" defaultValue={v.status === "operational" ? "available" : v.status === "in_garage" ? "maintenance" : v.status === "retired" ? "inactive" : "broken_down"}>
-                {[
-                  "available",
-                  "maintenance",
-                  "inactive",
-                  ...(broken ? ["broken_down"] : []),
-                ].map((k) => (
-                  <option value={k} key={k}>
-                    {words(k)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {v.status === "retired" || v.active === false ? <p>Vehicle is inactive. <button type="button" onClick={() => void post("admin/vehicles/" + id, { status: "available" }, "Vehicle reactivated")}>Reactivate vehicle</button></p> : <label>Status<select name="status" defaultValue={v.status === "operational" ? "available" : v.status === "in_garage" ? "maintenance" : "broken_down"}>{["available", "maintenance", ...(broken ? ["broken_down"] : [])].map((k) => <option value={k} key={k}>{words(k)}</option>)}</select></label>}
             <label>Registration number<input name="registration" defaultValue={v.plate} required maxLength={20} /></label>
             <div className="op-pair"><label>Brand<input name="make" defaultValue={v.make ?? ""} required /></label><label>Model<input name="model" defaultValue={v.model ?? ""} required /></label></div>
             <label>Vehicle nickname<input name="name" defaultValue={v.name} /></label>
@@ -645,6 +614,47 @@ export function Garage({ focus }: { focus?: string } = {}) {
         )}
       </section>
     </div>
+  );
+}
+export function RemoveVehicleDialog() {
+  const { s, modal, post, close } = useDesk();
+  const vehicle = find(s.vehicles, Number(modal?.id));
+  if (!vehicle) return null;
+  const now = utc(s.today, s.now);
+  const lessons = s.lessons.filter((lesson: Row) =>
+    lesson.vehicleId === vehicle.id && lesson.status === "scheduled" &&
+    utc(lesson.date, lesson.time) + lesson.minutes * 60000 > now,
+  );
+  const allocations = s.usage.filter((usage: Row) =>
+    usage.vehicleId === vehicle.id && utc(usage.date, usage.end) > now,
+  );
+  const unresolvedBreakdowns = s.breakdowns.filter((fault: Row) => fault.vehicleId === vehicle.id && !fault.applied);
+  const activeAssignments = (s.vehicleAssignments ?? []).filter((assignment: Row) => assignment.vehicleId === vehicle.id && !assignment.endDate);
+  const blocked = lessons.length > 0 || allocations.length > 0 || unresolvedBreakdowns.length > 0;
+  return (
+    <Sheet title="Remove vehicle" sub="Fleet deactivation">
+      <div className="op-stats">
+        <Stat label="Brand">{vehicle.make || "Not recorded"}</Stat>
+        <Stat label="Model">{vehicle.model || "Not recorded"}</Stat>
+        <Stat label="Registration number">{vehicle.plate}</Stat>
+        <Stat label="Vehicle nickname">{vehicle.name || "Not recorded"}</Stat>
+      </div>
+      <Warning>Are you sure you want to remove this vehicle from the fleet? This action will make the vehicle unavailable for future allocations.</Warning>
+      {activeAssignments.length > 0 && <p>Confirming will end {activeAssignments.length} active instructor assignment(s). Their assignment history will be preserved.</p>}
+      {lessons.length > 0 && <p role="alert">Removal is blocked by {lessons.length} upcoming or ongoing scheduled lesson(s). Resolve them first; no lessons will be transferred.</p>}
+      {allocations.length > 0 && <p role="alert">Removal is blocked by {allocations.length} active or upcoming vehicle allocation(s). Resolve them first.</p>}
+      {unresolvedBreakdowns.length > 0 && <p role="alert">Removal is blocked by {unresolvedBreakdowns.length} unresolved breakdown incident(s). Resolve them first.</p>}
+      <div className="op-pair">
+        <Action primary={false} click={close}>Cancel</Action>
+        <Action danger disabled={blocked} click={async () => {
+          const result = await post("admin/vehicles/" + vehicle.id + "/deactivate", {}, "Vehicle removed from active fleet", "PATCH");
+          if (result) {
+            modal?.onRemoved?.();
+            close();
+          }
+        }}>Confirm Remove</Action>
+      </div>
+    </Sheet>
   );
 }
 export function Fines() {
