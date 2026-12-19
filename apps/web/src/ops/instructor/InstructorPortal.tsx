@@ -13,7 +13,6 @@ import {
   Copy,
   Home,
   LogOut,
-  MapPin,
   Plus,
   ShieldAlert,
   Sparkles,
@@ -40,6 +39,7 @@ import {
   type Row,
 } from "../elements";
 import "./instructor.css";
+import { LiveRouteMap } from "../LiveRouteMap";
 
 const clockStr = (n: number) =>
   [Math.floor(n / 60), n % 60]
@@ -755,6 +755,15 @@ export function InstructorPortal({ view }: { view: string }) {
     [myLessons, date],
   );
 
+  const todayLessonsAll = useMemo(
+    () => myLessons.filter((l) => l.date === s.today),
+    [myLessons, s.today],
+  );
+  const completedTodayCount = useMemo(
+    () => todayLessonsAll.filter((l) => l.status === "completed").length,
+    [todayLessonsAll],
+  );
+
   const nowMs = Date.parse(s.today + "T" + s.now + "Z");
   const filteredDayLessons = dayLessons.filter((l) => {
     const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
@@ -927,94 +936,93 @@ export function InstructorPortal({ view }: { view: string }) {
 
           <div className="fg-inst-home-grid">
             <div style={{ display: "grid", gap: 14 }}>
-              {/* Dark Route Spotlight Card */}
-              <section className="fg-inst-route" aria-label="Today's next slot">
-                <div className="fg-inst-route-top">
-                  <div>
-                    <div className="fg-inst-route-kicker">
-                      {spotlightLesson
-                        ? dueLesson && spotlightLesson.id === dueLesson.id
-                          ? "Ready to grade now"
-                          : "Today's next slot"
-                        : "All clear today"}
-                    </div>
-                    <h2>
-                      {spotlightLesson
-                        ? find(s.learners, spotlightLesson.learnerId)?.name ??
-                          "Scheduled lesson"
-                        : "No lessons queued"}
-                    </h2>
-                    <p>
-                      {spotlightLesson
-                        ? spotlightLesson.pickup &&
-                          find(s.learners, spotlightLesson.learnerId)?.address
-                          ? `Academy → ${find(s.learners, spotlightLesson.learnerId)?.address}`
-                          : `FirstGear Academy · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? "Vehicle"}`
-                        : "Use + below to report an issue or request leave."}
-                    </p>
-                  </div>
-                  <div className="fg-inst-pin">
-                    <MapPin size={19} />
-                  </div>
-                </div>
-
-                <svg
-                  className="fg-inst-route-svg"
-                  viewBox="0 0 320 36"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle cx="10" cy="24" r="5" fill="#ffffff" />
-                  <path
-                    d="M15 24 H 170 C 210 24, 210 12, 260 12 H 302"
-                    stroke="#FF6B00"
-                    strokeWidth="2.5"
-                    strokeDasharray="6 6"
-                  />
-                  <circle cx="308" cy="12" r="6" fill="#FF6B00" />
-                </svg>
-
-                <div className="fg-inst-route-foot">
-                  <span className="fg-inst-route-meta">
+              {/* Live Leaflet Route Map Card ("Today's trip") */}
+              <div>
+                <p className="fg-t-section-label">
+                  <span>Today&apos;s trip</span>
+                  <small>
                     {spotlightLesson
-                      ? `${day(spotlightLesson.date)} · ${spotlightLesson.time} · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? ""}`
-                      : `Shift ${myProfile.start} – ${myProfile.end}`}
-                  </span>
-                  {spotlightLesson && (
-                    <button
-                      type="button"
-                      className="fg-inst-route-btn"
-                      onClick={() =>
-                        setSelectedLesson({ id: spotlightLesson.id })
-                      }
-                    >
-                      {dueLesson && spotlightLesson.id === dueLesson.id
+                      ? day(spotlightLesson.date)
+                      : "Pune · Live map"}
+                  </small>
+                </p>
+                <LiveRouteMap
+                  kicker={
+                    spotlightLesson
+                      ? dueLesson && spotlightLesson.id === dueLesson.id
+                        ? "Ready to grade now"
+                        : "Next scheduled ride"
+                      : "All clear today"
+                  }
+                  title={
+                    spotlightLesson
+                      ? find(s.learners, spotlightLesson.learnerId)?.name ??
+                        "Scheduled lesson"
+                      : "FirstGear Academy, Pune"
+                  }
+                  subtitle={
+                    spotlightLesson
+                      ? spotlightLesson.pickup &&
+                        find(s.learners, spotlightLesson.learnerId)?.address
+                        ? `Academy → ${find(s.learners, spotlightLesson.learnerId)?.address}`
+                        : `FirstGear Academy · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? "Vehicle"}`
+                      : "Use + below to report an issue or request leave."
+                  }
+                  destinationAddress={
+                    spotlightLesson && spotlightLesson.pickup
+                      ? find(s.learners, spotlightLesson.learnerId)?.address
+                      : "Kothrud, Pune"
+                  }
+                  destinationLabel={
+                    spotlightLesson && spotlightLesson.pickup
+                      ? String(
+                          find(s.learners, spotlightLesson.learnerId)?.address ||
+                            "Learner pick-up",
+                        )
+                          .split(",")[0]
+                          .trim()
+                      : "FirstGear Academy"
+                  }
+                  originLabel="Your location"
+                  metaText={
+                    spotlightLesson
+                      ? `${spotlightLesson.time} · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? "Vehicle"}`
+                      : `Shift ${myProfile.start}–${myProfile.end}`
+                  }
+                  ctaLabel={
+                    spotlightLesson
+                      ? dueLesson && spotlightLesson.id === dueLesson.id
                         ? "Grade now"
-                        : "Confirm"}
-                    </button>
-                  )}
-                </div>
-              </section>
+                        : "Confirm"
+                      : undefined
+                  }
+                  onCta={
+                    spotlightLesson
+                      ? () => setSelectedLesson({ id: spotlightLesson.id })
+                      : undefined
+                  }
+                />
+              </div>
 
-              {/* Vibrant Orange Primary Action Banner */}
+              {/* Vibrant Orange Primary Action Banner ("Manage ride") */}
               <button
                 type="button"
                 className="fg-inst-cta"
                 onClick={() => {
                   if (dueLesson) setSelectedLesson({ id: dueLesson.id });
+                  else if (spotlightLesson)
+                    setSelectedLesson({ id: spotlightLesson.id });
                   else go("incidents");
                 }}
               >
                 <span className="fg-inst-cta-copy">
-                  <strong>
-                    {dueLesson
-                      ? "Grade pending lesson"
-                      : "Report vehicle issue"}
-                  </strong>
+                  <strong>Manage ride</strong>
                   <small>
                     {dueLesson
                       ? `${pendingCount} lesson(s) ready for attendance & skills`
-                      : "Send breakdown or delay alert to Admin"}
+                      : spotlightLesson
+                        ? `Next: ${find(s.learners, spotlightLesson.learnerId)?.name ?? "Lesson"} · ${spotlightLesson.time}`
+                        : "Report breakdown or manage your shift"}
                   </small>
                 </span>
                 <span className="fg-inst-cta-circle">
@@ -1025,8 +1033,11 @@ export function InstructorPortal({ view }: { view: string }) {
               {/* Split Light / Dark KPI Cards */}
               <div className="fg-inst-kpis">
                 <div className="fg-inst-kpi">
-                  <strong>{dayLessons.length}</strong>
-                  <span>Lessons today</span>
+                  <strong>{completedTodayCount}</strong>
+                  <span>Rides taken today</span>
+                  <small>
+                    {todayLessonsAll.length} scheduled today
+                  </small>
                 </div>
                 <div className="fg-inst-kpi" data-dark="true">
                   <strong>
