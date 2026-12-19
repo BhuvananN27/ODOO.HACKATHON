@@ -661,7 +661,7 @@ function HandoverSheet({
 }
 
 export function InstructorPortal({ view }: { view: string }) {
-  const { s, me, post, go, notify, theme, setTheme } = useDesk();
+  const { s, me, post, go, notify, busy, error, theme, setTheme } = useDesk();
   const qc = useQueryClient();
 
   const [date, setDate] = useState<string>(s.today);
@@ -670,6 +670,16 @@ export function InstructorPortal({ view }: { view: string }) {
   const [learnerFilter, setLearnerFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [quickOpen, setQuickOpen] = useState(false);
+  const [breakdownReportOpen, setBreakdownReportOpen] = useState(false);
+  const [breakdownVehicleId, setBreakdownVehicleId] = useState("");
+  const [breakdownKind, setBreakdownKind] = useState("");
+  const [breakdownDescription, setBreakdownDescription] = useState("");
+  const [breakdownLocation, setBreakdownLocation] = useState("");
+  const [breakdownUrgency, setBreakdownUrgency] = useState("high");
+  const [breakdownPhoto, setBreakdownPhoto] = useState("");
+  const [breakdownPhotoError, setBreakdownPhotoError] = useState("");
+  const [breakdownPhotoLoading, setBreakdownPhotoLoading] = useState(false);
+  const breakdownSubmitting = useRef(false);
   const [leaveExpanded, setLeaveExpanded] = useState(false);
   const [selectedLesson, setSelectedLesson] = useState<{
     id: number;
@@ -815,6 +825,17 @@ export function InstructorPortal({ view }: { view: string }) {
     [s.lessons, me.instructorId],
   );
 
+  const breakdownVehicles = useMemo(() => {
+    const usedVehicleIds = new Set(myLessons.filter((lesson) => lesson.status === "scheduled").map((lesson) => lesson.vehicleId));
+    for (const assignment of (s.vehicleAssignments ?? []) as Row[]) {
+      if (assignment.instructorId === me.instructorId && !assignment.endDate)
+        usedVehicleIds.add(assignment.vehicleId);
+    }
+    return (s.vehicles as Row[]).filter(
+      (vehicle) => usedVehicleIds.has(vehicle.id) && vehicle.active !== false && vehicle.status !== "retired",
+    );
+  }, [s.vehicles, s.vehicleAssignments, myLessons, me.instructorId]);
+
   const dayLessons = useMemo(
     () => myLessons.filter((l) => l.date === date),
     [myLessons, date],
@@ -901,6 +922,42 @@ export function InstructorPortal({ view }: { view: string }) {
       setIncReason("");
       setIncLocation("");
       refreshAll();
+    }
+  };
+
+  const submitBreakdownReport = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy || breakdownSubmitting.current) return;
+    if (!breakdownVehicleId || !breakdownKind || breakdownDescription.trim().length < 5) return;
+    if (!window.confirm("Submit this vehicle breakdown report to Admin now?")) return;
+    breakdownSubmitting.current = true;
+    try {
+      const result = await post(
+        "instructor/incidents",
+        {
+          type: "breakdown",
+          vehicleId: Number(breakdownVehicleId),
+          severity: ["critical", "high"].includes(breakdownUrgency) ? "urgent" : "normal",
+          urgency: breakdownUrgency,
+          reason: breakdownKind,
+          description: breakdownDescription.trim(),
+          location: breakdownLocation.trim(),
+          attachment: breakdownPhoto || undefined,
+        },
+        "Breakdown report sent to Admin Rescue",
+      );
+      if (!result) return;
+      setBreakdownReportOpen(false);
+      setBreakdownKind("");
+      setBreakdownDescription("");
+      setBreakdownLocation("");
+      setBreakdownUrgency("high");
+      setBreakdownPhoto("");
+      setBreakdownPhotoError("");
+      setBreakdownPhotoLoading(false);
+      refreshAll();
+    } finally {
+      breakdownSubmitting.current = false;
     }
   };
 
@@ -1079,6 +1136,24 @@ export function InstructorPortal({ view }: { view: string }) {
                   }
                 />
               </div>
+
+              <button
+                type="button"
+                className="fg-inst-breakdown-banner"
+                disabled={!breakdownVehicles.length}
+                onClick={() => {
+                  const preferred = spotlightLesson?.vehicleId ?? breakdownVehicles[0]?.id;
+                  if (preferred) setBreakdownVehicleId(String(preferred));
+                  setBreakdownReportOpen(true);
+                }}
+              >
+                <span className="fg-inst-breakdown-icon"><AlertTriangle size={22} /></span>
+                <span className="fg-inst-cta-copy">
+                  <strong>Report Vehicle Breakdown</strong>
+                  <small>{breakdownVehicles.length ? "Report a vehicle breakdown or technical issue to Admin immediately." : "A vehicle must be assigned to you or used on one of your rides."}</small>
+                </span>
+                <span className="fg-inst-cta-circle"><ArrowRight size={19} /></span>
+              </button>
 
               {/* Vibrant Orange Primary Action Banner ("Manage ride") */}
               <button
@@ -1625,23 +1700,24 @@ export function InstructorPortal({ view }: { view: string }) {
                     <div className="fg-inst-badges">
                       <span
                         className="fg-inst-pill"
-                        data-tone={inc.status === "open" ? "ember" : "green"}
+                        data-tone={inc.status === "resolved" ? "green" : inc.status === "open" ? "ember" : "amber"}
                       >
-                        {inc.status === "open"
-                          ? "Open · Admin notified"
-                          : "Acknowledged"}
+                        {words(inc.status)} · Admin notified
                       </span>
                       <span className="fg-inst-pill">{words(inc.type)}</span>
+                      {inc.urgency && <span className="fg-inst-pill" data-tone={inc.urgency === "critical" || inc.urgency === "high" ? "ember" : "amber"}>{words(inc.urgency)} priority</span>}
                     </div>
                     <strong>
                       <Car size={14} style={{ display: "inline" }} />{" "}
-                      {inc.vehicleName} — {inc.reason}
+                      {inc.vehicleName} · {inc.registrationNumber} — {inc.reason}
                     </strong>
                     <small>
                       {day(inc.date, true)} · {inc.time}
                       {inc.learnerName ? ` · ${inc.learnerName}` : ""}
                       {inc.location ? ` · ${inc.location}` : ""}
                     </small>
+                    {inc.description && <p>{inc.description}</p>}
+                    {inc.attachment && <a href={inc.attachment} target="_blank" rel="noreferrer"><img src={inc.attachment} alt={`Reported damage on ${inc.vehicleName}`} /></a>}
                   </article>
                 ))
               ) : (
@@ -2033,6 +2109,45 @@ export function InstructorPortal({ view }: { view: string }) {
               Close
             </button>
           </div>
+        </div>
+      )}
+
+      {breakdownReportOpen && (
+        <div className="fg-inst-report-mask" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setBreakdownReportOpen(false); }}>
+          <section className="fg-inst-report-dialog" role="dialog" aria-modal="true" aria-labelledby="fg-breakdown-title">
+            <header className="fg-inst-report-head">
+              <div><div className="op-kicker">Admin Rescue</div><h2 id="fg-breakdown-title">Report Vehicle Breakdown</h2><p>Admin will be notified as soon as this report is submitted.</p></div>
+              <button type="button" aria-label="Close report form" disabled={busy} onClick={() => setBreakdownReportOpen(false)}>×</button>
+            </header>
+            {error && <Warning>{error}</Warning>}
+            <form className="fg-inst-report-form" onSubmit={(e) => void submitBreakdownReport(e)}>
+              {!breakdownVehicles.length ? <Warning>No vehicles assigned to you or linked to your scheduled rides.</Warning> : <>
+                <label>Vehicle<select required value={breakdownVehicleId} onChange={(e) => setBreakdownVehicleId(e.target.value)}><option value="">Select a vehicle</option>{breakdownVehicles.map((vehicle) => <option value={vehicle.id} key={vehicle.id}>{vehicle.name}</option>)}</select></label>
+                <label>Registration number<input readOnly value={breakdownVehicles.find((vehicle) => String(vehicle.id) === breakdownVehicleId)?.plate ?? "Select a vehicle"} /></label>
+                <div className="fg-inst-report-pair">
+                  <label>Breakdown reason<select required value={breakdownKind} onChange={(e) => setBreakdownKind(e.target.value)}><option value="">Select a reason</option>{["Won't start", "Engine problem", "Brake failure", "Tyre puncture", "Battery problem", "Clutch / Gear problem", "Accident damage", "Electrical problem", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></label>
+                  <label>Urgency<select value={breakdownUrgency} onChange={(e) => setBreakdownUrgency(e.target.value)}>{["critical", "high", "medium", "low"].map((urgency) => <option key={urgency} value={urgency}>{words(urgency)}</option>)}</select></label>
+                </div>
+                <label>Description<textarea required minLength={5} maxLength={1200} value={breakdownDescription} onChange={(e) => setBreakdownDescription(e.target.value)} placeholder="Describe the fault and any immediate safety concern." /></label>
+                <label>Breakdown location<input maxLength={240} value={breakdownLocation} onChange={(e) => setBreakdownLocation(e.target.value)} placeholder="Enter the current location" /></label>
+                <label>Report date and time<input readOnly value={`${day(s.today, true)} · ${s.now} IST`} /></label>
+                <label>Damage photo (optional)<input type="file" accept="image/jpeg,image/png" onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  setBreakdownPhotoError("");
+                  setBreakdownPhoto("");
+                  setBreakdownPhotoLoading(false);
+                  if (!file) return;
+                  if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 3 * 1024 * 1024) { setBreakdownPhotoError("Choose a JPG or PNG image up to 3 MB."); e.currentTarget.value = ""; return; }
+                  setBreakdownPhotoLoading(true);
+                  const reader = new FileReader();
+                  reader.onload = () => { if (typeof reader.result === "string") setBreakdownPhoto(reader.result); else setBreakdownPhotoError("The selected image could not be read."); setBreakdownPhotoLoading(false); };
+                  reader.onerror = () => { setBreakdownPhotoError("The selected image could not be read."); setBreakdownPhotoLoading(false); };
+                  reader.readAsDataURL(file);
+                }} />{breakdownPhotoError && <small role="alert">{breakdownPhotoError}</small>}{breakdownPhoto && <small>Photo ready to upload.</small>}</label>
+                <div className="fg-inst-report-actions"><button type="button" disabled={busy} onClick={() => setBreakdownReportOpen(false)}>Cancel</button><button type="submit" className="op-hot" disabled={busy || breakdownPhotoLoading || breakdownSubmitting.current || !breakdownVehicles.length}>{busy ? "Submitting…" : breakdownPhotoLoading ? "Reading photo…" : "Submit Breakdown Report"}</button></div>
+              </>}
+            </form>
+          </section>
         </div>
       )}
 

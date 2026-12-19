@@ -263,7 +263,8 @@ export function handleInstructorGet(
           : undefined;
         return {
           ...x,
-          vehicleName: v?.name ?? `Vehicle #${x.vehicleId}`,
+          vehicleName: x.vehicleName ?? v?.name ?? `Vehicle #${x.vehicleId}`,
+          registrationNumber: x.registrationNumber ?? v?.plate ?? "Registration unavailable",
           vehicleStatus: v?.status ?? "unknown",
           learnerName: lrn?.name ?? null,
           lessonDate: l?.date ?? null,
@@ -356,8 +357,11 @@ export function handleInstructorPost(
         vehicleId: id.optional(),
         type: z.enum(["breakdown", "safety", "delay"]).default("breakdown"),
         severity: z.enum(["urgent", "normal"]).default("urgent"),
+        urgency: z.enum(["critical", "high", "medium", "low"]).optional(),
         reason: shortText,
+        description: z.string().trim().max(1200).default(""),
         location: z.string().trim().max(240).default(""),
+        attachment: z.string().max(4_200_000).regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/).optional(),
       })
       .parse(body);
 
@@ -382,6 +386,15 @@ export function handleInstructorPost(
     const vehicleId = linkedLesson?.vehicleId ?? p.vehicleId!;
     const vehicle = s.vehicles.find((v) => v.id === vehicleId);
     requireThat(vehicle, "Vehicle not found", 404);
+    if (user.role === "instructor") {
+      const assigned = (s.vehicleAssignments ?? []).some(
+        (assignment) => assignment.instructorId === user.instructorId && assignment.vehicleId === vehicleId && !assignment.endDate,
+      );
+      const usedOnOwnLesson = s.lessons.some(
+        (lesson) => lesson.instructorId === user.instructorId && lesson.vehicleId === vehicleId && lesson.status === "scheduled",
+      );
+      requireThat(assigned || usedOnOwnLesson, "You can only report a vehicle assigned to you or used on one of your lessons", 403);
+    }
 
     const instructorId =
       linkedLesson?.instructorId ?? user.instructorId ?? 0;
@@ -393,12 +406,18 @@ export function handleInstructorPost(
 
     const record = add<Incident>(incidents, {
       vehicleId: vehicle.id,
+      vehicleName: vehicle.name,
+      registrationNumber: vehicle.plate,
       lessonId: linkedLesson?.id,
       instructorId,
+      reportedByUserId: user.id,
       type: p.type,
       severity: p.severity,
+      urgency: p.urgency,
       reason: p.reason,
+      description: p.description || undefined,
       location: p.location,
+      attachment: p.attachment,
       date: c.today,
       time: c.now,
       status: "open",
@@ -406,7 +425,7 @@ export function handleInstructorPost(
 
     const prefix =
       p.type === "breakdown"
-        ? "URGENT BREAKDOWN"
+        ? `${(p.urgency ?? "high").toUpperCase()} BREAKDOWN`
         : p.type === "safety"
           ? "SAFETY INCIDENT"
           : "DELAY ALERT";
@@ -414,11 +433,12 @@ export function handleInstructorPost(
       ? ` · Lesson #${linkedLesson.id} (${learnerName ?? "Learner"}, ${linkedLesson.date} ${linkedLesson.time})`
       : "";
     const locMeta = p.location ? ` · Location: ${p.location}` : "";
+    const descriptionMeta = p.description ? ` · ${p.description}` : "";
     notify(
       s,
       c,
       "Office",
-      `${prefix} · ${vehicle.name} (${vehicle.plate}) reported by ${instructorName}${slotMeta} · ${p.reason}${locMeta}`,
+      `${prefix} · ${vehicle.name} (${vehicle.plate}) reported by ${instructorName}${slotMeta} · ${p.reason}${descriptionMeta}${locMeta}`.slice(0, 1200),
     );
 
     return {
@@ -436,6 +456,15 @@ export function handleInstructorPost(
     const inc = incidents.find((x) => x.id === id.parse(key));
     requireThat(inc, "Incident not found", 404);
     inc.status = "acknowledged";
+    return { handled: true, result: inc };
+  }
+
+  if (resource === "incidents" && key && verb === "status") {
+    requireThat(staff(user), "Office access required", 403);
+    const p = z.object({ status: z.enum(["open", "acknowledged", "recovery_assigned", "under_repair", "resolved"]) }).parse(body);
+    const inc = incidents.find((x) => x.id === id.parse(key));
+    requireThat(inc, "Incident not found", 404);
+    inc.status = p.status;
     return { handled: true, result: inc };
   }
 

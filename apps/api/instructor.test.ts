@@ -97,6 +97,21 @@ it("reports incidents to Admin rescue queue and supports acknowledgement", async
     (l: any) => l.instructorId !== 1 && l.status === "scheduled",
   );
 
+  const ownVehicleIds = new Set<number>([
+    ...state.lessons.filter((lesson: any) => lesson.instructorId === 1 && lesson.status === "scheduled").map((lesson: any) => lesson.vehicleId),
+    ...(state.vehicleAssignments ?? []).map((assignment: any) => assignment.vehicleId),
+  ]);
+  expect(state.vehicles.map((vehicle: any) => vehicle.id).sort()).toEqual([...ownVehicleIds].sort());
+  const adminBefore = await req("/state", admin);
+  const unrelatedVehicle = adminBefore.vehicles.find((vehicle: any) => !ownVehicleIds.has(vehicle.id));
+  if (unrelatedVehicle) {
+    await req("/instructor/incidents", teacher, {
+      vehicleId: unrelatedVehicle.id,
+      type: "breakdown",
+      reason: "Tyre puncture",
+    }, 403);
+  }
+
   // Cannot report incident on another instructor's lesson
   if (otherLesson) {
     await req(
@@ -108,17 +123,28 @@ it("reports incidents to Admin rescue queue and supports acknowledgement", async
   }
 
   const inc = await req("/instructor/incidents", teacher, {
-    lessonId: myLesson.id,
+    vehicleId: myLesson.vehicleId,
     type: "breakdown",
     severity: "urgent",
+    urgency: "critical",
     reason: "Battery dead outside gate",
+    description: "Vehicle will not start and is blocking the driveway.",
     location: "Kothrud, Pune",
+    attachment: "data:image/png;base64,aGVsbG8=",
   });
   expect(inc.status).toBe("open");
   expect(inc.vehicleId).toBe(myLesson.vehicleId);
 
   // Urgent notification reached Admin's outbox immediately
   const adminState = await req("/state", admin);
+  const rescueReport = adminState.incidents.find((item: any) => item.id === inc.id);
+  expect(rescueReport.reportedByUserId).toBe(state.user.id);
+  expect(rescueReport.vehicleName).toBeTruthy();
+  expect(rescueReport.registrationNumber).toBeTruthy();
+  expect(rescueReport.instructorName).toBe(state.instructors.find((item: any) => item.id === inc.instructorId).name);
+  expect(rescueReport.urgency).toBe("critical");
+  expect(rescueReport.description).toContain("blocking the driveway");
+  expect(rescueReport.attachment).toContain("data:image/png");
   expect(
     adminState.outbox.some(
       (m: any) =>
@@ -134,6 +160,24 @@ it("reports incidents to Admin rescue queue and supports acknowledgement", async
     {},
   );
   expect(ack.status).toBe("acknowledged");
+
+  const deniedResolve = await api.inject({
+    url: `/api/admin/instructor/incidents/${inc.id}/status`,
+    method: "PATCH",
+    headers: { cookie: teacher },
+    payload: { status: "resolved" },
+  });
+  expect(deniedResolve.statusCode).toBe(403);
+  const resolved = await api.inject({
+    url: `/api/admin/instructor/incidents/${inc.id}/status`,
+    method: "PATCH",
+    headers: { cookie: admin },
+    payload: { status: "resolved" },
+  });
+  expect(resolved.statusCode, resolved.body).toBe(200);
+  expect(resolved.json().status).toBe("resolved");
+  const instructorView = await req(`/instructor/dashboard?date=${today}&month=2028-02`, teacher);
+  expect(instructorView.incidents.find((item: any) => item.id === inc.id).status).toBe("resolved");
 });
 
 it("handles leave requests with conflict detection and rejects invalid date ranges", async () => {
