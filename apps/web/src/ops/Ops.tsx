@@ -122,7 +122,9 @@ function Login({
       <section>
         <div className="op-kicker">Demo access</div>
         <h2>Step inside.</h2>
-        <p>Explore a role with sample data. Changes stay in this local school.</p>
+        <p>
+          Explore a role with sample data. Changes stay in this local school.
+        </p>
         {Object.keys(nav).map((role) => (
           <button
             key={role}
@@ -132,7 +134,21 @@ function Login({
               login({ email: role + "@firstgear.test", password: "FirstGear!" })
             }
           >
-            <div><strong>{words(role)}</strong><small aria-hidden="true">{{admin:"Schedule & fleet recovery",owner:"Revenue & payroll",instructor:"Lessons & assessments",parent:"Progress & invoices",learner:"Bookings & practice"}[role]}</small></div> <ArrowRight size={17} />
+            <div>
+              <strong>{words(role)}</strong>
+              <small aria-hidden="true">
+                {
+                  {
+                    admin: "Schedule & fleet recovery",
+                    owner: "Revenue & payroll",
+                    instructor: "Lessons & assessments",
+                    parent: "Progress & invoices",
+                    learner: "Bookings & practice",
+                  }[role]
+                }
+              </small>
+            </div>{" "}
+            <ArrowRight size={17} />
           </button>
         ))}
       </section>
@@ -229,7 +245,8 @@ export default function Ops() {
     try {
       const r = await api(path, body);
       if (path === "login" || path === "logout") {
-        close(); setMenu(false);
+        close();
+        setMenu(false);
         notify("");
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "opauth" });
         client.setQueryData(["opauth"], path === "logout" ? null : r);
@@ -288,7 +305,10 @@ export default function Ops() {
         ) : auth.isFetching && !me ? (
           <p>Checking access…</p>
         ) : auth.isError ? (
-          <main className="op-public"><Warning>School service unavailable. Check the local API.</Warning><button onClick={()=>void auth.refetch()}>Try again</button></main>
+          <main className="op-public">
+            <Warning>School service unavailable. Check the local API.</Warning>
+            <button onClick={() => void auth.refetch()}>Try again</button>
+          </main>
         ) : !me ? (
           <Login
             busy={busy}

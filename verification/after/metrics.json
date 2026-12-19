@@ -1,0 +1,40 @@
+{
+  "metrics": [
+    {
+      "lcp": 1024,
+      "cls": 0.0023065136963239473,
+      "width": 390,
+      "bytes": 464428,
+      "gpu": null
+    },
+    {
+      "lcp": 1224,
+      "cls": 0.002295375745482896,
+      "width": 1440,
+      "bytes": 2607472,
+      "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x00004628) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "lcp": 652,
+      "cls": 0.0017988060135394335,
+      "width": 768,
+      "bytes": 464428,
+      "gpu": null
+    },
+    {
+      "lcp": 1116,
+      "cls": 0.0027891040619309215,
+      "width": 1366,
+      "bytes": 464428,
+      "gpu": null
+    },
+    {
+      "lcp": 2828,
+      "cls": 0.0018003795922047808,
+      "width": 1920,
+      "bytes": 464428,
+      "gpu": null
+    }
+  ],
+  "errors": []
+}

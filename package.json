@@ -15,7 +15,8 @@
     "test": "vitest run",
     "seed": "tsx apps/api/reset.ts",
     "demo:reset": "tsx apps/api/reset.ts",
-    "e2e": "playwright test"
+    "e2e": "node --import tsx apps/web/src/ops/verify.mjs",
+    "verify:tour": "node --import tsx art/tour.mjs"
   },
   "dependencies": {
     "react": "19",

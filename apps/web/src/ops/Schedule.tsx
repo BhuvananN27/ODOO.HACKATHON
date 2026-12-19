@@ -105,7 +105,7 @@ export function Schedule() {
         : "agenda",
     ),
     [drag, setDrag] = useState(0);
-  const [query,search]=useState("")
+  const [query, search] = useState("");
   const daily = s.lessons
     .filter(
       (l: Row) =>
@@ -116,10 +116,21 @@ export function Schedule() {
   const upcoming = s.lessons
     .filter((l: Row) => l.status === "scheduled" && l.date !== date)
     .sort(sortLessons);
-  const needle=query.trim().toLowerCase()
-  const matches=(l:Row)=>!needle||[find(s.learners,l.learnerId)?.name,find(s.instructors,l.instructorId)?.name,find(s.vehicles,l.vehicleId)?.name,l.time,l.kind].join(" ").toLowerCase().includes(needle)
-  const visible=daily.filter(matches)
-  const scheduled=daily.filter((l:Row)=>l.status==="scheduled")
+  const needle = query.trim().toLowerCase();
+  const matches = (l: Row) =>
+    !needle ||
+    [
+      find(s.learners, l.learnerId)?.name,
+      find(s.instructors, l.instructorId)?.name,
+      find(s.vehicles, l.vehicleId)?.name,
+      l.time,
+      l.kind,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  const visible = daily.filter(matches);
+  const scheduled = daily.filter((l: Row) => l.status === "scheduled");
   const field = tab === "instructors" ? "instructorId" : "vehicleId";
   return (
     <>
@@ -145,18 +156,43 @@ export function Schedule() {
         )}
       </div>
       <DateStrip date={date} set={set} />
-      {staff && <div className="op-dispatch">
-        <div><span>Scheduled</span><b>{scheduled.length}</b></div>
-        <div><span>Completed</span><b>{daily.filter((l:Row)=>l.status==='completed').length}</b></div>
-        <div><span>Pick-ups</span><b>{scheduled.filter((l:Row)=>l.pickup).length}</b></div>
-        <div><span>Vehicles in use</span><b>{new Set(daily.filter(booked).map((l:Row)=>l.vehicleId)).size}</b></div>
-      </div>}
       {staff && (
-        <div className="op-bar"><Tabs
-          list={["instructors", "vehicles", "agenda"]}
-          value={tab}
-          set={setTab}
-        /><input aria-label="Filter day board" type="search" placeholder="Learner, instructor, vehicle or time" value={query} onChange={e=>search(e.target.value)}/></div>
+        <div className="op-dispatch">
+          <div>
+            <span>Scheduled</span>
+            <b>{scheduled.length}</b>
+          </div>
+          <div>
+            <span>Completed</span>
+            <b>{daily.filter((l: Row) => l.status === "completed").length}</b>
+          </div>
+          <div>
+            <span>Pick-ups</span>
+            <b>{scheduled.filter((l: Row) => l.pickup).length}</b>
+          </div>
+          <div>
+            <span>Vehicles in use</span>
+            <b>
+              {new Set(daily.filter(booked).map((l: Row) => l.vehicleId)).size}
+            </b>
+          </div>
+        </div>
+      )}
+      {staff && (
+        <div className="op-bar">
+          <Tabs
+            list={["instructors", "vehicles", "agenda"]}
+            value={tab}
+            set={setTab}
+          />
+          <input
+            aria-label="Filter day board"
+            type="search"
+            placeholder="Learner, instructor, vehicle or time"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
       )}
       {tab === "agenda" ? (
         <>
@@ -166,7 +202,13 @@ export function Schedule() {
           {visible.map((l: Row) => (
             <LessonRow key={l.id} l={l} />
           ))}
-          {!visible.length && <Empty>{needle?"No lessons match this filter.":"No lessons on this day."}</Empty>}
+          {!visible.length && (
+            <Empty>
+              {needle
+                ? "No lessons match this filter."
+                : "No lessons on this day."}
+            </Empty>
+          )}
           {!staff && upcoming.length > 0 && (
             <>
               <h3>Other scheduled lessons</h3>
@@ -179,7 +221,8 @@ export function Schedule() {
       ) : (
         <>
           <p>
-            {visible.filter(booked).length} lessons · Select a lesson to view or move it. Drag to check a new time.
+            {visible.filter(booked).length} lessons · Select a lesson to view or
+            move it. Drag to check a new time.
           </p>
           <div className="op-board" tabIndex={0}>
             <div className="op-line">
@@ -218,7 +261,14 @@ export function Schedule() {
                   setDrag(0);
                 }}
               >
-                <b>{r.name}{r.start&&<small>{r.start} – {r.end}</small>}</b>
+                <b>
+                  {r.name}
+                  {r.start && (
+                    <small>
+                      {r.start} – {r.end}
+                    </small>
+                  )}
+                </b>
                 {r.start && (
                   <i
                     style={{
