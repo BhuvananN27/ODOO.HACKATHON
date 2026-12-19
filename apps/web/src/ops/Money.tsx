@@ -28,7 +28,9 @@ export function Money() {
     .filter(
       (r) =>
         (tab === "all" || due(r) > 0) &&
-        (find(s.learners, r.learnerId)?.name + r.stream + r.id)
+        [find(s.learners, r.learnerId)?.name, r.stream, r.id]
+          .filter(Boolean)
+          .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase()),
     );

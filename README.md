@@ -37,3 +37,24 @@ The production client is in apps/web/dist. With the API running, use `npm.cmd ru
 See [research](CREATIVE_RESEARCH.md), [visual evidence](verification/), [quality log](QA_LOG.md), [measurements](PERF_LOG.md), [asset register](ASSETS.md), [API and data limits](apps/api/README.md) and [handoff](PROGRESS.md). The original problem is preserved in REQUIREMENTS.md. SPEC.md includes historical plans and targets.
 
 Optional accessibility smoke check with the local development server running — node art/access.mjs signs into a seeded demo account, opens the booking dialog without saving a lesson, and prints targeted axe findings. Use only with a synthetic school.
+
+## Role access and scope
+
+
+
+- `admin@firstgear.test` — full office operations
+- `owner@firstgear.test` — reports, payroll, share links, and full office access
+- `instructor@firstgear.test` — own lessons & learner handover assessments
+- `learner@firstgear.test` — personal schedule, practice tests, progress & invoices
+- `parent@firstgear.test` — read-only linked learner progress & invoices
+
+## Key Guarantees & Scope
+
+- **Non-WebGL access:** Public enquiry form, fleet garage list, and all role workflows operate fully without WebGL. Static WebP stills back the landing showcase on phones, reduced-motion, and software fallback paths.
+- **Database conflict enforcement:** `lesson_slots` enforces unique `(learner_id, slot_start)`, `(vehicle_id, slot_start)`, and `(instructor_id, slot_start)` quarter-hour rows inside immediate SQLite transactions.
+- **Local demo only:** Payment recording, RTO test confirmations, and outbox notifications are simulated locally. See [apps/api/contract.md](apps/api/contract.md), [apps/api/README.md](apps/api/README.md), and [DECISIONS.md](DECISIONS.md) for details.
+
+## Asset & Licence Notes
+
+- Fonts: local `@fontsource-variable` packages with licence texts under `apps/web/public/credits/`.
+- Vehicle GLBs: CC0 1.0 derivatives documented in [ASSETS-VEHICLES.md](ASSETS-VEHICLES.md).

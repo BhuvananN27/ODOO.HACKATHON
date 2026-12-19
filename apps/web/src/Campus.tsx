@@ -188,7 +188,7 @@ function campus() {
   for (let x of [8, 10, 22, 24]) k.tree(x, -10.4, 0.78);
   for (const x of [5.2, 17.8]) k.lamp(x, 1.27);
   for (const x of [-5, 26]) k.lamp(x, 21.41);
-  for (const [x, z] of stops) k.rod(x, 1.27, z, 0.068, 2.54, ink);
+  for (const [x, z] of stops) k.rod(x, 1.055, z, 0.068, 2.11, ink);
   for (let x of [-4.58, 27.18]) {
     k.rod(x, 1.82, 15, 0.078, 3.64, metal);
     b(x, 3, 15, 0.55, 1.4, 0.39, rubber);

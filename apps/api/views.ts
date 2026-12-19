@@ -246,10 +246,13 @@ export function report(s: School, range: string, to: string) {
     receivables: sum(
       s.invoices.filter((x) => !x.void).map((x) => x.total - x.paid),
     ),
-    byCourse: group(
-      (p) => courses[s.learners[p.learnerId - 1].courseId - 1].name,
+    byCourse: group((p) => {
+      const l = s.learners.find((x) => x.id === p.learnerId);
+      return courses.find((c) => c.id === l?.courseId)?.name ?? "Unknown";
+    }),
+    byStream: group(
+      (p) => s.invoices.find((x) => x.id === p.invoiceId)?.stream ?? "Unknown",
     ),
-    byStream: group((p) => s.invoices[p.invoiceId - 1].stream),
     byMethod: group((p) => p.method),
     passed: first.filter((t) => t.result === "Passed").length,
     firstAttempts: first.length,

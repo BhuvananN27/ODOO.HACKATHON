@@ -19,6 +19,7 @@ export type User = {
   role: Role;
   learnerId?: number;
   instructorId?: number;
+  approved?: boolean;
 };
 export type Account = User & { hash: string };
 export type Learner = {
@@ -50,6 +51,7 @@ export type Enquiry = {
   status: string;
   date: string;
   learnerId?: number;
+  userId?: number;
   followUp?: string;
 };
 export type Invoice = ReturnType<typeof bill> & {
@@ -119,6 +121,29 @@ export const defaults = {
   pass: 9,
   ready: 80,
   payLate: true,
+};
+export type Incident = {
+  id: number;
+  vehicleId: number;
+  lessonId?: number;
+  instructorId: number;
+  type: "breakdown" | "safety" | "delay";
+  severity: "urgent" | "normal";
+  reason: string;
+  location: string;
+  date: string;
+  time: string;
+  status: "open" | "acknowledged";
+};
+export type LeaveRequest = {
+  id: number;
+  instructorId: number;
+  from: string;
+  to: string;
+  reason: string;
+  date: string;
+  status: "pending" | "approved" | "declined";
+  affectedLessonIds: number[];
 };
 export type School = {
   config: typeof defaults;
@@ -219,6 +244,8 @@ export type School = {
   }[];
   reviews: { id: number; learnerId: number; note: string; date: string }[];
   quizzes: { id: number; learnerId: number; correct: number[] }[];
+  incidents?: Incident[];
+  leaveRequests?: LeaveRequest[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
@@ -227,6 +254,35 @@ export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
 }
 export function hash(password: string, salt = randomBytes(16).toString("hex")) {
   return salt + ":" + scryptSync(password, salt, 64).toString("hex");
+}
+export function emptySchool(): School {
+  return {
+    config: { ...defaults },
+    users: [],
+    learners: [],
+    enquiries: [],
+    vehicles: [],
+    instructors: [],
+    lessons: [],
+    leave: [],
+    documents: [],
+    attempts: [],
+    tests: [],
+    usage: [],
+    services: [],
+    fuel: [],
+    fines: [],
+    invoices: [],
+    payments: [],
+    breakdowns: [],
+    shares: [],
+    outbox: [],
+    audit: [],
+    reviews: [],
+    quizzes: [],
+    incidents: [],
+    leaveRequests: [],
+  };
 }
 export function seed(today = clock().today): School {
   const ago = (n: number) => days(today, -n);
@@ -254,6 +310,8 @@ export function seed(today = clock().today): School {
     audit: [],
     reviews: [],
     quizzes: [],
+    incidents: [],
+    leaveRequests: [],
   };
   const names = [
     "Meera Kulkarni",
