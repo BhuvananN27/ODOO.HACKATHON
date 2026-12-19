@@ -1,0 +1,60 @@
+{
+  "name": "firstgear",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"npm run api\" \"npm run web\"",
+    "web": "vite --config vite.config.ts",
+    "api": "tsx apps/api/server.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "seed": "tsx apps/api/reset.ts",
+    "demo:reset": "tsx apps/api/reset.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "react": "19",
+    "react-dom": "19",
+    "@react-three/fiber": "9.4.0",
+    "@react-three/drei": "10.7.7",
+    "three": "0.180.0",
+    "gsap": "3",
+    "@tanstack/react-query": "5",
+    "zustand": "5",
+    "lucide-react": "0.553.0",
+    "react-router-dom": "7",
+    "@fontsource-variable/inter-tight": "5",
+    "@fontsource-variable/bricolage-grotesque": "5",
+    "@fontsource-variable/jetbrains-mono": "5",
+    "fastify": "5",
+    "@fastify/cookie": "11",
+    "@fastify/rate-limit": "10",
+    "zod": "4",
+    "drizzle-orm": "0.44.7",
+    "better-sqlite3": "12"
+  },
+  "devDependencies": {
+    "vitest": "4",
+    "vite": "7",
+    "@vitejs/plugin-react": "5",
+    "tsx": "4",
+    "typescript": "5.9.3",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "@types/node": "24",
+    "@types/three": "0.180",
+    "@types/better-sqlite3": "7",
+    "@playwright/test": "1.56.1",
+    "concurrently": "9",
+    "@tailwindcss/vite": "4",
+    "tailwindcss": "4",
+    "prettier": "3",
+    "sharp": "0.34",
+    "@axe-core/playwright": "4"
+  }
+}

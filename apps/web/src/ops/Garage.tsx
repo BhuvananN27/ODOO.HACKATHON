@@ -1,0 +1,442 @@
+import { useState, lazy, Suspense } from "react";
+import { TriangleAlert, ArrowRight } from "lucide-react";
+import {
+  Action,
+  day,
+  find,
+  plus,
+  words,
+  useDesk,
+  LinkRow,
+  Empty,
+  Warning,
+  Tabs,
+  rupee,
+  dataOf,
+  type Row,
+} from "./elements";
+import { LessonRow } from "./Schedule";
+const Fleet = lazy(() => import("../Fleet"));
+const dates = ["rc", "insurance", "puc", "service"];
+function Recovery({ b }: { b: Row }) {
+  const { s, post, open } = useDesk();
+  return (
+    <section className="op-recovery" key={String(b.applied)}>
+      <div className="op-kicker">
+        {b.applied ? "Confirmed changes" : "Proposed changes"} ·{" "}
+        {b.items.length} affected
+      </div>
+      <h3>{b.reason}</h3>
+      {!b.items.length && <Empty>No lessons need reassignment.</Empty>}
+      {b.items.map((r: Row, i: number) => {
+        const l = find(s.lessons, r.lessonId)!;
+        return (
+          <article key={l.id} style={{ animationDelay: i * 75 + "ms" }}>
+            <strong>{find(s.learners, l.learnerId)?.name}</strong>
+            {r.vehicleId ? (
+              <>
+                <div className="op-move">
+                  {find(s.vehicles, b.vehicleId)?.name}
+                  <ArrowRight size={16} />
+                  {find(s.vehicles, r.vehicleId)?.name}
+                </div>
+                <p>
+                  {day(r.date)} · {r.time} ·{" "}
+                  {find(s.instructors, r.instructorId)?.name}
+                </p>
+              </>
+            ) : (
+              <>
+                <h3 className="op-alert">Unresolved</h3>
+                <p>{r.alternatives?.join(" · ")}</p>
+                <button onClick={() => open("lesson", l.id)}>
+                  View lesson
+                </button>
+              </>
+            )}
+            <small>{r.reasons.join(" · ")}</small>
+          </article>
+        );
+      })}
+      {!b.applied && b.items.length > 0 && (
+        <div className="op-stack">
+          <Action
+            click={() =>
+              void post(
+                "reassignments/" + b.id + "/apply",
+                {},
+                "Recovery applied · Messages queued",
+              )
+            }
+          >
+            Confirm reassignment
+          </Action>
+          <Action
+            primary={false}
+            click={() =>
+              void post(
+                "reassignments/" + b.id + "/refresh",
+                {},
+                "Proposal refreshed",
+              )
+            }
+          >
+            Refresh proposal
+          </Action>
+        </div>
+      )}
+    </section>
+  );
+}
+function DateField({
+  name = "date",
+  title = "Date",
+  value,
+}: {
+  name?: string;
+  title?: string;
+  value?: string;
+}) {
+  return (
+    <label>
+      {title}
+      <input type="date" name={name} defaultValue={value} required />
+    </label>
+  );
+}
+function Times({ usage = false }: { usage?: boolean }) {
+  return (
+    <div className="op-pair">
+      <label>
+        Time
+        <input type="time" name="time" required />
+      </label>
+      {usage && (
+        <label>
+          End
+          <input type="time" name="end" required />
+        </label>
+      )}
+    </div>
+  );
+}
+function Cost() {
+  return (
+    <label>
+      Cost (₹)
+      <input type="number" name="cost" min="0.01" step="0.01" required />
+    </label>
+  );
+}
+export function Garage() {
+  const { s, post, go } = useDesk();
+  const [id, set] = useState(7),
+    [view, mode] = useState("garage"),
+    [tab, change] = useState("overview");
+  const pick = (v: any) => {
+    set(Number(v));
+    change("overview");
+    if (matchMedia("(max-width:800px)").matches)
+      requestAnimationFrame(() =>
+        document
+          .querySelector(".op-garage .op-panel")
+          ?.scrollIntoView({ block: "start" }),
+      );
+  };
+  const v = find(s.vehicles, id)!;
+  const selected = (k: string): Row[] =>
+    s[k].filter((r: Row) => r.vehicleId === id).reverse();
+  const pending = selected("lessons")
+    .filter((l) => l.status === "scheduled")
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const latest = selected("breakdowns")[0],
+    broken = v.status === "broken_down";
+  const due = (r: Row) =>
+    dates
+      .filter((k) => r[k] <= plus(s.today, 30))
+      .map(words)
+      .join(" · ");
+  return (
+    <div className="op-garage">
+      <section>
+        <div className="op-bar">
+          <Tabs list={["garage", "list"]} value={view} set={mode} />
+          <label>
+            <select
+              aria-label="Select vehicle"
+              value={id}
+              onChange={(e) => pick(e.target.value)}
+            >
+              {s.vehicles.map((r: Row) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {view === "garage" ? (
+          <>
+            <div className="op-world">
+              <Suspense fallback={<p>Opening the workshop…</p>}>
+                <Fleet vehicles={s.vehicles} selected={id} onSelect={pick} />
+              </Suspense>
+            </div>
+            <div className="op-legend">
+              <span style={{ color: "#4ed5aa" }}>○ Operational</span>
+              <span>› Selected</span>
+              <span className="op-alert">! Unavailable</span>
+            </div>
+            <h3>Due within 30 days</h3>
+            {s.vehicles.filter(due).map((r: Row) => (
+              <LinkRow
+                key={r.id}
+                onClick={() => {
+                  pick(r.id);
+                  change("papers");
+                }}
+                extra={due(r)}
+              >
+                {r.name}
+              </LinkRow>
+            ))}
+          </>
+        ) : (
+          s.vehicles.map((r: Row) => (
+            <LinkRow
+              key={r.id}
+              onClick={() => pick(r.id)}
+              sub={r.plate + " · " + r.gearbox}
+              extra={words(r.status)}
+            >
+              {r.name}
+              {r.id === id ? " · Selected" : ""}
+            </LinkRow>
+          ))
+        )}
+      </section>
+      <section className="op-panel" key={id}>
+        <div className="op-kicker">
+          {v.plate} / {v.gearbox}
+        </div>
+        <div className="op-bar">
+          <h2>{v.name}</h2>
+          <strong className={broken ? "op-alert" : ""}>
+            {words(v.status)}
+          </strong>
+        </div>
+        <Tabs
+          list={["overview", "papers", "services", "fuel", "usage", "history"]}
+          set={change}
+          value={tab}
+        />
+        {tab === "overview" ? (
+          <>
+            {v.status === "operational" && (
+              <form
+                onSubmit={(e) =>
+                  void post(
+                    "vehicles/" + id + "/breakdown",
+                    dataOf(e),
+                    "Vehicle marked unavailable",
+                  )
+                }
+              >
+                <label>
+                  Breakdown reason
+                  <input name="reason" required defaultValue="Won’t start" />
+                </label>
+                <Action danger>
+                  <TriangleAlert size={16} />
+                  Report breakdown
+                </Action>
+              </form>
+            )}
+            {broken && latest && (
+              <>
+                <Recovery b={latest} />
+                {latest.applied && (
+                  <button onClick={() => go("outbox")}>View outbox →</button>
+                )}
+              </>
+            )}
+            <h3>Scheduled · {pending.length}</h3>
+            {pending.some(
+              (l) =>
+                l.date === s.today &&
+                l.time <= s.now &&
+                Number(s.now.slice(0, 2)) * 60 + Number(s.now.slice(-2)) <
+                  Number(l.time.slice(0, 2)) * 60 +
+                    Number(l.time.slice(-2)) +
+                    l.minutes,
+            ) && <div className="op-kicker">Lesson in progress</div>}
+            {pending.map((l) => (
+              <LessonRow l={l} key={l.id} />
+            ))}
+          </>
+        ) : tab === "papers" ? (
+          <form
+            onSubmit={(e) => {
+              const d = dataOf(e);
+              if (d.status === v.status) delete d.status;
+              void post("vehicles/" + id, d, "Vehicle details saved");
+            }}
+          >
+            <label>
+              Status
+              <select name="status" defaultValue={v.status}>
+                {[
+                  "operational",
+                  "in_garage",
+                  "retired",
+                  ...(broken ? ["broken_down"] : []),
+                ].map((k) => (
+                  <option value={k} key={k}>
+                    {words(k)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {dates.map((k) => (
+              <DateField
+                key={k}
+                name={k}
+                value={v[k]}
+                title={
+                  k === "service" ? "Service due" : k.toUpperCase() + " expiry"
+                }
+              />
+            ))}
+            <Action>Save vehicle</Action>
+          </form>
+        ) : tab === "history" ? (
+          <>
+            {!latest && <Empty>No breakdowns.</Empty>}
+            {selected("breakdowns").map((r) => (
+              <LinkRow
+                key={r.id}
+                sub={day(r.date, true)}
+                extra={r.items.length + " affected"}
+              >
+                {r.reason}
+              </LinkRow>
+            ))}
+          </>
+        ) : (
+          <>
+            <form
+              key={tab}
+              onSubmit={async (e) => {
+                const form = e.currentTarget,
+                  d = dataOf(e);
+                if ("cost" in d) d.cost = +d.cost;
+                if ("litres" in d) d.litres = +d.litres;
+                if (await post(tab, { ...d, vehicleId: id }, "Entry saved"))
+                  form.reset();
+              }}
+            >
+              <DateField value={s.today} />
+              {tab === "services" ? (
+                <>
+                  <label>
+                    Work completed
+                    <input name="note" required />
+                  </label>
+                  <DateField
+                    name="service"
+                    title="Next service"
+                    value={plus(s.today, 90)}
+                  />
+                </>
+              ) : tab === "fuel" ? (
+                <label>
+                  Litres
+                  <input
+                    name="litres"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                  />
+                </label>
+              ) : (
+                <>
+                  <Times usage />
+                  <label>
+                    Driver
+                    <input required name="driver" />
+                  </label>
+                </>
+              )}
+              {tab !== "usage" && <Cost />}
+              <Action>Save entry</Action>
+            </form>
+            {selected(tab).map((r) => (
+              <LinkRow
+                key={r.id}
+                sub={day(r.date, true)}
+                extra={r.driver ? r.time + " – " + r.end : rupee(r.cost)}
+              >
+                {r.note || r.driver || r.litres + " L"}
+              </LinkRow>
+            ))}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+export function Fines() {
+  const { s, post } = useDesk();
+  return (
+    <div className="op-columns">
+      <form
+        className="op-panel"
+        onSubmit={(e) => {
+          const d = dataOf(e);
+          void post(
+            "fines",
+            { ...d, cost: +d.cost, vehicleId: +d.vehicleId },
+            "Fine recorded",
+          );
+        }}
+      >
+        <h2>Find the driver</h2>
+        <p>
+          Check lesson records and non-lesson usage at the time of the fine.
+        </p>
+        <label>
+          Vehicle
+          <select name="vehicleId">
+            {s.vehicles.map((v: Row) => (
+              <option key={v.id} value={v.id}>
+                {v.name} · {v.plate}
+              </option>
+            ))}
+          </select>
+        </label>
+        <DateField value={s.today} />
+        <Times />
+        <Cost />
+        <Action>Trace fine</Action>
+      </form>
+      <section>
+        {[...s.fines].reverse().map((f) => (
+          <LinkRow
+            key={f.id}
+            sub={
+              day(f.date) +
+              " · " +
+              f.time +
+              " · " +
+              find(s.vehicles, f.vehicleId)?.name
+            }
+            extra={rupee(f.cost)}
+          >
+            {f.driver}
+          </LinkRow>
+        ))}
+      </section>
+    </div>
+  );
+}
