@@ -21,6 +21,7 @@ import { LessonRow } from "./Schedule";
 import { deadlineStatus } from "../../../../packages/shared/rules";
 const Fleet = lazy(() => import("../Fleet"));
 const dates = ["rc", "insurance", "puc", "service"];
+const papers = ["rc", "insurance", "puc"];
 function Recovery({ b }: { b: Row }) {
   const { s, post, open } = useDesk();
   return (
@@ -267,7 +268,7 @@ export function Garage({ focus }: { focus?: string } = {}) {
           }}>
             <div className="op-pair">
               <label>Registration number<input name="registration" required maxLength={20} /></label>
-              <label>Make<input name="make" required maxLength={60} /></label>
+              <label>Brand<input name="make" required maxLength={60} /></label>
             </div>
             <div className="op-pair">
               <label>Model<input name="model" required maxLength={60} /></label>
@@ -283,9 +284,7 @@ export function Garage({ focus }: { focus?: string } = {}) {
             </div>
             <div className="op-pair"><label>Model year<input name="model_year" type="number" min="1950" max={new Date().getFullYear()+1} /></label><label>Odometer<input name="odometer" type="number" min="0" /></label></div>
             <div className="op-pair"><DateField name="rc_expiry" title="Registration expiry" required={false} /><DateField name="insurance_expiry" title="Insurance expiry" required={false} /></div>
-            <div className="op-pair"><DateField name="pucc_expiry" title="PUCC expiry" required={false} /><DateField name="last_service" title="Last service date" required={false} /></div>
-            <DateField name="service_due" title="Next service due" required={false} />
-            <label>Status<select name="status"><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="inactive">Inactive</option></select></label>
+            <div className="op-pair"><DateField name="pucc_expiry" title="PUCC expiry" required={false} /><label>Status<select name="status"><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="breakdown">Breakdown</option><option value="inactive">Inactive</option></select></label></div>
             <label>Notes<textarea name="notes" maxLength={1000} /></label>
             <Action>Add to fleet</Action>
           </form>
@@ -353,7 +352,7 @@ export function Garage({ focus }: { focus?: string } = {}) {
             <h3>Vehicle information</h3>
             <div className="op-stats">
               <Stat label="Registration">{v.plate}</Stat>
-              <Stat label="Make / model">{v.make ? `${v.make} ${v.model ?? ""}` : "Not recorded"}</Stat>
+              <Stat label="Brand / model">{v.make ? `${v.make} ${v.model ?? ""}` : "Not recorded"}</Stat>
               <Stat label="Type / transmission">{words(v.type)} · {v.gearbox || "Not recorded"}</Stat>
               <Stat label="Fuel / colour">{v.fuelType ?? "Not recorded"} · {v.colour ?? "Not recorded"}</Stat>
               <Stat label="Year / odometer">{v.modelYear ?? "Not recorded"} · {v.odometer == null ? "Not recorded" : `${v.odometer.toLocaleString()} km`}</Stat>
@@ -438,13 +437,13 @@ export function Garage({ focus }: { focus?: string } = {}) {
               </select>
             </label>
             <label>Registration number<input name="registration" defaultValue={v.plate} required maxLength={20} /></label>
-            <div className="op-pair"><label>Make<input name="make" defaultValue={v.make ?? ""} required /></label><label>Model<input name="model" defaultValue={v.model ?? ""} required /></label></div>
+            <div className="op-pair"><label>Brand<input name="make" defaultValue={v.make ?? ""} required /></label><label>Model<input name="model" defaultValue={v.model ?? ""} required /></label></div>
             <label>Vehicle nickname<input name="name" defaultValue={v.name} /></label>
             <div className="op-pair"><label>Type<select name="type" defaultValue={v.type}><option value="car">Car</option><option value="scooter">Scooter</option><option value="other">Other</option></select></label><label>Transmission<select name="gearbox" defaultValue={v.gearbox}><option>Manual</option><option>Automatic</option></select></label></div>
             <div className="op-pair"><label>Fuel type<select name="fuelType" defaultValue={v.fuelType ?? "Petrol"}><option>Petrol</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label><label>Colour<input name="colour" defaultValue={v.colour ?? ""} /></label></div>
             <div className="op-pair"><label>Model year<input name="modelYear" type="number" defaultValue={v.modelYear ?? ""} /></label><label>Odometer<input name="odometer" type="number" min="0" defaultValue={v.odometer ?? ""} /></label></div>
             <label>Notes<textarea name="notes" defaultValue={v.notes ?? ""} maxLength={1000} /></label>
-            {dates.map((k) => (
+            {papers.map((k) => (
               <DateField
                 key={k}
                 name={k}
@@ -453,7 +452,6 @@ export function Garage({ focus }: { focus?: string } = {}) {
                 required={false}
               />
             ))}
-            <DateField name="lastService" title="Last service date" value={lastService} required={false} />
             <Action>Save vehicle</Action>
           </form>
         ) : tab === "history" ? (

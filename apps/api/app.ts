@@ -147,7 +147,8 @@ export async function createApp(path?: string, now = Date.now) {
         httpOnly: true,
         sameSite: "lax",
         secure: isHttps,
-        path: base,
+        // This session serves both /api/v1 and /api/admin routes.
+        path: "/api",
         maxAge: 43200,
       })
       .send({
@@ -266,7 +267,7 @@ export async function createApp(path?: string, now = Date.now) {
   app.post(base + "/logout", async (req, res) => {
     const key = req.unsignCookie(req.cookies.fg || "").value;
     if (key) sessions.delete(key);
-    return res.clearCookie("fg", { path: "/api" }).send({ ok: true });
+    return res.clearCookie("fg", { path: "/api" }).clearCookie("fg", { path: base }).send({ ok: true });
   });
   app.get(base + "/share/:token", async (req) => {
     const { token } = z.object({ token: z.string() }).parse(req.params);
@@ -290,7 +291,8 @@ export async function createApp(path?: string, now = Date.now) {
       const account = session && session.expiry > msNow
         ? school.read().users.find((x) => x.id === session.id)
         : undefined;
-      requireThat(account && ["admin", "owner"].includes(account.role), "Office access required", account ? 403 : 401);
+      requireThat(account, "Please sign in", 401);
+      requireThat(["admin", "owner"].includes(account.role), "Admin or owner access required", 403);
       const s = school.read();
       const c = clock(msNow);
       const route = req.url.split("?")[0].slice("/api/admin".length);
@@ -336,10 +338,10 @@ export async function createApp(path?: string, now = Date.now) {
           const invoicePayment = route.match(/^\/invoices\/(\d+)\/payments$/);
           const assignmentCreate = route.match(/^\/vehicles\/(\d+)\/assignments$/);
           if (route === "/vehicles" && req.method === "POST") {
-            const p = z.object({ registration: z.string().trim().min(3).max(20), make: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(60), display_name: z.string().trim().max(60).optional(), type: z.enum(["car", "scooter", "other"]), transmission: z.enum(["Manual", "Automatic"]).default("Manual"), fuel_type: z.enum(["Petrol", "Diesel", "Electric", "Hybrid"]).default("Petrol"), colour: z.string().trim().max(40).optional(), model_year: z.coerce.number().int().min(1950).max(new Date().getFullYear() + 1).optional(), odometer: z.coerce.number().nonnegative().optional(), status: z.enum(["available", "maintenance", "inactive"]).default("available"), notes: z.string().trim().max(1000).optional(), rc_expiry: z.iso.date().optional(), insurance_expiry: z.iso.date().optional(), pucc_expiry: z.iso.date().optional(), last_service: z.iso.date().optional(), service_due: z.iso.date().optional() }).parse(body);
+            const p = z.object({ registration: z.string().trim().min(3).max(20), make: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(60), display_name: z.string().trim().max(60).optional(), type: z.enum(["car", "scooter", "other"]), transmission: z.enum(["Manual", "Automatic"]).default("Manual"), fuel_type: z.enum(["Petrol", "Diesel", "Electric", "Hybrid"]).default("Petrol"), colour: z.string().trim().max(40).optional(), model_year: z.coerce.number().int().min(1950).max(new Date().getFullYear() + 1).optional(), odometer: z.coerce.number().nonnegative().optional(), status: z.enum(["available", "maintenance", "breakdown", "inactive"]).default("available"), notes: z.string().trim().max(1000).optional(), rc_expiry: z.iso.date().optional(), insurance_expiry: z.iso.date().optional(), pucc_expiry: z.iso.date().optional() }).parse(body);
             const plate = p.registration.toUpperCase().replace(/\s+/g, " ").trim();
             requireThat(!state.vehicles.some((x) => x.plate.toUpperCase().replace(/\s+/g, " ").trim() === plate), "Registration number already exists", 409);
-            const vehicle = add(state.vehicles, { name: p.display_name || `${p.make} ${p.model}`, plate, make: p.make, model: p.model, type: p.type, gearbox: p.transmission, fuelType: p.fuel_type, colour: p.colour, modelYear: p.model_year, odometer: p.odometer, status: p.status === "maintenance" ? "in_garage" : p.status === "inactive" ? "retired" : "operational", active: p.status !== "inactive", notes: p.notes, rc: p.rc_expiry || "", insurance: p.insurance_expiry || "", puc: p.pucc_expiry || "", lastService: p.last_service, service: p.service_due, createdAt: new Date(msNow).toISOString(), updatedAt: new Date(msNow).toISOString() });
+            const vehicle = add(state.vehicles, { name: p.display_name || `${p.make} ${p.model}`, plate, make: p.make, model: p.model, type: p.type, gearbox: p.transmission, fuelType: p.fuel_type, colour: p.colour, modelYear: p.model_year, odometer: p.odometer, status: p.status === "maintenance" ? "in_garage" : p.status === "breakdown" ? "broken_down" : p.status === "inactive" ? "retired" : "operational", active: p.status !== "inactive", notes: p.notes, rc: p.rc_expiry || "", insurance: p.insurance_expiry || "", puc: p.pucc_expiry || "", createdAt: new Date(msNow).toISOString(), updatedAt: new Date(msNow).toISOString() });
             state.vehicleHistory.push({ id: state.vehicleHistory.reduce((n, h) => Math.max(n, h.id), 0) + 1, vehicleId: vehicle.id, date: c.today, time: c.now, actorId: actor.id, action: "registered", detail: `Vehicle ${plate} added to fleet` });
             result = vehicle;
           } else if (assignmentCreate && req.method === "POST") {
