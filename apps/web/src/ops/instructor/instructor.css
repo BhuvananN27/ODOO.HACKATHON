@@ -1,9 +1,73 @@
 /* =====================================================================
-   FirstGear Instructor Portal — Dual-Theme Tactile Components
-   Inherits all color tokens (`--t-*`) from `tactile.css`:
-   - Default (Dark mode): Original FirstGear asphalt / sodium palette
-   - Light mode (`data-theme="light"`): White / stone / matte-black / orange
+   FirstGear Instructor Portal — Dark Tactile Components
+   Inherits the shared color tokens (`--t-*`) from `tactile.css` and
+   pins instructor pages to the Owner portal's dark palette.
    ===================================================================== */
+
+/* Instructor workspace follows the Owner portal's shared dark palette. */
+.op.op-instructor.op-tactile {
+  --t-bg: #0b0d0f;
+  --t-aside: #14171c;
+  --t-surface: #14171c;
+  --t-surface-2: #191d23;
+  --t-surface-hover: #232830;
+  --t-border: #30343a;
+  --t-border-soft: #262b31;
+  --t-ink: #f5f3ef;
+  --t-muted: #aeb5bd;
+  --t-subtle: #858d96;
+  --t-accent: #f5a623;
+  --t-accent-hi: #ffb84d;
+  --t-accent-soft: rgb(245 166 35 / 0.14);
+  --t-accent-ink: #0b0d0f;
+  --t-accent-pill-ink: #0b0d0f;
+  --t-cta-shadow: 0 12px 28px rgb(245 166 35 / 0.2);
+  --t-accent-circle-bg: #0b0d0f;
+  --t-accent-circle-ink: #f5a623;
+  --t-dark-card: #191d23;
+  --t-dark-card-hover: #232830;
+  --t-dark-card-border: #30343a;
+  --t-dark-card-ink: #f5f3ef;
+  --t-dark-card-muted: #aeb5bd;
+  --t-active-pill-bg: #f5a623;
+  --t-active-pill-ink: #0b0d0f;
+  --t-ico-bg: #191d23;
+  --t-bar-track: #30343a;
+  --t-profile-active-bg: #f5a623;
+  --t-profile-active-ink: #0b0d0f;
+  --t-sheet-bg: #14171c;
+  --t-toast-bg: #191d23;
+  --t-input-bg: #191d23;
+  --t-switch-track: #232830;
+  --t-month-scheme: dark;
+  --t-map-bg: #14171c;
+  --t-map-cta-bg: #f5f3ef;
+  --t-map-cta-ink: #0b0d0f;
+}
+
+.op.op-instructor {
+  color-scheme: dark;
+  scrollbar-color: #454b53 #14171c;
+}
+
+.op.op-instructor ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.op.op-instructor ::-webkit-scrollbar-track {
+  background: #14171c;
+}
+
+.op.op-instructor ::-webkit-scrollbar-thumb {
+  background: #454b53;
+  border: 2px solid #14171c;
+  border-radius: 999px;
+}
+
+.op.op-instructor ::-webkit-scrollbar-thumb:hover {
+  background: #626a74;
+}
 
 .fg-inst {
   display: grid;

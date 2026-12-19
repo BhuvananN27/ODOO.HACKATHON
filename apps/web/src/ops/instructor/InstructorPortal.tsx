@@ -19,7 +19,6 @@ import {
   ShieldAlert,
   Sparkles,
   Star,
-  Sun,
   User,
   UserCheck,
   Users,
@@ -661,7 +660,7 @@ function HandoverSheet({
 }
 
 export function InstructorPortal({ view }: { view: string }) {
-  const { s, me, post, go, notify, theme, setTheme } = useDesk();
+  const { s, me, post, go, notify } = useDesk();
   const qc = useQueryClient();
 
   const [date, setDate] = useState<string>(s.today);
@@ -1838,37 +1837,15 @@ export function InstructorPortal({ view }: { view: string }) {
               <ChevronRight size={17} color="#8a8883" />
             </button>
 
-            <div className="fg-inst-setting-row">
+            <div className="fg-inst-setting-row fg-inst-appearance">
               <div className="fg-inst-setting-left">
                 <span className="fg-inst-setting-ico">
-                  {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+                  <Moon size={18} />
                 </span>
                 <div>
                   <strong>Appearance</strong>
-                  <small>
-                    {theme === "dark" ? "Dark mode (default)" : "Light mode"}
-                  </small>
+                  <small>Dark theme</small>
                 </div>
-              </div>
-              <div
-                className="fg-t-theme-switch"
-                role="group"
-                aria-label="Theme mode"
-              >
-                <button
-                  type="button"
-                  aria-pressed={theme === "dark"}
-                  onClick={() => setTheme("dark")}
-                >
-                  <Moon size={13} /> Dark
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={theme === "light"}
-                  onClick={() => setTheme("light")}
-                >
-                  <Sun size={13} /> Light
-                </button>
               </div>
             </div>
 

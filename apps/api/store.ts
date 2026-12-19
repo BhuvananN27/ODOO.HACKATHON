@@ -30,6 +30,8 @@ export function store(path = "data/school.sqlite", today?: string) {
     if (state) {
       state.vehicleAssignments ??= [];
       state.vehicleHistory ??= [];
+      state.registrationRequests ??= [];
+      state.registrationInvites ??= [];
     }
     return state;
   };
