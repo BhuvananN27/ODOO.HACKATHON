@@ -21,6 +21,7 @@ import {
   UserRoundCheck,
   ShieldAlert,
   UserPlus,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -40,8 +41,10 @@ import { Garage, Fines, RemoveVehicleDialog } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
 import { OfficerPortal } from "./officer/OfficerPortal";
+import { UserPortal } from "./user/UserPortal";
 import { OwnerOverview } from "./Owner";
 import "./ops.css";
+import "./tactile.css";
 const staff = {
   schedule: ["Day board", CalendarRange],
   enquiries: ["Enquiries", Contact],
@@ -60,9 +63,10 @@ const staff = {
   audit: ["Audit log", ClipboardList],
 };
 const personal = {
-  home: ["My road", Route],
-  schedule: ["Lessons", CalendarRange],
+  home: ["Home", Route],
+  schedule: ["My Trips", CalendarRange],
   billing: ["Invoices", Wallet],
+  profile: ["Profile", User],
 };
 const nav: Record<string, Record<string, any>> = {
   admin: { overview: ["Overview", ChartNoAxesCombined], ...staff },
@@ -72,8 +76,14 @@ const nav: Record<string, Record<string, any>> = {
     payroll: ["Payroll", Clock3],
     ...staff,
   },
-  parent: { ...personal, home: ["Progress", Route] },
-  learner: { ...personal, practice: ["Practice test", BookOpen] },
+  parent: { ...personal },
+  learner: {
+    home: personal.home,
+    schedule: personal.schedule,
+    practice: ["Practice test", BookOpen],
+    billing: personal.billing,
+    profile: personal.profile,
+  },
   instructor: {
     schedule: ["My shift", CalendarRange],
     learners: ["Learners & skills", Users],
@@ -603,7 +613,22 @@ export default function Ops() {
     [toast, notify] = useState(""),
     [menu, setMenu] = useState(false),
     [busy, setBusy] = useState(false),
-    [modal, show] = useState<Row | null>(null);
+    [modal, show] = useState<Row | null>(null),
+    [theme, setThemeState] = useState<"dark" | "light">(() => {
+      try {
+        return localStorage.getItem("fg-theme") === "light" ? "light" : "dark";
+      } catch {
+        return "dark";
+      }
+    });
+  const setTheme = (next: "dark" | "light") => {
+    setThemeState(next);
+    try {
+      localStorage.setItem("fg-theme", next);
+    } catch {
+      // Ignore storage errors (e.g. private browsing)
+    }
+  };
   const client = useQueryClient();
   const shared = route.startsWith("share/");
   const auth = useQuery({
@@ -760,9 +785,32 @@ export default function Ops() {
     )[modal?.kind];
   return (
     <Desk.Provider
-      value={{ s, me, error, open, close, modal, post, go: (r) => go(r, me?.role === "owner"), busy, notify }}
+      value={{
+        s,
+        me,
+        error,
+        open,
+        close,
+        modal,
+        post,
+        go: (r) => go(r, me?.role === "owner"),
+        busy,
+        notify,
+        theme,
+        setTheme,
+      }}
     >
-      <div className={"op" + (me?.role === "instructor" ? " op-instructor" : "")}>
+      <div
+        data-theme={theme}
+        className={
+          "op" +
+          (me?.role === "instructor"
+            ? " op-instructor op-tactile"
+            : me?.role === "learner" || me?.role === "parent"
+              ? " op-tactile"
+              : "")
+        }
+      >
         {shared ? (
           <main className="op-public">
             <Wordmark />
@@ -909,11 +957,26 @@ export default function Ops() {
                 <>
                   <div className="op-header">
                     <h1>{links[key]?.[0]}</h1>
-                    <span>{day(s.today, true)} · IST</span>
+                    <div className="op-header-right">
+                      <span>{day(s.today, true)} · IST</span>
+                      <span className="op-avatar-chip" aria-label={`Signed in as ${me.name}`}>
+                        <span className="op-avatar-dot">
+                          {String(me.name || "FG")
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w: string) => w[0]?.toUpperCase() ?? "")
+                            .join("")}
+                        </span>
+                        <span>{String(me.name || "").split(/\s+/)[0]}</span>
+                      </span>
+                    </div>
                   </div>
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />
+                  ) : me.role === "learner" || me.role === "parent" ? (
+                    <UserPortal key={key} view={key} />
                   ) : me.role === "officer" &&
                     ["overview", "enquiries", "kyc", "licences"].includes(
                       key,

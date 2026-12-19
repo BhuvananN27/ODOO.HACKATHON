@@ -58,6 +58,19 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 - Build duration: **8.30s** (`2,326` modules)
 - Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
   - `Ops-Bi7d0JLQ.css`: `17.13 kB` (`4.15 kB` gzip) — up from `11.35 kB` (`3.14 kB` gzip)
+
+## 2026-12-19 Post-Tactile UI & Leaflet Build (`npm run build`, Vite v7.3.8)
+- Build duration: **6.53s** (2,339 modules; before final 1-line `right: 134px` CSS tweak)
+- Bundle outputs (`apps/web/dist/assets/`):
+  - `Ops-BmDwNJFf.css`: `73.21 kB` (`17.99 kB` gzip) — includes Leaflet stylesheet + shared tactile tokens
+  - `Ops-BkCNBWMG.js`: `318.67 kB` (`90.51 kB` gzip) — includes `leaflet` `1.9.4`, `LiveRouteMap`, and `UserPortal` (lazy-loaded on `#/` desk routes only; landing bundle unaffected at `395.07 kB` / `133.56 kB` gzip)
+  - `Vehicle-BnnZhZH2.js`: `1,006.09 kB` (`279.72 kB` gzip) — pre-existing lazy Three.js/R3F chunk warning
+
+## 2026-12-19 Post-Dual-Theme Build (`npm run build`, Vite v7.3.8)
+- Build duration: **5.93s** (2,339 modules)
+- Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
+  - `Ops-DaB_YZNc.css`: `74.56 kB` (`18.08 kB` gzip)
+  - `Ops-C9vt0bn3.js`: `324.72 kB` (`91.88 kB` gzip)
   - `Ops-tOEazw27.js`: `91.23 kB` (`27.95 kB` gzip) — up from `63.48 kB` (`20.54 kB` gzip)
   - `index-B27II6qB.js`: `381.16 kB` (`129.24 kB` gzip) — unchanged
   - `Vehicle-ByZ9L3uY.js`: `1,000.27 kB` (`277.21 kB` gzip) — unchanged
