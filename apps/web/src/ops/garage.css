@@ -1,0 +1,626 @@
+/* The bay plan uses road paint, wheel stops and compact silhouette markers.
+    Colour reinforces the labelled state; selection also has a double line. */
+.op.os .garage .bay-camera {
+  display: flex;
+  position: absolute;
+  inset: 8px 8px auto;
+  gap: 6px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.op.os .garage .bay-camera div {
+  display: flex;
+  gap: 3px;
+}
+.op.os .garage .bay-camera button {
+  pointer-events: auto;
+  background: #102938ed;
+  color: #fff9ee;
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 14px;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: 7px;
+  border: 1px solid #a9bbc966;
+}
+.op.os .garage .bay-camera button:hover {
+  background: #26475c;
+}
+.op.os .garage {
+  --bay-asphalt: #18394a;
+  --bay-amber: #ffce67;
+  --bay-green: #256b50;
+  --bay-record: #17455a;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  container: garage / inline-size;
+}
+.op.os[data-theme="dark"] .garage {
+  --bay-green: #89ddbb;
+}
+.op.os
+  .garage
+  :is(.bay-heading, .bay-toolbar, .bay-actions, .bay-identity, .bay-key) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.op.os .garage .bay-toolbar {
+  margin-bottom: 20px;
+}
+.op.os .garage .bay-toolbar .op-tabs {
+  margin: 0 auto 0 0;
+  padding: 0;
+}
+.op.os .garage .bay-picker {
+  max-width: min(290px, 100%);
+  width: 100%;
+  font-weight: 600;
+}
+.op.os .garage .op-garage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(364px, 1fr);
+  gap: clamp(18px, 2.4vw, 34px);
+  align-items: start;
+}
+.op.os .garage .op-garage > *,
+.op.os .garage .bay-toolbar > * {
+  min-width: 0;
+}
+.op.os .garage .op-world {
+  position: relative;
+  overflow: hidden;
+  background: var(--bay-asphalt);
+  border: none;
+  height: clamp(375px, 34vw, 548px);
+  border-radius: 12px;
+}
+.op.os .garage .op-bays {
+  height: 100%;
+  overflow: auto;
+  gap: 14px 0;
+  background: linear-gradient(130deg, #376577, #12354e 64%, #153144);
+  border: 1px solid #365365;
+  padding: clamp(15px, 2.2vw, 34px);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(93px, 1fr);
+}
+.op.os .garage .op-bays button {
+  position: relative;
+  flex-flow: row wrap;
+  align-content: flex-end;
+  color: #f4f5e8;
+  background: transparent;
+  font: 600 13px var(--display);
+  border: 0;
+  border-radius: 0;
+  border-top: 2px solid #a0b6bc80;
+  border-left: 2px solid #a0b6bc80;
+  gap: 3px;
+  padding: 9px 2px;
+  letter-spacing: 0;
+}
+.op.os .garage .op-bays button:nth-child(6n),
+.op.os .garage .op-bays button:last-child {
+  border-right: 2px solid #a0b6bc80;
+}
+.op.os .garage .op-bays button:before {
+  content: "";
+  position: absolute;
+  inset: 4px 26% auto;
+  height: 4px;
+  background: repeating-linear-gradient(-55deg, #173247 0 4px, #9faeb6 4px 8px);
+}
+.op.os .garage .op-bays button:hover {
+  background: #ffffff24;
+}
+.op.os .garage .op-bays button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+}
+.op.os .garage .op-bays button svg {
+  height: calc(100% - 23px);
+  max-height: 118px;
+  max-width: 74px;
+  flex-basis: 100%;
+  width: 100%;
+  padding-top: 3px;
+  transition: transform 0.2s var(--ease-out);
+  filter: drop-shadow(2px 5px 3px #081c27ad);
+}
+.op.os .garage .op-bays button span {
+  max-width: 95%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op.os .garage .op-bays button:hover svg {
+  transform: translateY(-3px);
+}
+.op.os .garage .op-bays button[aria-pressed="true"] {
+  outline: 2px solid var(--bay-amber);
+  outline-offset: -2px;
+  color: var(--bay-amber);
+  background: #fff2af18;
+}
+.op.os .garage .op-bays button.fault {
+  background: #6a3d3c;
+  color: #ffc2ab;
+}
+.op.os .garage .op-bays button.transfer {
+  background: #295779;
+  color: #c4eaff;
+}
+.op.os .garage .bay-key {
+  gap: 12px;
+  justify-content: flex-start;
+  margin: 13px 0 24px;
+  color: var(--low);
+  font-size: 13px;
+}
+.op.os .garage .bay-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.op.os .garage .bay-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--bay-green);
+}
+.op.os .garage .bay-key span:nth-child(2) i {
+  background: #e39a0e;
+}
+.op.os .garage .bay-key span:nth-child(3) i {
+  background: #cd4629;
+}
+.op.os .garage .bay-key span:nth-child(4) i {
+  background: #4784a5;
+}
+.op.os .garage .bay-record {
+  scroll-margin-top: 80px;
+  padding: 0;
+  overflow: clip;
+  background: var(--panel);
+  border: var(--line);
+  border-radius: 12px;
+}
+.op.os .garage .bay-identity {
+  padding: 22px;
+  background: var(--bay-record);
+  color: white;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  animation: bayArrival 0.25s var(--ease-out);
+}
+.op.os .garage .bay-identity:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 180px;
+  height: 145%;
+  left: 18%;
+  top: 0;
+  transform: skewX(-25deg);
+  background: linear-gradient(
+    90deg,
+    #ffffff0c 65%,
+    transparent 65% 74%,
+    #ffffff0c 74% 83%,
+    transparent 83% 90%,
+    #ffffff0c 90%
+  );
+}
+.op.os .garage .bay-identity h2 {
+  color: #fff;
+  margin: 0 0 5px;
+  font-size: 29px;
+}
+.op.os .garage .bay-identity span,
+.op.os .garage .bay-identity small {
+  color: #dfefed;
+  font-size: 14px;
+}
+.op.os .garage .bay-identity small {
+  display: block;
+  text-align: right;
+  margin: 5px 0 0;
+}
+.op.os .garage .bay-identity b {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: #fff9e8;
+  color: #113042;
+  border-left: 7px solid #eaa33b;
+  font: 700 13px var(--mono);
+}
+.op.os .garage .bay-record > .op-tabs {
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 0 12px;
+  border-bottom: var(--line);
+  justify-content: space-between;
+}
+.op.os .garage .bay-record > .op-tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--low);
+  font-size: 14px;
+  padding-inline: 5px;
+  flex-shrink: 0;
+}
+.op.os .garage .bay-record > .op-tabs button[aria-pressed="true"] {
+  color: var(--tone);
+  border-color: var(--tone);
+}
+.op.os .garage .bay-record > .op-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.op.os .garage .bay-detail {
+  padding: 18px 21px;
+  animation: bayArrival 0.22s var(--ease-out);
+}
+.op.os .garage .bay-detail > .op-item {
+  max-width: 100%;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.op.os .garage .bay-detail > .op-item > div {
+  flex: 1;
+  min-width: min(146px, 100%);
+}
+.op.os .garage .bay-detail .op-item small {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.op.os .garage .bay-detail > .bay-heading,
+.op.os .garage .bay-deadlines .bay-heading {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.op.os .garage .bay-heading h3,
+.op.os .garage .bay-detail > h3:first-child,
+.op.os .garage .bay-queue > h3:first-child {
+  margin: 0;
+  font-size: 19px;
+}
+.op.os .garage .bay-heading button:not(.op-hot) {
+  color: var(--tone);
+  border: 0;
+  background: none;
+  padding: 4px;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 38px;
+}
+.op.os .garage .bay-fault {
+  display: grid;
+  grid-template-columns: minmax(105px, 1fr) auto;
+  padding: 18px 0;
+  gap: 10px;
+  align-items: end;
+  border-top: var(--line);
+  border-bottom: var(--line);
+}
+.op.os .garage .bay-fault .op-danger {
+  gap: 6px;
+  font-size: 14px;
+  min-height: 44px;
+}
+.op.os .garage .bay-fault small {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.op.os .garage .bay-specs div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+}
+.op.os .garage .bay-specs dt {
+  color: var(--low);
+}
+.op.os .garage .bay-specs dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.op.os .garage .bay-detail summary {
+  font-size: 15px;
+}
+.op.os .garage :is(.bay-due, .bay-row) {
+  max-width: none;
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 14px;
+  grid-template-columns: 1fr auto auto;
+  padding: 14px 4px;
+  background: none;
+  border: none;
+  border-top: var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.op.os .garage .bay-due:hover,
+.op.os .garage .bay-row:hover {
+  background: var(--soft);
+}
+.op.os .garage :is(.bay-due, .bay-row) small {
+  display: block;
+  font-size: 13px;
+  color: var(--low);
+  margin-top: 3px;
+}
+.op.os .garage .bay-due span:nth-child(2) {
+  text-align: right;
+  font-weight: 600;
+}
+.op.os .garage .bay-due [data-late="true"],
+.op.os .garage .bay-row [data-alert="true"] {
+  color: var(--danger);
+}
+.op.os .garage .bay-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.op.os .garage .bay-filters :is(input, select) {
+  width: 100%;
+  border-radius: 6px;
+  font-size: 15px;
+}
+.op.os .garage .bay-total {
+  margin: 16px 0 10px;
+  color: var(--low);
+  font-size: 14px;
+}
+.op.os .garage .bay-scroll {
+  max-height: 65dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.op.os .garage .bay-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 9px;
+  padding-inline: 12px;
+}
+.op.os .garage .bay-row:focus-visible {
+  outline-offset: -3px;
+}
+.op.os .garage .bay-row[aria-pressed="true"] {
+  box-shadow: inset 4px 0 var(--tone);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tone) 7%, var(--panel));
+}
+.op.os .garage .bay-row > span:last-child {
+  text-align: right;
+}
+.op.os .garage .bay-register,
+.op.os .garage .bay-recovery,
+.op.os .garage .bay-report {
+  background: var(--panel);
+  border: var(--line);
+  border-radius: 12px;
+  padding: clamp(16px, 2vw, 28px);
+  margin: 0 0 24px;
+}
+.op.os .garage .bay-register {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.op.os .garage .bay-register h2 {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.op.os .garage .bay-report {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.op.os .garage .bay-report img {
+  max-width: 100%;
+  max-height: 140px;
+}
+.op.os .garage .bay-actions {
+  justify-content: flex-end;
+  align-items: end;
+  margin: 0;
+}
+.op.os .garage .bay-recovery {
+  scroll-margin-top: 76px;
+  border-top: 4px solid #da8e28;
+}
+.op.os .garage .bay-recovery[data-applied="true"] {
+  border-top-color: var(--bay-green);
+}
+.op.os .garage .bay-recovery h2 {
+  font-size: 28px;
+  margin: 5px 0;
+}
+.op.os .garage .bay-count {
+  font-size: 16px;
+}
+.op.os .garage .bay-count b {
+  font: 650 22px var(--display);
+}
+.op.os .garage .bay-changes {
+  margin: 18px 0;
+  border-bottom: var(--line);
+}
+.op.os .garage .bay-changes article {
+  display: grid;
+  grid-template-columns: 1.16fr 1fr 18px 1fr 1.58fr auto;
+  gap: 15px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: var(--line);
+  font-size: 15px;
+  animation: bayArrival 0.23s var(--ease-out) backwards;
+}
+.op.os .garage .bay-changes article > svg {
+  color: var(--tone);
+}
+.op.os .garage .bay-changes small {
+  display: block;
+  font-size: 13px;
+  margin: 2px 0;
+  color: var(--low);
+}
+.op.os .garage .bay-changes article > button {
+  font-size: 14px;
+  padding: 7px 10px;
+}
+.op.os .garage .bay-destination {
+  color: var(--ink);
+}
+.op.os .garage .bay-recovery[data-applied="true"] .bay-destination {
+  color: var(--bay-green);
+  animation: bayHandover 0.45s var(--ease-out) both;
+}
+.op.os .garage .bay-changes article[data-missing="true"] .bay-destination b {
+  color: var(--danger);
+}
+.op.os .garage .bay-reasons {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--low);
+}
+.op.os .garage .bay-fines {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(330px, 0.8fr) 1fr;
+  gap: clamp(20px, 3vw, 40px);
+}
+.op.os .garage .bay-fines form {
+  margin: 0;
+}
+.op.os .garage .bay-fines h2 {
+  font-size: 25px;
+  margin: 0 0 8px;
+}
+.op.os .garage .bay-result {
+  border-left: 3px solid var(--bay-green);
+  padding-left: 12px;
+}
+@keyframes bayHandover {
+  from {
+    opacity: 0.2;
+    transform: translateX(-20px);
+  }
+}
+@keyframes bayArrival {
+  from {
+    opacity: 0.2;
+    transform: translateY(5px);
+  }
+}
+@container garage (max-width:870px) {
+  .op.os .garage .op-garage,
+  .op.os .garage .bay-register {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op.os .garage .bay-changes article {
+    grid-template-columns: 1fr 18px 1fr;
+    gap: 9px;
+  }
+  .op.os .garage .bay-changes article > div:first-child,
+  .op.os .garage .bay-changes article > .bay-reasons,
+  .op.os .garage .bay-changes article > button {
+    grid-column: 1/-1;
+  }
+  .op.os .garage .bay-changes article > div:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .op.os .garage .bay-scroll {
+    max-height: 40dvh;
+  }
+}
+@container garage (max-width:665px) {
+  .op.os .garage .bay-fines {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op.os .garage .bay-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .op.os .garage .bay-toolbar .op-tabs {
+    grid-column: 1/-1;
+  }
+  .op.os .garage .bay-toolbar > button {
+    font-size: 14px;
+    gap: 5px;
+    padding-inline: 10px;
+  }
+  .op.os .garage .op-world {
+    height: 315px;
+  }
+  .op.os .garage .op-bays {
+    padding: 9px;
+    gap: 8px 0;
+  }
+  .op.os .garage .op-bays button {
+    font-size: 12px;
+    padding: 8px 1px 4px;
+  }
+  .op.os .garage .bay-detail {
+    padding: 15px;
+  }
+  .op.os .garage .bay-key {
+    gap: 8px;
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+  .op.os .garage .bay-identity {
+    padding: 16px;
+  }
+  .op.os .garage .bay-heading h3 {
+    font-size: 18px;
+  }
+  .op.os .garage .bay-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .op.os .garage .bay-row span:nth-child(2) {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .op.os .garage .bay-filters input {
+    grid-column: 1/-1;
+  }
+}
+@container garage (max-width:390px) {
+  .op.os .garage .bay-fault {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op.os .garage .bay-register .op-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op.os .garage * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

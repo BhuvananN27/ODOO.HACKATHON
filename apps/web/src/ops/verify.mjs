@@ -84,7 +84,7 @@ try {
       ]) {
         await jump(p, r);
         if (r === "accounts") {
-          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
           if (w <= 1100) await btn(p, "Navigation").click();
           await p.locator('.op nav a[aria-current="page"]').getByText("Accounts").waitFor();
           if (w <= 1100) await btn(p, "Navigation").click();
@@ -137,6 +137,7 @@ try {
         await p.locator("input[type=search]").fill("Mira Example");
         await p.locator("main .op-item").first().click();
         await snap(p, "invoice");
+        await btn(p, "Review payment").click();
         await btn(p, "Record payment").click();
         await p.locator(".op-print").getByText(/UPI/).waitFor();
         await p.keyboard.press("Escape");
@@ -150,13 +151,13 @@ try {
         if (role === "Owner") {
           if (w <= 1100) await btn(p, "Navigation").click();
           await p.locator('.op nav a').getByText("Accounts", { exact: true }).click();
-          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
           const currentHash = await p.evaluate(() => location.hash);
           if (!currentHash.includes("/admin/accounts")) throw new Error("Accounts link did not route to #/admin/accounts: " + currentHash);
           await p.reload();
-          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
           await p.goto(start + "#/admin/accounts");
-          await p.getByRole("heading", { name: /Database accounts/ }).waitFor();
+          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
         }
         if (role === "Instructor") {
           await jump(p, "learners");

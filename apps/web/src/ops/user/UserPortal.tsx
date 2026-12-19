@@ -2,35 +2,24 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  Award,
-  Bell,
   BookOpen,
   CalendarPlus,
   Car,
-  ChevronLeft,
+  Check,
   ChevronRight,
-  Clock3,
   FileText,
-  Home,
   IdCard,
-  LogOut,
   MapPin,
   Moon,
   Navigation,
-  Plus,
-  Route,
-  Sparkles,
-  Star,
   Sun,
-  User,
-  UserCheck,
+  UserRound,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   Action,
   Empty,
-  LinkRow,
-  Tabs,
   api,
   dataOf,
   day,
@@ -44,1506 +33,868 @@ import {
 import { Money } from "../Money";
 import { Quiz } from "../People";
 import { LiveRouteMap } from "../LiveRouteMap";
+import { CourseRoad } from "./CourseRoad";
+import "./journey.css";
 
-const clockStr = (n: number) =>
-  [Math.floor(n / 60), n % 60]
-    .map((p) => String(p).padStart(2, "0"))
+const mins = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3, 5);
+const end = (lesson: Row) => {
+  const total = mins(lesson.time) + lesson.minutes;
+  return [Math.floor(total / 60), total % 60]
+    .map((n) => String(n).padStart(2, "0"))
     .join(":");
-const mins = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+};
+const when = (lesson: Row) => lesson.date + lesson.time;
+const statusOf = (lesson: Row) =>
+  lesson.status === "late" ? "Late cancellation" : words(lesson.status);
+const place = (lesson: Row, learner: Row) =>
+  lesson.kind === "test"
+    ? "FirstGear Academy → Pune RTO"
+    : lesson.pickup
+      ? `Pick-up · ${learner.address || "Confirm address with school"}`
+      : "Meet at FirstGear Academy";
+const docs = ["ID", "Photo", "Address", "Signature"];
+const missed = (l: Row) => ["cancelled", "late", "absent"].includes(l.status);
+const documentCount = (s: Row) =>
+  docs.filter((kind) => s.documents.some((d: Row) => d.kind === kind)).length;
+const courseLessons = (lessons: Row[]) =>
+  lessons.filter((l) => l.kind === "course" && l.status !== "cancelled");
 
-const CORE_SKILLS = [
-  "Steering",
-  "Clutch control",
-  "Braking",
-  "Gear changes",
-  "Reverse parking",
-  "Hill start",
-];
-
-function initialsOf(name: string) {
-  const parts = String(name || "FG")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? ""))
-    .toUpperCase()
-    .slice(0, 2);
-}
-
-function greetingOf(nowHHMM: string) {
-  const h = Number(String(nowHHMM || "09:00").slice(0, 2));
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
-
-function routeLabelOf(l: Row, learner: Row) {
-  if (l.kind === "test") return "Academy → Pune RTO";
-  if (l.pickup) {
-    const area = String(learner.address || "Home").split(",")[0].trim();
-    return `${area || "Home"} → Academy`;
-  }
-  return "FirstGear Academy · Training";
-}
-
-function DateStrip({
-  date,
-  set,
-}: {
-  date: string;
-  set: (v: string) => void;
-}) {
-  return (
-    <div className="op-strip">
-      <button
-        type="button"
-        aria-label="Previous week"
-        onClick={() => set(plus(date, -7))}
-      >
-        <ChevronLeft size={16} />
-      </button>
-      {Array.from({ length: 7 }, (_, i) => {
-        const d = plus(date, i - 2);
-        return (
-          <button
-            type="button"
-            aria-pressed={d === date}
-            aria-label={day(d, true)}
-            key={d}
-            onClick={() => set(d)}
-          >
-            {day(d).slice(0, 3)}
-            <b>{+d.slice(-2)}</b>
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        aria-label="Next week"
-        onClick={() => set(plus(date, 7))}
-      >
-        <ChevronRight size={16} />
-      </button>
-    </div>
-  );
-}
-
-function RideBentoCard({
-  lesson,
-  learner,
-  lessonIndex,
-  courseTotal,
-  onOpenLesson,
-  onOpenProgress,
-}: {
-  lesson: Row;
-  learner: Row;
-  lessonIndex?: number;
-  courseTotal: number;
-  onOpenLesson: () => void;
-  onOpenProgress: () => void;
-}) {
-  const { s } = useDesk();
-  const vehicle = find(s.vehicles, lesson.vehicleId);
-  const instructor = find(s.instructors, lesson.instructorId);
-  const isScheduled = lesson.status === "scheduled";
-  const isDone = lesson.status === "completed";
-  const isCancelled = ["cancelled", "late", "absent"].includes(lesson.status);
-  const isTodayUpcoming = isScheduled && lesson.date === s.today;
-
-  return (
-    <article
-      className="fg-bento-card"
-      data-status={lesson.status}
-      data-urgent={isTodayUpcoming}
+function Book({ date }: { date?: string }) {
+  const { me, s, open } = useDesk();
+  return me.role === "learner" ? (
+    <Action
+      click={() =>
+        open("book", undefined, {
+          date: date && date > s.today ? date : s.today,
+        })
+      }
     >
-      <div className="fg-bento-card-top">
-        <span
-          className="fg-t-card-eyebrow"
-          data-tone={isDone ? "green" : isCancelled ? "ember" : undefined}
-        >
-          {words(lesson.kind)} · {vehicle?.name ?? "Vehicle"}
-        </span>
-        <span
-          className="fg-bento-pill"
-          data-tone={
-            isTodayUpcoming
-              ? "amber"
-              : isDone
-                ? "green"
-                : isCancelled
-                  ? "ember"
-                  : undefined
-          }
-        >
-          {words(lesson.status)}
-        </span>
-      </div>
+      <CalendarPlus size={17} /> Book a ride
+    </Action>
+  ) : null;
+}
 
-      <LinkRow
-        onClick={onOpenLesson}
-        sub={
-          <>
-            {day(lesson.date)} · {lesson.time} –{" "}
-            {clockStr(mins(lesson.time) + lesson.minutes)} ({lesson.minutes}m)
-            {instructor && <> · {instructor.name}</>}
-            {lesson.pickup && learner.address && <> · {learner.address}</>}
-          </>
-        }
-      >
-        {routeLabelOf(lesson, learner)}
-      </LinkRow>
-
-      <div className="fg-bento-badges">
-        {courseTotal > 0 && lessonIndex !== undefined && (
-          <span className="fg-bento-pill" data-tone="amber">
-            Lesson {lessonIndex} / {courseTotal}
+function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
+  const { me, s, go, open } = useDesk();
+  const [map, setMap] = useState(false);
+  const own = me.role === "learner";
+  const today = lesson?.date === s.today;
+  const tracking = useQuery({
+    queryKey: ["learner-instructor-location", lesson?.id],
+    queryFn: () =>
+      api(
+        "learner/instructor-location?lessonId=" +
+          encodeURIComponent(lesson!.id),
+      ),
+    enabled: map && today,
+    refetchInterval: map && today ? 15000 : false,
+    retry: false,
+  });
+  if (!lesson)
+    return (
+      <section className="journey-ticket">
+        <div className="j-main">
+          <span className="j-brow">Next lesson</span>
+          <h2>No upcoming lessons</h2>
+          <p>
+            {own
+              ? "Choose a day to see available times."
+              : "The next confirmed time will appear here."}
+          </p>
+        </div>
+        <div className="j-actions">
+          <Book />
+          <button className="j-link" onClick={() => go("schedule")}>
+            Lesson history <ArrowRight size={16} />
+          </button>
+        </div>
+      </section>
+    );
+  const instructor =
+    find(s.instructors, lesson.instructorId)?.name || "Check with school";
+  const vehicle = find(s.vehicles, lesson.vehicleId);
+  const current = today && lesson.time <= s.now;
+  const live = tracking.data?.live;
+  const coords: [number, number] | null =
+    typeof live?.lat === "number" && typeof live?.lng === "number"
+      ? [live.lat, live.lng]
+      : null;
+  const meeting = place(lesson, learner);
+  return (
+    <section className="journey-ticket" aria-label="Lesson ticket">
+      <div className="j-main">
+        <div className="j-between">
+          <span className="j-brow">
+            {current ? "Current slot" : "Next lesson"} · {words(lesson.kind)}
           </span>
-        )}
-        {lesson.pickup && (
-          <span className="fg-bento-pill">Pick-up +{s.config.buffer}m</span>
-        )}
-        {lesson.woman && lesson.woman !== "any" && (
-          <span className="fg-bento-pill" data-tone="green">
-            <UserCheck size={12} /> Woman {lesson.woman}
-          </span>
-        )}
-        {lesson.kind === "test" && (
-          <span className="fg-bento-pill" data-tone="amber">
-            <IdCard size={12} /> RTO test
-          </span>
-        )}
-      </div>
-
-      {lesson.note && (
-        <div className="fg-bento-handover">
-          <strong>
-            Note ({instructor?.name ?? "Instructor"} · {day(lesson.date)}):
-          </strong>
-          <span>{lesson.note}</span>
-          {lesson.scores && (
-            <span>
-              {Object.entries(lesson.scores)
-                .map(([k, v]) => `${k} ${v}/5`)
-                .join(" · ")}
-            </span>
+          <span className="j-status">{statusOf(lesson)}</span>
+        </div>
+        <h2>
+          {today
+            ? "Today"
+            : lesson.date === plus(s.today, 1)
+              ? "Tomorrow"
+              : day(lesson.date)}
+          {(today || lesson.date === plus(s.today, 1)) && (
+            <span> · {day(lesson.date)}</span>
           )}
+        </h2>
+        <div className="j-hours">
+          {lesson.time} – {end(lesson)} <small>{lesson.minutes} min</small>
+        </div>
+        <div className="j-info">
+          <span>
+            <UserRound size={16} aria-hidden /> {instructor}
+          </span>
+          <span>
+            <Car size={16} aria-hidden />{" "}
+            {[vehicle?.name || "Training vehicle", vehicle?.plate]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span>
+            <MapPin size={16} aria-hidden /> {meeting}
+          </span>
+        </div>
+      </div>
+      <div className="j-actions">
+        <button className="op-hot" onClick={() => open("lesson", lesson.id)}>
+          {own && lesson.kind !== "test" && !current
+            ? "Manage lesson"
+            : "Lesson details"}{" "}
+          <ArrowRight size={16} />
+        </button>
+        <button
+          className="j-link"
+          aria-expanded={map}
+          onClick={() => setMap(!map)}
+        >
+          <Navigation size={15} />
+          {map ? "Hide map" : "View map"}
+        </button>
+      </div>
+      {map && (
+        <div className="j-map">
+          <LiveRouteMap
+            kicker={coords ? "Instructor location" : "Area preview"}
+            title={instructor}
+            subtitle={meeting}
+            destinationAddress={
+              lesson.kind === "test"
+                ? "RTO Pune"
+                : lesson.pickup
+                  ? learner.address
+                  : "Kothrud, Pune"
+            }
+            destinationLabel={
+              lesson.kind === "test"
+                ? "Pune RTO"
+                : lesson.pickup
+                  ? "Pick-up area"
+                  : "FirstGear Academy"
+            }
+            instructorMode={!!coords}
+            instructorLive={!!coords}
+            instructorCoords={coords}
+            instructorLabel={instructor}
+            instructorUpdatedAt={live?.updatedAt ?? null}
+            metaText={lesson.time + " · " + lesson.minutes + " min"}
+            ariaLabel="Lesson area map"
+          />
+          <small>
+            {coords
+              ? "Instructor location shared for today’s lesson."
+              : tracking.isFetching
+                ? "Checking for location updates…"
+                : "Instructor location unavailable. The map shows approximate areas."}{" "}
+            The line is illustrative.
+          </small>
         </div>
       )}
-
-      <div className="fg-bento-actions">
-        <button
-          type="button"
-          className={isTodayUpcoming ? "op-hot" : ""}
-          onClick={onOpenLesson}
-        >
-          {isScheduled ? "View / manage" : "View summary"}
-        </button>
-        <button type="button" onClick={onOpenProgress}>
-          Progress notes
-        </button>
-      </div>
-    </article>
+    </section>
   );
 }
 
-function SessionHeroCard({
-  kicker,
-  title,
-  subtitle,
-  meta,
-  ctaLabel,
-  onCta,
+function JourneyRoad({
+  learner: p,
+  lessons,
+  course,
+  next,
 }: {
-  kicker: string;
-  title: string;
-  subtitle: string;
-  meta: string;
-  ctaLabel?: string;
-  onCta?: () => void;
+  learner: Row;
+  lessons: Row[];
+  course?: Row;
+  next?: Row;
 }) {
+  const { s, me, go, open } = useDesk();
+  const [step, choose] = useState("Lessons");
+  const counted = courseLessons(lessons);
+  const total = course?.count ?? 0;
+  const attended = (
+    total ? counted : lessons.filter((l) => l.kind === "refresher")
+  ).filter((l) => l.status === "completed").length;
+  const reserved = counted.filter(
+    (l) => l.status === "scheduled" && l.date + end(l) > s.today + s.now,
+  ).length;
+  const pending = counted.filter(
+    (l) => l.status === "scheduled" && l.date + end(l) <= s.today + s.now,
+  ).length;
+  const deducted = counted.filter(missed).length;
+  const isLearner = me.role === "learner";
+  const documents = documentCount(s);
+  const steps = [
+    {
+      label: "Enrolment",
+      title: p.enrolled ? "Enrolled" : "Trial stage",
+      body: isLearner
+        ? `${documents} of 4 records on file · ${p.signature ? "Signed" : "Signature missing"}`
+        : "Course · " + (course?.name ?? "Ask the school"),
+      link: isLearner ? "Documents" : "Profile",
+      act: () =>
+        isLearner ? open("person", p.id, { tab: "documents" }) : go("profile"),
+    },
+    {
+      label: "Lessons",
+      title: total
+        ? `${attended} of ${total} attended`
+        : `${attended} refresher ${attended === 1 ? "lesson" : "lessons"} attended`,
+      body: total
+        ? [
+            reserved + " scheduled",
+            pending > 0 && pending + " awaiting attendance",
+            deducted > 0 && deducted + " missed but counted",
+            p.remaining + " left to book",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "Individual bookings, no fixed course length.",
+      link: "All lessons",
+      act: () => go("schedule"),
+    },
+    {
+      label: "Practice",
+      title: p.ready ? "Practice target met" : "Road signs & rules",
+      body: s.attempts.length
+        ? `${s.attempts.length} ${s.attempts.length === 1 ? "attempt" : "attempts"} · Best ${Math.max(...s.attempts.map((a: Row) => a.score))}/15`
+        : "No practice tests recorded yet.",
+      link: isLearner ? "Practise" : "View notes",
+      act: () =>
+        isLearner ? go("practice") : open("person", p.id, { tab: "progress" }),
+    },
+    {
+      label: "Licence",
+      title: p.fullLicence ? "Licence held" : p.stage,
+      body:
+        p.stage === "Passed"
+          ? "Driving test passed."
+          : p.expires
+            ? `Learner’s licence ${p.expires <= s.today ? "expired" : "expires"} ${day(p.expires, true)}`
+            : p.llTest
+              ? "Test · " + day(p.llTest, true)
+              : "School licence record",
+      link: "View dates",
+      act: () => open("person", p.id, { tab: "licence" }),
+    },
+  ];
+  const active = steps.find((x) => x.label === step)!;
   return (
-    <section className="fg-l-session-card" aria-label="Current session">
-      <div className="fg-l-session-top">
-        <div className="fg-l-session-copy">
-          <span className="fg-l-session-kicker">{kicker}</span>
-          <h2 className="fg-l-session-title">{title}</h2>
-          <span className="fg-l-session-sub">{subtitle}</span>
-        </div>
-        <span className="fg-l-session-pin" aria-hidden="true">
-          <MapPin size={20} />
-        </span>
-      </div>
-
-      <div className="fg-l-session-route-wrap" aria-hidden="true">
-        <svg
-          className="fg-l-session-route"
-          viewBox="0 0 320 36"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M 0 22 C 106 22, 165 26, 215 16 C 252 9, 286 12, 320 12"
-            fill="none"
-            stroke="var(--t-accent)"
-            strokeWidth="2.8"
-            vectorEffect="non-scaling-stroke"
-            strokeLinecap="round"
-            strokeDasharray="6 7"
-          />
-        </svg>
-        <span className="fg-l-route-dot fg-l-route-dot-start" />
-        <span className="fg-l-route-dot fg-l-route-dot-end" />
-      </div>
-
-      <div className="fg-l-session-foot">
-        <span className="fg-l-session-meta">{meta}</span>
-        {ctaLabel && onCta && (
-          <button type="button" className="fg-t-map-cta" onClick={onCta}>
-            {ctaLabel}
+    <section className="journey-road" aria-label="Learning road">
+      <CourseRoad
+        hour={parseInt(next?.time || s.now, 10)}
+        scooter={course?.type === "scooter"}
+        fraction={total ? attended / total : 0.5}
+      />
+      <div
+        className="j-stops"
+        role="group"
+        aria-label="Explore course milestones"
+      >
+        {steps.map((item, i) => (
+          <button
+            key={item.label}
+            aria-pressed={step === item.label}
+            onClick={() => choose(item.label)}
+          >
+            <span aria-hidden>0{i + 1}</span>
+            {item.label}
           </button>
-        )}
+        ))}
+      </div>
+      <div className="j-stage" aria-live="polite">
+        <div key={active.label}>
+          <h3>{active.title}</h3>
+          <small>{active.body}</small>
+        </div>
+        <button className="j-link" onClick={active.act}>
+          {active.link} <ChevronRight size={16} />
+        </button>
       </div>
     </section>
   );
 }
 
+function Skills({ lessons, learner: p }: { lessons: Row[]; learner: Row }) {
+  const { s, open } = useDesk();
+  const feedback = lessons.filter((l) => l.status === "completed").reverse();
+  const note = feedback.find((l) => l.note);
+  const skills = (s.skills as string[])
+    .map((skill) => ({
+      skill,
+      rated: feedback.filter((l) => typeof l.scores?.[skill] === "number"),
+    }))
+    .filter((x) => x.rated.length)
+    .sort((a, b) => a.rated[0].scores[a.skill] - b.rated[0].scores[b.skill]);
+  return (
+    <section className="j-skills">
+      <div className="j-between">
+        <h2>Instructor feedback</h2>
+        <button
+          className="j-link"
+          aria-label="Progress"
+          onClick={() => open("person", p.id, { tab: "progress" })}
+        >
+          Progress <ArrowRight size={16} />
+        </button>
+      </div>
+      {note && (
+        <blockquote>
+          <p>{note.note}</p>
+          <cite>
+            {find(s.instructors, note.instructorId)?.name ?? "Instructor"} ·{" "}
+            {day(note.date, true)}
+          </cite>
+        </blockquote>
+      )}
+      {skills.length ? (
+        <>
+          <p className="j-hint">Latest ratings · 1 needs help, 5 independent</p>
+          {skills.map(({ skill, rated }) => (
+            <details key={skill}>
+              <summary>
+                <span>{skill}</span>
+                <b>
+                  {rated[0].scores[skill] <= 2 && <em>Practise</em>}{" "}
+                  {rated[0].scores[skill]}/5
+                </b>
+                <ChevronRight size={16} />
+              </summary>
+              {rated.map((lesson) => (
+                <button
+                  className="j-history"
+                  key={lesson.id}
+                  onClick={() => open("lesson", lesson.id)}
+                >
+                  <strong>{lesson.scores[skill]}/5</strong>
+                  <span>
+                    {day(lesson.date, true)} ·{" "}
+                    {find(s.instructors, lesson.instructorId)?.name ||
+                      "Instructor"}
+                    <small>{lesson.note}</small>
+                  </span>
+                </button>
+              ))}
+            </details>
+          ))}
+        </>
+      ) : (
+        <p>Skills appear after the instructor records a rating.</p>
+      )}
+    </section>
+  );
+}
+
+function WalletLinks({ learner: p }: { learner: Row }) {
+  const { s, me, go, open } = useDesk();
+  const own = me.role === "learner";
+  const licence = p.fullLicence
+    ? "Licence held"
+    : p.stage === "Passed"
+      ? "Test passed"
+      : p.expires
+        ? `Learner’s licence ${p.expires <= s.today ? "expired" : "expires"} ${day(p.expires, true)}`
+        : p.stage;
+  const items = [
+    {
+      Icon: IdCard,
+      title: "Licence",
+      summary: licence,
+      action: () => open("person", p.id, { tab: "licence" }),
+    },
+    ...(own
+      ? [
+          {
+            Icon: FileText,
+            title: "School documents",
+            summary: documentCount(s) + " of 4 records on file",
+            action: () => open("person", p.id, { tab: "documents" }),
+          },
+        ]
+      : []),
+    {
+      Icon: Wallet,
+      title: "Invoices",
+      summary: p.owed
+        ? rupee(p.owed) + " due"
+        : s.invoices.length
+          ? "All paid"
+          : "No invoices yet",
+      action: () => go("billing"),
+    },
+    {
+      Icon: BookOpen,
+      title: "Practice tests",
+      summary: p.ready
+        ? "Practice target met"
+        : s.attempts.length
+          ? `Latest score · ${s.attempts.at(-1).score}/15`
+          : "No attempts yet",
+      action: () =>
+        own ? go("practice") : open("person", p.id, { tab: "progress" }),
+    },
+  ];
+  return (
+    <section className="j-wallet">
+      <h2>School wallet</h2>
+      {items.map(({ Icon, title, summary, action }) => (
+        <button className="j-record" key={title} onClick={action}>
+          <Icon size={21} strokeWidth={1.7} />
+          <span>
+            {title}
+            <small>{summary}</small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+      ))}
+    </section>
+  );
+}
+function LessonList({ lessons, learner }: { lessons: Row[]; learner: Row }) {
+  const { s, open } = useDesk();
+  const [filter, setFilter] = useState("All");
+  const [date, selectDate] = useState("");
+  const focused = date || s.today;
+  const future = (lesson: Row) =>
+    lesson.status === "scheduled" &&
+    lesson.date + end(lesson) > s.today + s.now;
+  const filtered = lessons.filter(
+    (l) =>
+      (!date || l.date === date) &&
+      (filter === "All" ||
+        (filter === "Upcoming" && future(l)) ||
+        (filter === "This month" &&
+          l.date.slice(0, 7) === s.today.slice(0, 7)) ||
+        (filter === "Completed" && l.status === "completed") ||
+        (filter === "Missed" && missed(l))),
+  );
+  const groups = [
+    { title: "Upcoming", rows: filtered.filter(future) },
+    { title: "History", rows: filtered.filter((l) => !future(l)).reverse() },
+  ];
+  const counted = courseLessons(lessons);
+  const pick = (d: string) => {
+    selectDate(d);
+    setFilter("All");
+  };
+  return (
+    <>
+      <div className="j-between">
+        <div className="j-date">
+          <label>
+            Filter by date{" "}
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => pick(e.target.value)}
+            />
+          </label>
+          <button onClick={() => pick(s.today)}>Today</button>
+          {date && (
+            <button className="j-link" onClick={() => pick("")}>
+              All dates <X size={15} />
+            </button>
+          )}
+        </div>
+        <Book date={date} />
+      </div>
+      <div className="j-week" role="group" aria-label="Lesson calendar">
+        <button
+          aria-label="Previous week"
+          onClick={() => pick(plus(focused, -7))}
+        >
+          <ChevronRight size={18} style={{ transform: "rotate(180deg)" }} />
+        </button>
+        {Array.from({ length: 7 }, (_, i) => {
+          const d = plus(focused, i - 2);
+          const count = lessons.filter((l) => l.date === d).length;
+          return (
+            <button
+              key={d}
+              aria-pressed={date === d}
+              aria-label={day(d, true) + " · " + count + " lessons"}
+              data-occupied={!!count}
+              onClick={() => pick(d)}
+            >
+              {day(d).slice(0, 3)}
+              <b>{+d.slice(-2)}</b>
+            </button>
+          );
+        })}
+        <button aria-label="Next week" onClick={() => pick(plus(focused, 7))}>
+          <ChevronRight size={18} />
+        </button>
+      </div>
+      <div className="op-tabs">
+        {["All", "Upcoming", "Completed", "Missed", "This month"].map(
+          (label) => (
+            <button
+              key={label}
+              aria-pressed={label === filter}
+              onClick={() => {
+                setFilter(label);
+                if (label === "This month") selectDate("");
+              }}
+            >
+              {label}
+            </button>
+          ),
+        )}
+      </div>
+      {!filtered.length ? (
+        <div>
+          <Empty>
+            {date
+              ? "No matching lessons on " + day(date, true) + "."
+              : "No matching lessons."}
+          </Empty>
+          {!!lessons.length && (
+            <button className="j-link" onClick={() => pick("")}>
+              Show all lessons
+            </button>
+          )}
+        </div>
+      ) : (
+        groups.map(
+          ({ title, rows }) =>
+            rows.length > 0 && (
+              <section className="j-lesson-list" key={title}>
+                <h2>
+                  {title} <small>{rows.length}</small>
+                </h2>
+                {rows.map((l) => {
+                  const n = counted.indexOf(l);
+                  return (
+                    <button
+                      key={l.id}
+                      className="j-lesson"
+                      onClick={() => open("lesson", l.id)}
+                    >
+                      <span>
+                        {day(l.date, true)}
+                        <small>
+                          {l.time} – {end(l)} · {l.minutes} min
+                        </small>
+                      </span>
+                      <span>
+                        {[
+                          find(s.instructors, l.instructorId)?.name,
+                          find(s.vehicles, l.vehicleId)?.name,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        <small>
+                          {place(l, learner)}
+                          {l.pickup && " · " + s.config.buffer + " min buffer"}
+                          {l.woman &&
+                            l.woman !== "any" &&
+                            " · Woman instructor " + l.woman}
+                        </small>
+                      </span>
+                      <span>
+                        {words(l.kind)}
+                        {n >= 0 && " " + (n + 1)}
+                        <small>
+                          {l.status === "scheduled" &&
+                          l.date + end(l) <= s.today + s.now
+                            ? "Awaiting attendance"
+                            : statusOf(l)}
+                        </small>
+                      </span>
+                      <ChevronRight size={16} />
+                      {l.note && <span className="j-note">{l.note}</span>}
+                    </button>
+                  );
+                })}
+              </section>
+            ),
+        )
+      )}
+    </>
+  );
+}
+
+function Profile({
+  learner: p,
+  lessons,
+  course,
+}: {
+  learner: Row;
+  lessons: Row[];
+  course?: Row;
+}) {
+  const { s, me, go, open, theme, setTheme } = useDesk();
+  const own = me.role === "learner";
+  const done = lessons.filter((l) => l.status === "completed").length;
+  const quizPoints = s.attempts.reduce(
+    (n: number, a: Row) => n + a.score * 10,
+    0,
+  );
+  return (
+    <div className="j-split">
+      <div className="j-column">
+        <section className="j-paper">
+          <span className="j-brow">
+            {own ? "Learner" : "Linked learner"} · {course?.name}
+          </span>
+          <h2>{p.name}</h2>
+          <p>
+            {[own && p.phone && "•••• " + String(p.phone).slice(-4), me.email]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="j-between">
+            <button className="j-link" onClick={() => go("schedule")}>
+              {done} lessons attended <ChevronRight size={15} />
+            </button>
+            <Book />
+          </div>
+          <details>
+            <summary>
+              {(done * 100 + quizPoints).toLocaleString("en-IN")} activity
+              points
+            </summary>
+            <p>
+              {done * 100} from completed lessons and {quizPoints} from practice
+              tests. Points track activity only.
+            </p>
+          </details>
+        </section>
+        {own && (
+          <section className="j-docs">
+            <div className="j-between">
+              <h2>Enrolment records</h2>
+              <button
+                className="j-link"
+                onClick={() => open("person", p.id, { tab: "documents" })}
+              >
+                Manage files <ArrowRight size={16} />
+              </button>
+            </div>
+            {docs.map((kind) => {
+              const entry = s.documents.find((d: Row) => d.kind === kind);
+              return (
+                <div key={kind} className="j-between">
+                  <span>
+                    {
+                      {
+                        ID: "Identity proof",
+                        Photo: "Photograph",
+                        Address: "Address proof",
+                        Signature: "Signature",
+                      }[kind]
+                    }
+                  </span>
+                  {entry ? (
+                    <b>
+                      <Check size={15} /> On file
+                    </b>
+                  ) : (
+                    <span>Missing</span>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
+        <div className="j-between">
+          <h2>Appearance</h2>
+          <div role="group" aria-label="Theme mode" className="j-date">
+            <button
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+            >
+              <Sun size={15} />
+              Light
+            </button>
+            <button
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+            >
+              <Moon size={15} />
+              Dark
+            </button>
+          </div>
+        </div>
+        <button className="j-link" onClick={() => open("account")}>
+          Account & sign out <ArrowRight size={15} />
+        </button>
+      </div>
+      <div className="j-column">
+        <WalletLinks learner={p} />
+        <Skills learner={p} lessons={lessons} />
+      </div>
+    </div>
+  );
+}
+
 export function UserPortal({ view }: { view: string }) {
-  const { s, me, open, go, post, theme, setTheme } = useDesk();
-  const [date, setDate] = useState<string>(s.today);
-  const [dayFilter, setDayFilter] = useState("all");
-  const [tripFilter, setTripFilter] = useState("all");
-  const [quickOpen, setQuickOpen] = useState(false);
-  const [heroModeOverride, setHeroModeOverride] = useState<
-    "auto" | "card" | "map"
-  >("auto");
-
+  const { s, me, open, go, post } = useDesk();
   const p = find(s.learners, me.learnerId);
-  const c = p ? find(s.courses, p.courseId) : undefined;
-  const isLearner = me.role === "learner";
-
+  const course = find(s.courses, p?.courseId);
+  const own = me.role === "learner";
   const lessons = useMemo(
     () =>
       (s.lessons as Row[])
         .slice()
-        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)),
+        .sort((a, b) => when(a).localeCompare(when(b))),
     [s.lessons],
   );
-
-  const lessonOrderById = useMemo(() => {
-    const map = new Map<number, number>();
-    let n = 0;
-    for (const l of lessons) {
-      if (l.kind !== "test" && l.status !== "cancelled") {
-        n += 1;
-        map.set(l.id, n);
-      }
-    }
-    return map;
-  }, [lessons]);
-
-  const attempts = useMemo(
-    () =>
-      (s.attempts as Row[])
-        .slice()
-        .sort((a, b) =>
-          (b.date + String(b.id)).localeCompare(a.date + String(a.id)),
-        ),
-    [s.attempts],
+  if (!p)
+    return <Empty>Ask the school to link a learner to this account.</Empty>;
+  const next = lessons.find(
+    (l) => l.status === "scheduled" && l.date + end(l) > s.today + s.now,
   );
-
-  // Derive skill progress & latest instructor handover strictly from learner's lessons
-  const skillSummary = useMemo(() => {
-    const latest: Record<string, number> = {};
-    let latestHandover: Row | undefined;
-    for (const l of lessons) {
-      if (l.scores && typeof l.scores === "object") {
-        for (const [k, v] of Object.entries(l.scores)) {
-          if (typeof v === "number") latest[k] = v;
-        }
-      }
-      if (l.note) latestHandover = l;
-    }
-    const vals = Object.values(latest);
-    const avg = vals.length
-      ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10
-      : null;
-    const weak = Object.entries(latest)
-      .filter(([, v]) => v <= 2)
-      .map(([k]) => k);
-    return { latest, avg, weak, latestHandover };
-  }, [lessons]);
-
-  const upcomingForHook = useMemo(
-    () =>
-      lessons.filter(
-        (l) => l.status === "scheduled" && l.date + l.time >= s.today + s.now,
-      ),
-    [lessons, s.today, s.now],
+  const attempts = (s.attempts as Row[])
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  const pending = lessons.filter(
+    (l) => l.status === "scheduled" && l.date + end(l) <= s.today + s.now,
   );
-  const todayScheduledHook = upcomingForHook.find((l) => l.date === s.today);
-  const spotlightHook = todayScheduledHook ?? upcomingForHook[0] ?? lessons.at(-1);
-  const isLessonDayHook = Boolean(
-    spotlightHook &&
-      spotlightHook.date === s.today &&
-      spotlightHook.status === "scheduled",
-  );
-  const trackingQuery = useQuery({
-    queryKey: ["learner-instructor-location", spotlightHook?.id],
-    queryFn: () =>
-      api(
-        `learner/instructor-location?lessonId=${encodeURIComponent(String(spotlightHook!.id))}`,
-      ),
-    enabled: Boolean(p && spotlightHook && isLessonDayHook),
-    refetchInterval: isLessonDayHook ? 15000 : false,
-    retry: false,
-  });
-
-  if (!p) {
-    return (
-      <div className="fg-t-stack">
-        <Empty>No learner profile linked to this account yet.</Empty>
-      </div>
-    );
-  }
-
-  const firstName = String(p.name || me.name || "Driver").split(/\s+/)[0];
-  const initials = initialsOf(p.name || me.name);
-
-  const dayLessons = lessons.filter((l) => l.date === date);
-  const filteredDayLessons = dayLessons.filter((l) => {
-    if (dayFilter === "upcoming") return l.status === "scheduled";
-    if (dayFilter === "done") return l.status === "completed";
-    if (dayFilter === "canceled")
-      return ["cancelled", "late", "absent"].includes(l.status);
-    return true;
-  });
-
-  const upcoming = lessons.filter(
-    (l) => l.status === "scheduled" && l.date + l.time >= s.today + s.now,
-  );
-  const otherUpcoming = upcoming.filter((l) => l.date !== date);
-
-  const todayScheduled = upcoming.find((l) => l.date === s.today);
-  const spotlight =
-    todayScheduled ?? upcoming[0] ?? dayLessons[0] ?? lessons.at(-1);
-  const isLessonDay = Boolean(
-    spotlight && spotlight.date === s.today && spotlight.status === "scheduled",
-  );
-  const showLiveMap =
-    Boolean(spotlight) &&
-    (heroModeOverride === "map" ||
-      (heroModeOverride === "auto" && isLessonDay));
-  const trackData = trackingQuery.data;
-  const instructorLiveCoords: [number, number] | null =
-    trackData?.live &&
-    typeof trackData.live.lat === "number" &&
-    typeof trackData.live.lng === "number"
-      ? [trackData.live.lat, trackData.live.lng]
-      : null;
-
-  const spotlightVehicle = spotlight
-    ? find(s.vehicles, spotlight.vehicleId)
-    : undefined;
-  const spotlightInstructor = spotlight
-    ? find(s.instructors, spotlight.instructorId)
-    : undefined;
-
-  const doneCount = lessons.filter((l) => l.status === "completed").length;
-  const courseTotal = Number(c?.count ?? 0);
-  const currentLessonNum = courseTotal
-    ? Math.min(courseTotal, doneCount + (upcoming.length ? 1 : 0))
-    : doneCount;
-  const progressPct = courseTotal
-    ? Math.min(100, Math.round((doneCount / courseTotal) * 100))
-    : doneCount > 0
-      ? 100
-      : 0;
-
-  const latestAttempt = attempts[0];
-  const bestAttempt = attempts.reduce<Row | undefined>(
-    (best, row) => (!best || row.score > best.score ? row : best),
-    undefined,
-  );
-  const lessonPoints = doneCount * 100;
-  const quizPoints = attempts.reduce(
-    (sum, a) => sum + Number(a.score || 0) * 10,
-    0,
-  );
-  const totalPoints = lessonPoints + quizPoints;
-
-  const monthPrefix = String(s.today).slice(0, 7);
-  const filteredTrips = [...lessons].reverse().filter((l) => {
-    if (tripFilter === "this month") return String(l.date).startsWith(monthPrefix);
-    if (tripFilter === "done") return l.status === "completed";
-    if (tripFilter === "canceled")
-      return ["cancelled", "late", "absent"].includes(l.status);
-    return true;
-  });
-
-  const visibleSkills = CORE_SKILLS.filter(
-    (sk) => p.courseId !== 1 || !/clutch|gear|reverse/i.test(sk),
-  );
-
-  const nowPct = Math.max(0, Math.min(100, ((mins(s.now) - 360) / 840) * 100));
-
-  const activeTab = ["schedule", "practice", "billing", "profile"].includes(view)
-    ? view
-    : "home";
-
-  const mapDestAddress =
-    spotlight?.kind === "test"
-      ? "RTO Pune"
-      : spotlight?.pickup
-        ? p.address
-        : "Kothrud, Pune";
-  const mapDestLabel =
-    spotlight?.kind === "test"
-      ? "Pune RTO"
-      : spotlight?.pickup
-        ? String(p.address || "Pick-up").split(",")[0].trim()
-        : "FirstGear Academy";
-
   return (
-    <div className="fg-t-stack">
-      {/* ===================== HOME (INSTRUCTOR BENTO LAYOUT) ===================== */}
-      {activeTab === "home" && (
+    <div className="journey">
+      {view === "home" && (
         <>
-          <header className="fg-t-hero">
-            <div>
-              <h1>
-                {greetingOf(s.now)},
-                <br />
-                {firstName}
-              </h1>
-              <p className="fg-t-sub">
-                {c?.name ?? "Driving course"} · {p.stage}
-                {courseTotal > 0 ? ` · ${p.remaining} left` : ""}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Open profile"
-              onClick={() => go("profile")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
+          <div className="j-between j-lead">
+            <button className="j-link j-identity" onClick={() => go("profile")}>
+              {p.name}
+              <span>{course?.name}</span>
+              <ChevronRight size={16} />
             </button>
-          </header>
-
-          {/* Primary 2-Column Bento Grid mirroring Instructor Home */}
-          <div className="fg-t-home-grid">
-            <div style={{ display: "grid", gap: 14 }}>
-              <div>
-                <div className="fg-t-section-label">
-                  <span>
-                    {showLiveMap
-                      ? "Live instructor"
-                      : isLessonDay
-                        ? "Today's session"
-                        : "Current session"}
-                  </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {spotlight && (
-                      <button
-                        type="button"
-                        className="fg-t-mode-pill"
-                        aria-pressed={showLiveMap}
-                        onClick={() =>
-                          setHeroModeOverride(showLiveMap ? "card" : "map")
-                        }
-                      >
-                        <Navigation size={11} />
-                        {showLiveMap ? "Session card" : "Live map"}
-                      </button>
-                    )}
-                    <small>
-                      {spotlight ? day(spotlight.date) : "Ready to start"}
-                    </small>
-                  </div>
-                </div>
-
-                {showLiveMap && spotlight ? (
-                  <LiveRouteMap
-                    kicker={
-                      instructorLiveCoords
-                        ? "Live instructor GPS"
-                        : isLessonDay
-                          ? "Today's lesson · Live map"
-                          : "Route preview · Live on lesson day"
-                    }
-                    title={
-                      spotlightInstructor?.name ?? routeLabelOf(spotlight, p)
-                    }
-                    subtitle={`${spotlightVehicle?.name ?? "Training vehicle"} · ${routeLabelOf(spotlight, p)}`}
-                    destinationAddress={mapDestAddress}
-                    destinationLabel={mapDestLabel}
-                    originLabel="Your location"
-                    instructorMode={true}
-                    instructorLive={Boolean(instructorLiveCoords)}
-                    instructorCoords={instructorLiveCoords}
-                    instructorLabel={`${spotlightInstructor?.name ?? "Instructor"}${spotlightVehicle ? ` · ${spotlightVehicle.name}` : ""}`}
-                    instructorUpdatedAt={trackData?.live?.updatedAt ?? null}
-                    metaText={`${spotlight.time} · ${spotlight.minutes}m`}
-                    ctaLabel={
-                      spotlight.status === "scheduled" ? "Confirm" : "Details"
-                    }
-                    onCta={() => open("lesson", spotlight.id)}
-                    ariaLabel="Live instructor location map"
-                  />
-                ) : (
-                  <SessionHeroCard
-                    kicker={
-                      spotlight
-                        ? spotlight.date === s.today
-                          ? "Today's next slot"
-                          : `Next session · ${day(spotlight.date)}`
-                        : "Get started"
-                    }
-                    title={
-                      spotlight
-                        ? spotlightInstructor?.name ?? routeLabelOf(spotlight, p)
-                        : isLearner
-                          ? "Book your first ride"
-                          : "No session scheduled"
-                    }
-                    subtitle={
-                      spotlight
-                        ? `${routeLabelOf(spotlight, p)} · ${spotlightVehicle?.name ?? "Training vehicle"}`
-                        : "Pick a date, time, and dual-control vehicle to begin."
-                    }
-                    meta={
-                      spotlight
-                        ? `${day(spotlight.date)} · ${spotlight.time} · ${spotlightVehicle?.name ?? "Vehicle"}`
-                        : `${c?.name ?? "Course"} · ${p.remaining} lessons left`
-                    }
-                    ctaLabel={
-                      spotlight
-                        ? spotlight.status === "scheduled"
-                          ? "Confirm"
-                          : "Details"
-                        : isLearner
-                          ? "Book"
-                          : undefined
-                    }
-                    onCta={
-                      spotlight
-                        ? () => open("lesson", spotlight.id)
-                        : isLearner
-                          ? () => open("book")
-                          : undefined
-                    }
-                  />
-                )}
-              </div>
-
-              {/* Primary CTA Banner ("Book a ride" / "View rides") */}
-              <button
-                type="button"
-                className="fg-t-cta"
-                onClick={() => (isLearner ? open("book") : go("schedule"))}
-              >
-                <span className="fg-t-cta-copy">
-                  <strong>{isLearner ? "Book a ride" : "View rides"}</strong>
-                  <small>
-                    {isLearner
-                      ? upcoming.length
-                        ? `Next slot: ${day(upcoming[0].date)} · ${upcoming[0].time}`
-                        : "Pick your date, time & vehicle"
-                      : `${upcoming.length} upcoming lesson(s) scheduled`}
-                  </small>
-                </span>
-                <span className="fg-t-cta-circle">
-                  <ArrowRight size={20} />
-                </span>
+            {own ? (
+              next && <Book />
+            ) : (
+              <button className="j-link" onClick={() => go("schedule")}>
+                View rides <ArrowRight size={16} />
               </button>
-
-              {/* 2-Column Split KPI Cards: Current Lesson & Points */}
-              <div className="fg-t-kpis">
+            )}
+          </div>
+          <div className="j-overview">
+            <LessonTicket key={next?.id} learner={p} lesson={next} />
+            <JourneyRoad
+              learner={p}
+              course={course}
+              lessons={lessons}
+              next={next}
+            />
+          </div>
+          <div className="j-split">
+            <Skills learner={p} lessons={lessons} />
+            <div className="j-column">
+              <WalletLinks learner={p} />
+              {!!pending.length && (
                 <button
-                  type="button"
-                  className="fg-t-kpi"
-                  onClick={() => go("schedule")}
+                  className="j-record"
+                  onClick={() => open("lesson", pending.at(-1)!.id)}
                 >
-                  <strong>
-                    {courseTotal ? `${currentLessonNum}/${courseTotal}` : doneCount}
-                  </strong>
-                  <span>{courseTotal ? "Current lesson" : "Rides taken"}</span>
-                  <small>
-                    {courseTotal
-                      ? `${doneCount} done · ${p.remaining} left`
-                      : p.owed > 0
-                        ? `${rupee(p.owed)} due`
-                        : "All clear"}
-                  </small>
-                </button>
-
-                <button
-                  type="button"
-                  className="fg-t-kpi"
-                  data-dark="true"
-                  onClick={() =>
-                    isLearner
-                      ? go("practice")
-                      : open("person", p.id, { tab: "progress" })
-                  }
-                >
-                  <strong>
-                    <Star
-                      size={19}
-                      style={{ color: "var(--t-accent-hi)" }}
-                      fill="var(--t-accent-hi)"
-                    />
-                    {totalPoints.toLocaleString("en-IN")}
-                  </strong>
-                  <span>Points</span>
-                  <small>
-                    {bestAttempt
-                      ? `${bestAttempt.score}/15 best · ${attempts.length} quiz`
-                      : p.ready
-                        ? "Ready for LL test"
-                        : isLearner
-                          ? "Tap to earn quiz points"
-                          : `${doneCount} rides completed`}
-                  </small>
-                </button>
-              </div>
-            </div>
-
-            {/* Right Bento Column: DateStrip + Day Timeline + Filter + Skill Snapshot */}
-            <div style={{ display: "grid", gap: 14 }}>
-              <DateStrip date={date} set={setDate} />
-
-              <section className="fg-bento-timeline" aria-label="Day timeline">
-                <div className="fg-bento-timeline-head">
+                  <CalendarPlus size={19} />
                   <span>
-                    Lesson day · <strong>06:00 – 20:00</strong>
+                    Awaiting attendance
+                    <small>
+                      {day(pending.at(-1)!.date)} · Instructor update pending
+                    </small>
                   </span>
-                  <span>{dayLessons.length} slot(s)</span>
-                </div>
-                <div className="fg-bento-track">
-                  {date === s.today && (
-                    <div
-                      className="fg-bento-now"
-                      style={{ left: `${nowPct}%` }}
-                      title={`Current IST time: ${s.now}`}
-                    />
-                  )}
-                  {dayLessons.map((l) => {
-                    const left = Math.max(0, ((mins(l.time) - 360) / 840) * 100);
-                    const width = Math.max(4, (l.minutes / 840) * 100);
-                    return (
-                      <button
-                        key={l.id}
-                        type="button"
-                        className="fg-bento-slot"
-                        data-status={l.status}
-                        style={{ left: `${left}%`, width: `${width}%` }}
-                        title={`${l.time} · ${routeLabelOf(l, p)}`}
-                        onClick={() => open("lesson", l.id)}
-                      >
-                        {l.time}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="fg-bento-ticks">
-                  {[
-                    "06:00",
-                    "08:00",
-                    "10:00",
-                    "12:00",
-                    "14:00",
-                    "16:00",
-                    "18:00",
-                    "20:00",
-                  ].map((t) => (
-                    <span key={t}>{t}</span>
-                  ))}
-                </div>
-              </section>
-
-              <div className="op-bar">
-                <Tabs
-                  list={["all", "upcoming", "done", "canceled"]}
-                  value={dayFilter}
-                  set={setDayFilter}
-                />
-                <input
-                  aria-label="View date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value || s.today)}
-                />
-              </div>
-
-              {/* Bento Skill & Handover Snapshot (exact Instructor skill-bar aesthetic) */}
-              <section className="fg-t-panel" aria-label="Skill snapshot">
-                <div className="fg-bento-card-top">
-                  <div>
-                    <span className="fg-t-card-eyebrow">
-                      {p.ready ? "RTO ready" : "Skills & handover"}
-                    </span>
-                    <h3 style={{ marginTop: 4 }}>
-                      {skillSummary.avg !== null
-                        ? `${skillSummary.avg} / 5 average`
-                        : "Track your skills"}
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Progress"
-                    className="fg-t-see-all"
-                    onClick={() => open("person", p.id, { tab: "progress" })}
-                  >
-                    Progress
-                  </button>
-                </div>
-
-                <div className="fg-bento-skillbars">
-                  {visibleSkills.slice(0, 4).map((sk) => {
-                    const val = skillSummary.latest[sk];
-                    return (
-                      <div className="fg-bento-skillrow" key={sk}>
-                        <span>{sk}</span>
-                        <div className="fg-bento-bar">
-                          <i
-                            style={{ width: `${(val ?? 0) * 20}%` }}
-                            data-level={
-                              val === undefined
-                                ? "mid"
-                                : val <= 2
-                                  ? "low"
-                                  : val >= 4
-                                    ? "high"
-                                    : "mid"
-                            }
-                          />
-                        </div>
-                        <b>{val !== undefined ? `${val}/5` : "—"}</b>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {skillSummary.weak.length > 0 && (
-                  <div className="fg-bento-badges">
-                    <span className="fg-bento-pill" data-tone="ember">
-                      <Sparkles size={12} /> Needs focus:{" "}
-                      {skillSummary.weak.join(", ")}
-                    </span>
-                  </div>
-                )}
-
-                {skillSummary.latestHandover && (
-                  <div className="fg-bento-handover">
-                    <strong>
-                      Latest note ·{" "}
-                      {find(
-                        s.instructors,
-                        skillSummary.latestHandover.instructorId,
-                      )?.name ?? "Instructor"}{" "}
-                      ({day(skillSummary.latestHandover.date)})
-                    </strong>
-                    <span>{skillSummary.latestHandover.note}</span>
-                  </div>
-                )}
-
-                <div className="fg-t-points-note">
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <Award size={14} style={{ color: "var(--t-accent-hi)" }} />
-                    {totalPoints.toLocaleString("en-IN")} pts total
-                  </span>
-                  <span>
-                    {lessonPoints} rides + {quizPoints} quiz
-                  </span>
-                </div>
-              </section>
+                  <ChevronRight size={16} />
+                </button>
+              )}
             </div>
           </div>
-
-          {/* Full-width Instructor-style Day Agenda Cards */}
-          <h3>
-            {day(date, true)} · {filteredDayLessons.length}
-          </h3>
-          {filteredDayLessons.length ? (
-            <div className="fg-t-cardlist">
-              {filteredDayLessons.map((l) => (
-                <RideBentoCard
-                  key={l.id}
-                  lesson={l}
-                  learner={p}
-                  lessonIndex={lessonOrderById.get(l.id)}
-                  courseTotal={courseTotal}
-                  onOpenLesson={() => open("lesson", l.id)}
-                  onOpenProgress={() =>
-                    open("person", p.id, { tab: "progress" })
-                  }
-                />
-              ))}
-            </div>
-          ) : (
-            <Empty>
-              No lessons on {day(date, true)} matching this filter.
-              {isLearner ? " Tap Book a ride to schedule one." : ""}
-            </Empty>
-          )}
-
-          {/* Upcoming Lessons Section mirroring Instructor Home */}
-          {otherUpcoming.length > 0 && (
-            <>
-              <h3>Upcoming ({otherUpcoming.length})</h3>
-              <div className="fg-t-cardlist">
-                {otherUpcoming.slice(0, 6).map((l) => (
-                  <RideBentoCard
-                    key={l.id}
-                    lesson={l}
-                    learner={p}
-                    lessonIndex={lessonOrderById.get(l.id)}
-                    courseTotal={courseTotal}
-                    onOpenLesson={() => open("lesson", l.id)}
-                    onOpenProgress={() =>
-                      open("person", p.id, { tab: "progress" })
-                    }
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* 3-Column Bento Shortcut Strip */}
-          <div className="fg-bento-tri">
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => open("person", p.id, { tab: "licence" })}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <IdCard size={18} />
-                </span>
-                <span>
-                  <strong>Licence pipeline</strong>
-                  <small>
-                    {p.expires
-                      ? `${p.stage} · LL ends ${day(p.expires, true)}`
-                      : `Stage: ${p.stage}`}
-                  </small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => go("billing")}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <Wallet size={18} />
-                </span>
-                <span>
-                  <strong>Invoices &amp; dues</strong>
-                  <small>
-                    {p.owed > 0
-                      ? `${rupee(p.owed)} balance due`
-                      : "All invoices settled"}
-                  </small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() =>
-                isLearner
-                  ? go("practice")
-                  : open("person", p.id, { tab: "progress" })
-              }
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <BookOpen size={18} />
-                </span>
-                <span>
-                  <strong>Practice tests</strong>
-                  <small>
-                    {p.ready
-                      ? "Ready for LL test"
-                      : latestAttempt
-                        ? `Latest: ${latestAttempt.score}/15`
-                        : "Road signs & rules"}
-                  </small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-          </div>
-
-          {p.stage === "Passed" && isLearner && (
+          {p.stage === "Passed" && own && (
             <form
-              className="fg-t-panel"
+              className="j-paper"
               onSubmit={async (e) => {
                 const el = e.currentTarget;
                 if (await post("reviews", dataOf(e), "Review saved"))
                   el.reset();
               }}
             >
-              <h3>How did we do?</h3>
-              <textarea
-                required
-                name="note"
-                aria-label="Your review"
-                placeholder="Share your driving school experience…"
-              />
+              <label>
+                How did the lessons go?
+                <textarea
+                  name="note"
+                  required
+                  placeholder="Share your experience with the school"
+                />
+              </label>
               <Action>Send review</Action>
             </form>
           )}
         </>
       )}
-
-      {/* ===================== MY TRIPS (INSTRUCTOR BENTO CARDS) ===================== */}
-      {activeTab === "schedule" && (
-        <>
-          <header className="fg-t-hero">
-            <div>
-              <h1>My Trips</h1>
-              <p className="fg-t-sub">{lessons.length} rides total</p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Open profile"
-              onClick={() => go("profile")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
-          </header>
-
-          <div className="op-bar">
-            <Tabs
-              list={["all", "this month", "done", "canceled"]}
-              value={tripFilter}
-              set={setTripFilter}
-            />
-            {isLearner && (
-              <Action click={() => open("book")}>
-                <CalendarPlus size={17} /> Book a ride
-              </Action>
-            )}
-          </div>
-
-          {filteredTrips.length ? (
-            <div className="fg-t-cardlist">
-              {filteredTrips.map((l) => (
-                <RideBentoCard
-                  key={l.id}
-                  lesson={l}
-                  learner={p}
-                  lessonIndex={lessonOrderById.get(l.id)}
-                  courseTotal={courseTotal}
-                  onOpenLesson={() => open("lesson", l.id)}
-                  onOpenProgress={() =>
-                    open("person", p.id, { tab: "progress" })
-                  }
-                />
-              ))}
-            </div>
-          ) : (
-            <Empty>No rides match this filter.</Empty>
-          )}
-        </>
+      {view === "schedule" && <LessonList learner={p} lessons={lessons} />}
+      {view === "profile" && (
+        <Profile learner={p} course={course} lessons={lessons} />
       )}
-
-      {/* ===================== PRACTICE & SKILLS (BENTO SPLIT) ===================== */}
-      {activeTab === "practice" && isLearner && (
-        <>
-          <header className="fg-t-hero">
-            <div>
-              <h1>Practice</h1>
-              <p className="fg-t-sub">
-                {p.ready ? "Ready for LL test" : `${attempts.length} attempt(s)`}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Open profile"
-              onClick={() => go("profile")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
-          </header>
-
-          <div className="fg-t-kpis">
-            <div className="fg-t-kpi">
-              <strong>
-                {latestAttempt ? `${latestAttempt.score}/15` : "—"}
-              </strong>
-              <span>Latest score</span>
-            </div>
-            <div className="fg-t-kpi" data-dark="true">
-              <strong>
-                <Star
-                  size={19}
-                  style={{ color: "var(--t-accent-hi)" }}
-                  fill="var(--t-accent-hi)"
-                />
-                {bestAttempt ? `${bestAttempt.score}/15` : "—"}
-              </strong>
-              <span>Best score</span>
-            </div>
-          </div>
-
-          <div className="fg-bento-split">
+      {view === "practice" && own && (
+        <div className="j-split">
+          <div className="j-column">
             <Quiz />
-
-            <div style={{ display: "grid", gap: 14 }}>
-              <section className="fg-t-panel" aria-label="Skill readiness">
-                <div className="fg-bento-card-top">
-                  <div>
-                    <span className="fg-t-card-eyebrow">
-                      {c?.name} · {p.ready ? "RTO ready" : p.stage}
+            {attempts.length > 0 && (
+              <section className="j-docs">
+                <div className="j-between">
+                  <h2>Test history</h2>
+                  <b>Best · {Math.max(...attempts.map((a) => a.score))}/15</b>
+                </div>
+                <p>
+                  {p.ready
+                    ? "Practice target met"
+                    : "Practice target · " +
+                      s.config.ready +
+                      "% across the last three attempts"}
+                </p>
+                {attempts.map((a, i) => (
+                  <div className="j-between" key={a.id}>
+                    <span>
+                      {i === 0 && "Latest · "}
+                      {day(a.date, true)}
                     </span>
-                    <h3 style={{ marginTop: 4 }}>Driving skills</h3>
-                  </div>
-                  <strong
-                    style={{
-                      font: "800 18px/1 var(--display)",
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    {skillSummary.avg !== null ? `${skillSummary.avg}/5` : "—"}
-                  </strong>
-                </div>
-
-                <div className="fg-bento-skillbars">
-                  {visibleSkills.map((sk) => {
-                    const val = skillSummary.latest[sk];
-                    return (
-                      <div className="fg-bento-skillrow" key={sk}>
-                        <span>{sk}</span>
-                        <div className="fg-bento-bar">
-                          <i
-                            style={{ width: `${(val ?? 0) * 20}%` }}
-                            data-level={
-                              val === undefined
-                                ? "mid"
-                                : val <= 2
-                                  ? "low"
-                                  : val >= 4
-                                    ? "high"
-                                    : "mid"
-                            }
-                          />
-                        </div>
-                        <b>{val !== undefined ? `${val}/5` : "—"}</b>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {skillSummary.weak.length > 0 && (
-                  <div className="fg-bento-badges">
-                    <span className="fg-bento-pill" data-tone="ember">
-                      <Sparkles size={12} /> Needs focus:{" "}
-                      {skillSummary.weak.join(", ")}
+                    <span>
+                      {a.passed ? "Passed" : "Keep practising"} · {a.score}/15
                     </span>
                   </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => open("person", p.id, { tab: "progress" })}
-                >
-                  View handover history <ChevronRight size={15} />
-                </button>
+                ))}
               </section>
-
-              {attempts.length > 0 && (
-                <section className="fg-t-panel">
-                  <h3>Recent attempts</h3>
-                  {attempts.slice(0, 6).map((a) => (
-                    <article className="op-log" key={a.id}>
-                      <div className="op-bar">
-                        <strong>{a.score} / 15</strong>
-                        <span
-                          className="fg-t-card-eyebrow"
-                          data-tone={a.passed ? "green" : "ember"}
-                        >
-                          {a.passed ? "Passed" : "Keep practising"}
-                        </span>
-                      </div>
-                      <small>{day(a.date, true)}</small>
-                    </article>
-                  ))}
-                </section>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* ===================== BILLING ===================== */}
-      {activeTab === "billing" && (
-        <>
-          <header className="fg-t-hero">
-            <div>
-              <h1>Invoices</h1>
-              <p className="fg-t-sub">
-                {p.owed > 0 ? `${rupee(p.owed)} outstanding` : "All settled"}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Open profile"
-              onClick={() => go("profile")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
-          </header>
-          <Money />
-        </>
-      )}
-
-      {/* ===================== PROFILE (APPEARANCE TOGGLE ONLY HERE) ===================== */}
-      {activeTab === "profile" && (
-        <>
-          <div className="fg-t-profile-head">
-            <div>
-              <div className="fg-t-avatar lg">{initials}</div>
-              <h1 className="fg-t-profile-name">{p.name}</h1>
-              <p className="fg-t-sub">
-                {[p.phone, me.email].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-bell"
-              aria-label="View upcoming rides"
-              onClick={() => go("schedule")}
-            >
-              <Bell size={19} />
-              {upcoming.length > 0 && <i className="fg-t-dot" />}
-            </button>
-          </div>
-
-          <div className="fg-t-profile-pills">
-            <span className="fg-t-pill-orange">
-              <Star
-                size={14}
-                style={{ color: "var(--t-accent-pill-ink)" }}
-                fill="var(--t-accent-pill-ink)"
-              />{" "}
-              {c?.name ?? "Learner"}
-            </span>
-            <button
-              type="button"
-              className="fg-t-pill-dark"
-              onClick={() =>
-                isLearner
-                  ? open("book")
-                  : open("person", p.id, { tab: "progress" })
-              }
-            >
-              {isLearner ? "Book a ride" : "Progress"}
-            </button>
-          </div>
-
-          <section className="fg-t-summary-dark" aria-label="Course summary">
-            <div className="fg-t-summary-cols">
-              <div>
-                <strong>{totalPoints.toLocaleString("en-IN")}</strong>
-                <span>Points earned</span>
-              </div>
-              <div>
-                <strong>{courseTotal ? p.remaining : "—"}</strong>
-                <span>Lessons left</span>
-              </div>
-              <div>
-                <strong>{rupee(p.owed)}</strong>
-                <span>Balance due</span>
-              </div>
-            </div>
-            <div className="fg-t-dark-bar">
-              <i style={{ width: `${progressPct}%` }} />
-            </div>
-            <div className="fg-t-dark-foot">
-              <span>
-                {doneCount} rides done · {progressPct}% course progress
-              </span>
-              <span>{p.stage}</span>
-            </div>
-          </section>
-
-          <div className="fg-t-settings">
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => open("person", p.id, { tab: "progress" })}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <Route size={18} />
-                </span>
-                <span>
-                  <strong>Progress &amp; handover</strong>
-                  <small>Skills, notes &amp; lesson history</small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => open("person", p.id, { tab: "licence" })}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <IdCard size={18} />
-                </span>
-                <span>
-                  <strong>Learner&apos;s licence</strong>
-                  <small>
-                    {p.ll
-                      ? `${p.ll} · Expires ${day(p.expires, true)}`
-                      : `Current stage: ${p.stage}`}
-                  </small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-
-            {isLearner && (
-              <button
-                type="button"
-                className="fg-t-setting-row"
-                onClick={() => open("person", p.id, { tab: "documents" })}
-              >
-                <span className="fg-t-setting-left">
-                  <span className="fg-t-setting-ico">
-                    <FileText size={18} />
-                  </span>
-                  <span>
-                    <strong>Documents &amp; ID</strong>
-                    <small>ID, address proof &amp; signature</small>
-                  </span>
-                </span>
-                <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-              </button>
             )}
-
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => go("billing")}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <Wallet size={18} />
-                </span>
-                <span>
-                  <strong>Invoices &amp; payments</strong>
-                  <small>
-                    {p.owed > 0 ? `${rupee(p.owed)} due` : "All paid"}
-                  </small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
-
-            {isLearner && (
-              <button
-                type="button"
-                className="fg-t-setting-row"
-                onClick={() => go("practice")}
-              >
-                <span className="fg-t-setting-left">
-                  <span className="fg-t-setting-ico">
-                    <BookOpen size={18} />
-                  </span>
-                  <span>
-                    <strong>Practice tests</strong>
-                    <small>
-                      {latestAttempt
-                        ? `Latest: ${latestAttempt.score}/15`
-                        : "Road signs & traffic rules"}
-                    </small>
-                  </span>
-                </span>
-                <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-              </button>
-            )}
-
-            <div className="fg-t-setting-row">
-              <div className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
-                </span>
-                <div>
-                  <strong>Appearance</strong>
-                  <small>
-                    {theme === "dark" ? "Dark mode (default)" : "Light mode"}
-                  </small>
-                </div>
-              </div>
-              <div
-                className="fg-t-theme-switch"
-                role="group"
-                aria-label="Theme mode"
-              >
-                <button
-                  type="button"
-                  aria-pressed={theme === "dark"}
-                  onClick={() => setTheme("dark")}
-                >
-                  <Moon size={13} /> Dark
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={theme === "light"}
-                  onClick={() => setTheme("light")}
-                >
-                  <Sun size={13} /> Light
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="fg-t-setting-row"
-              onClick={() => void post("logout")}
-            >
-              <span className="fg-t-setting-left">
-                <span className="fg-t-setting-ico">
-                  <LogOut size={18} />
-                </span>
-                <span>
-                  <strong>Sign out</strong>
-                  <small>End session on this device</small>
-                </span>
-              </span>
-              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-            </button>
           </div>
-        </>
-      )}
-
-      {/* ===================== MOBILE-ONLY BOTTOM QUICK NAV ===================== */}
-      <nav className="fg-t-bnav" aria-label="Quick navigation">
-        <a
-          href="#/home"
-          aria-current={activeTab === "home" ? "page" : undefined}
-        >
-          <Home size={20} />
-          Home
-        </a>
-        <a
-          href="#/schedule"
-          aria-current={activeTab === "schedule" ? "page" : undefined}
-        >
-          <Car size={20} />
-          Rides
-        </a>
-        <button
-          type="button"
-          className="fg-t-plus"
-          aria-label="Quick actions"
-          onClick={() => setQuickOpen(true)}
-        >
-          <Plus size={22} />
-        </button>
-        <a
-          href={isLearner ? "#/practice" : "#/billing"}
-          aria-current={
-            activeTab === (isLearner ? "practice" : "billing")
-              ? "page"
-              : undefined
-          }
-        >
-          <Clock3 size={20} />
-          {isLearner ? "Practice" : "Invoices"}
-        </a>
-        <a
-          href="#/profile"
-          data-profile="true"
-          aria-current={activeTab === "profile" ? "page" : undefined}
-        >
-          <User size={20} />
-          Profile
-        </a>
-      </nav>
-
-      {quickOpen && (
-        <div
-          className="fg-t-quick-mask"
-          role="dialog"
-          aria-label="Quick actions"
-          onClick={() => setQuickOpen(false)}
-        >
-          <div
-            className="fg-t-quick-sheet"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3>Quick actions</h3>
-            {isLearner && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickOpen(false);
-                  open("book");
-                }}
-              >
-                <span>Book a ride</span>
-                <ArrowRight size={17} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                open("person", p.id, { tab: "progress" });
-              }}
-            >
-              <span>View progress &amp; handover</span>
-              <Route size={17} />
-            </button>
-            {isLearner && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickOpen(false);
-                  go("practice");
-                }}
-              >
-                <span>Take practice test</span>
-                <BookOpen size={17} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                go("billing");
-              }}
-            >
-              <span>Invoices &amp; payments</span>
-              <Wallet size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuickOpen(false)}
-              className="op-hot"
-              style={{ justifyContent: "center" }}
-            >
-              Close
-            </button>
-          </div>
+          <Skills learner={p} lessons={lessons} />
         </div>
+      )}
+      {view === "billing" && (
+        <>
+          <div className="j-between j-charges">
+            <span>
+              {p.name} · {course?.name}
+            </span>
+            <strong>
+              {p.owed
+                ? rupee(p.owed) + " due"
+                : s.invoices.length
+                  ? "All paid"
+                  : "No balance due"}
+            </strong>
+          </div>
+          <div>
+            <Money />
+          </div>
+        </>
       )}
     </div>
   );

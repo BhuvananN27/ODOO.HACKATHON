@@ -50,15 +50,17 @@ import "./ops.css";
 import "./tactile.css";
 import Showroom from "./Access";
 import "./access.css";
+import {Rail,Masthead} from "./Workspace";
+import "./morning.css";
 const staff = {
-  schedule: ["Day board", CalendarRange],
+  schedule: ["Schedule", CalendarRange],
   enquiries: ["Enquiries", Contact],
   learners: ["Learners", Users],
   licences: ["Licences", IdCard],
   instructors: ["Instructors", UserRoundCheck],
-  fleet: ["Fleet garage", Car],
+  fleet: ["Garage", Car],
   fleetAlerts: ["Compliance alerts", TrafficCone],
-  fleetRescue: ["Breakdown rescue", TrafficCone],
+  fleetRescue: ["Breakdowns", TrafficCone],
   fines: ["Fine tracing", TrafficCone],
   billing: ["Billing", Wallet],
   invoices: ["Invoices", Wallet],
@@ -68,20 +70,20 @@ const staff = {
   audit: ["Audit log", ClipboardList],
 };
 const personal = {
-  home: ["Home", Route],
-  schedule: ["My Trips", CalendarRange],
+  home: ["My journey", Route],
+  schedule: ["Lessons", CalendarRange],
   billing: ["Invoices", Wallet],
   profile: ["Profile", User],
 };
 const nav: Record<string, Record<string, any>> = {
-  admin: { overview: ["Overview", ChartNoAxesCombined], ...staff },
+  admin: { overview: ["Today", CalendarRange], ...staff },
   owner: {
     overview: ["Overview", ChartNoAxesCombined],
-    reports: ["Business reports", ChartNoAxesCombined],
+    reports: ["Reports", ChartNoAxesCombined],
     payroll: ["Payroll", Clock3],
     ...staff,
   },
-  parent: { ...personal },
+  parent: { ...personal, home:["Learning progress", Route] },
   learner: {
     home: personal.home,
     schedule: personal.schedule,
@@ -97,9 +99,9 @@ const nav: Record<string, Record<string, any>> = {
   },
   officer: {
     overview: ["Officer desk", ChartNoAxesCombined],
-    enquiries: ["Enquiries CRM", Contact],
-    kyc: ["KYC & docs", UserRoundCheck],
-    licences: ["RTO pipeline", IdCard],
+    enquiries: ["Enquiries", Contact],
+    kyc: ["Documents", UserRoundCheck],
+    licences: ["Licence applications", IdCard],
     schedule: ["Day schedule", CalendarRange],
     learners: ["Learners", Users],
     outbox: ["Outbox", Send],
@@ -414,7 +416,7 @@ function Accounts() {
   return (
     <>
     <header className="op-account-heading">
-      <div><div className="op-kicker">Access administration</div><h2>Accounts</h2><p>Registered users and role approval requests.</p></div>
+      <div><p>School access and registration requests</p></div>
       <button type="button" onClick={async () => { const result = await post("admin/registration-invitations", {}, "Admin invitation created"); if (result?.token) setInviteToken(result.token); }}>Create Admin invitation</button>
     </header>
     {inviteToken && <section className="op-panel"><strong>One-time Admin invitation</strong><p>Copy this code and share it with the invited administrator. It expires in 7 days and is shown only once.</p><code className="op-invite-token">{inviteToken}</code><button type="button" onClick={() => setInviteToken("")}>Dismiss</button></section>}
@@ -424,24 +426,22 @@ function Accounts() {
       <div className="op-stat"><span>Inactive accounts</span><b>{inactiveCount}</b></div>
       <div className="op-stat"><span>Awaiting approval</span><b>{pending.length}</b></div>
     </div>
-    <div className="op-columns">
+    <div className="os-accounts">
       <section>
         <h3>Registered accounts ({rows.length})</h3>
         {usersQuery.isError && <Warning>{usersQuery.error.message}</Warning>}
         {usersQuery.isPending ? <p role="status">Loading accounts…</p> : <>
           <div className="op-bar op-account-filters"><input aria-label="Search accounts" placeholder="Search name, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} /><select aria-label="Filter accounts by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}><option value="all">All roles</option>{["admin", "owner", "parent", "learner", "instructor", "officer"].map((r) => <option key={r} value={r}>{words(r)}</option>)}</select><select aria-label="Filter accounts by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select></div>
           <div className="op-table-wrap"><table className="op-table"><thead><tr><th>Account Name</th><th>Email</th><th>Role</th><th>Office</th><th>Status</th><th>Created Date</th><th>Actions</th></tr></thead><tbody>
-            {filteredRows.map((u) => <tr key={u.id}><td>{u.name}<small>{u.phone || "Phone not recorded"}</small></td><td>{u.email}</td><td>{words(u.role)}</td><td>{u.officeName || "Main school"}</td><td><span className={`op-status ${u.approved === false ? "pending" : u.accountStatus === "suspended" ? "inactive" : "active"}`}>{u.approved === false ? "Pending approval" : u.accountStatus === "suspended" ? "Suspended" : "Active"}</span></td><td>{u.createdAt ? day(u.createdAt.slice(0, 10), true) : "Legacy account"}</td><td><div className="op-account-actions"><button type="button" onClick={() => setResetId(resetId === u.id ? null : u.id)}>{resetId === u.id ? "Cancel" : "Reset password"}</button><button type="button" className={u.accountStatus === "suspended" ? "" : "op-danger"} disabled={u.approved === false || (u.id === me.id && u.accountStatus !== "suspended")} onClick={async () => { const status = u.accountStatus === "suspended" ? "active" : "suspended"; if (await post(`admin/users/${u.id}/status`, { status }, status === "active" ? "Account activated" : "Account suspended", "PATCH")) void client.invalidateQueries({ queryKey: ["opusers"] }); }}>{u.accountStatus === "suspended" ? "Reactivate" : "Suspend"}</button></div></td></tr>)}
+            {filteredRows.map((u) => <tr key={u.id}><td>{u.name}<small>{u.phone || "Phone not recorded"}</small></td><td>{u.email}</td><td>{words(u.role)}</td><td>{u.officeName || "Main school"}</td><td><span className={`op-status ${u.approved === false ? "pending" : u.accountStatus === "suspended" ? "inactive" : "active"}`}>{u.approved === false ? "Pending approval" : u.accountStatus === "suspended" ? "Suspended" : "Active"}</span></td><td>{u.createdAt ? day(u.createdAt.slice(0, 10), true) : "Date unavailable"}</td><td><div className="op-account-actions"><button type="button" onClick={() => setResetId(resetId === u.id ? null : u.id)}>{resetId === u.id ? "Cancel" : "Reset password"}</button><button type="button" className={u.accountStatus === "suspended" ? "" : "op-danger"} disabled={u.approved === false || (u.id === me.id && u.accountStatus !== "suspended")} onClick={async () => { const status = u.accountStatus === "suspended" ? "active" : "suspended"; if(status==="suspended"&&!window.confirm("Suspend access for "+u.name+"? They will lose access until reactivated."))return; if (await post(`admin/users/${u.id}/status`, { status }, status === "active" ? "Account activated" : "Account suspended", "PATCH")) void client.invalidateQueries({ queryKey: ["opusers"] }); }}>{u.accountStatus === "suspended" ? "Reactivate" : "Suspend"}</button></div></td></tr>)}
             {!filteredRows.length && <tr><td colSpan={7}>{rows.length ? "No accounts match these filters." : "No accounts are registered yet."}</td></tr>}
           </tbody></table></div>
           {filteredRows.filter((u) => u.id === resetId).map((u) => <form key={u.id} onSubmit={async (e) => { const d = dataOf(e); if (await post(`users/${u.id}/password`, { password: d.password }, "Password updated")) setResetId(null); }}><label>New password (min 8 chars)<input type="password" name="password" minLength={8} required autoComplete="new-password" /></label><button className="op-hot" type="submit">Save password</button></form>)}
         </>}
       </section>
-      <section className="op-panel">
-        <h2>Create account</h2>
+      <section className="op-panel os-create"><details><summary>Create account</summary>
         <p>
-          Add a real database login for an instructor, learner, parent, or staff
-          member.
+          Give a learner, parent or staff member access to this school.
         </p>
         <form
           onSubmit={async (e) => {
@@ -543,7 +543,7 @@ function Accounts() {
             <UserPlus size={18} />
             Create account
           </button>
-        </form>
+        </form></details>
       </section>
     </div>
     <section className="op-panel op-registrations">
@@ -555,16 +555,17 @@ function Accounts() {
   );
 }
 function Log({ audit }: { audit: boolean }) {
-  const { s } = useDesk();
+  const {s}=useDesk(); const [query,search]=useState("");const rows=s[audit?"audit":"outbox"].filter((r:Row)=>(audit?[r.actor,r.action,r.detail]:[r.to,r.message,r.sendOn]).join(" ").toLowerCase().includes(query.trim().toLowerCase()))
   return (
-    <>
+    <div className="os-logbook">
+    <input type="search" aria-label="Filter records" placeholder={audit?"Find a person or action":"Search recipients and messages"} value={query} onChange={e=>search(e.target.value)}/>
       <p>
         {audit
           ? "Recent school activity"
           : "Demo delivery · Messages are queued locally. No SMS, email or WhatsApp is sent."}
       </p>
-      {!s[audit ? "audit" : "outbox"].length && <p>Nothing recorded yet.</p>}
-      {[...s[audit ? "audit" : "outbox"]]
+      {!rows.length && <p className="op-empty">{query?"No matching records. Clear the search to see all records.":"No entries yet."}</p>}
+      {[...rows]
         .sort((a, b) => b.id - a.id)
         .map((r) => (
           <article className="op-log" key={r.id}>
@@ -576,7 +577,7 @@ function Log({ audit }: { audit: boolean }) {
             <p>{audit ? r.detail : r.message}</p>
           </article>
         ))}
-    </>
+    </div>
   );
 }
 function AccountSheet() {
@@ -612,7 +613,7 @@ function AccountSheet() {
             <div>
               <strong>Appearance</strong>
               <small>
-                {theme === "dark" ? "Dark mode (default)" : "Light mode"}
+                {theme === "dark" ? "Dark mode" : "Light mode"}
               </small>
             </div>
           </div>
@@ -690,7 +691,7 @@ export default function Ops() {
     [modal, show] = useState<Row | null>(null),
     [theme, setThemeState] = useState<"dark" | "light">(() => {
       try {
-        return localStorage.getItem("fg-theme") === "light" ? "light" : "dark";
+        return localStorage.getItem("fg-theme") === "dark" ? "dark" : "light";
       } catch {
         return "dark";
       }
@@ -861,20 +862,9 @@ export default function Ops() {
         account: AccountSheet,
       } as Record<string, any>
     )[modal?.kind];
-  const isHeroPage =
-    me?.role === "instructor" ||
-    me?.role === "learner" ||
-    me?.role === "parent" ||
-    ((me?.role === "owner" || me?.role === "admin") && key === "overview") ||
-    (me?.role === "officer" &&
-      ["overview", "enquiries", "kyc", "licences"].includes(key));
-  const isTactileRole =
-    me?.role === "instructor" ||
-    me?.role === "learner" ||
-    me?.role === "parent" ||
-    me?.role === "owner" ||
-    me?.role === "admin" ||
-    me?.role === "officer";
+  const interior=!!me&&!isPendingApproval&&!shared
+  const href=(id:string)=>me?.role==="owner" ? "#/admin"+(adminPaths[id]?"/"+adminPaths[id]:"") : "#/"+id
+  const workspace={links,active:key,href}
   return (
     <Desk.Provider
       value={{
@@ -893,13 +883,9 @@ export default function Ops() {
       }}
     >
       <div
-        data-theme={me?.role === "instructor" ? "dark" : theme}
-        className={
-          "op" +
-          (me?.role === "instructor" ? " op-instructor" : "") +
-          (isTactileRole ? " op-tactile" : "") +
-          (isHeroPage ? " op-hero-page" : "")
-        }
+        data-theme={interior?theme:!me?undefined:"dark"}
+        data-view={interior?key:undefined}
+        className={interior?"op os op-tactile"+(me.role==="instructor"?" op-instructor":""):"op"+(me?" op-tactile":"")}
       >
         {shared ? (
           <main className="op-public">
@@ -989,51 +975,8 @@ export default function Ops() {
           </div>
         ) : (
           <>
-            <header className="op-mobile">
-              <Wordmark />
-              <button
-                aria-label="Navigation"
-                aria-expanded={menu}
-                onClick={() => setMenu(!menu)}
-              >
-                {menu ? <X /> : <Menu />}
-              </button>
-            </header>
-            {menu && (
-              <button
-                className="op-mask"
-                aria-label="Close navigation"
-                onClick={() => setMenu(false)}
-              />
-            )}
-            <aside className={menu ? "expanded" : ""}>
-              <Wordmark />
-              <div className="op-kicker">{me.role} / Pune</div>
-              <nav>
-                {Object.entries(links).map(([id, [title, Icon]]) => (
-                  <a
-                    href={me.role === "owner" ? "#/admin" + (adminPaths[id] ? "/" + adminPaths[id] : "") : "#/" + id}
-                    onClick={() => setMenu(false)}
-                    aria-current={id === key ? "page" : undefined}
-                    key={id}
-                  >
-                    <Icon size={18} />
-                    {title}
-                  </a>
-                ))}
-              </nav>
-              <div className="op-account">
-                <span>{me.name}</span>
-                <button
-                  title="Sign out"
-                  aria-label="Sign out"
-                  onClick={() => post("logout")}
-                >
-                  <LogOut size={17} />
-                </button>
-              </div>
-            </aside>
-            <main className="op-main" inert={menu}>
+            <Rail {...workspace} menu={menu} setMenu={setMenu}/>
+            <main key={key} className="op-main" inert={menu}>
               {state.isError ? (
                 <>
                   <Warning>{state.error.message}</Warning>
@@ -1042,26 +985,10 @@ export default function Ops() {
                   </button>
                 </>
               ) : !s ? (
-                <p>Opening school…</p>
+                <div role="status" className="os-loading">Opening school…<i/><i/><i/></div>
               ) : (
                 <>
-                  <div className="op-header">
-                    <h1>{links[key]?.[0]}</h1>
-                    <div className="op-header-right">
-                      <span>{day(s.today, true)} · IST</span>
-                      <span className="op-avatar-chip" aria-label={`Signed in as ${me.name}`}>
-                        <span className="op-avatar-dot">
-                          {String(me.name || "FG")
-                            .trim()
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map((w: string) => w[0]?.toUpperCase() ?? "")
-                            .join("")}
-                        </span>
-                        <span>{String(me.name || "").split(/\s+/)[0]}</span>
-                      </span>
-                    </div>
-                  </div>
+                  <Masthead {...workspace}/>
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />
