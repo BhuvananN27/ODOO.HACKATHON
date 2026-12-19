@@ -19,6 +19,7 @@ import {
   TrafficCone,
   Route,
   UserRoundCheck,
+  ShieldAlert,
   X,
 } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ import { Schedule, Booking, Lesson, Staff } from "./Schedule";
 import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines } from "./Garage";
 import { Money, Bill, Report, Payroll } from "./Money";
+import { InstructorPortal } from "./instructor/InstructorPortal";
 import "./ops.css";
 const staff = {
   schedule: ["Day board", CalendarRange],
@@ -63,8 +65,10 @@ const nav: Record<string, Record<string, any>> = {
   parent: { ...personal, home: ["Progress", Route] },
   learner: { ...personal, practice: ["Practice test", BookOpen] },
   instructor: {
-    schedule: ["My lessons", CalendarRange],
-    learners: ["Progress", Users],
+    schedule: ["My shift", CalendarRange],
+    learners: ["Learners & skills", Users],
+    incidents: ["Incidents", ShieldAlert],
+    shift: ["Pay & leave", Clock3],
   },
 };
 function Wordmark() {
@@ -355,11 +359,15 @@ export default function Ops() {
                     <span>{day(s.today, true)} · IST</span>
                   </div>
                   {error && !modal && <Warning>{error}</Warning>}
-                  <Page
-                    key={key}
-                    licences={key === "licences"}
-                    audit={key === "audit"}
-                  />
+                  {me.role === "instructor" ? (
+                    <InstructorPortal key={key} view={key} />
+                  ) : (
+                    <Page
+                      key={key}
+                      licences={key === "licences"}
+                      audit={key === "audit"}
+                    />
+                  )}
                   {Dialog && <Dialog key={modal!.kind + modal!.id} />}
                 </>
               )}

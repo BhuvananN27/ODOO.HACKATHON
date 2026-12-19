@@ -90,9 +90,9 @@ function campus(){
  for(let i=0;i<8;i++)for(const [x,z] of [[-17,i*4-8],[29,i*4-11],[-10+i*5,24],[-14+i*3.2,-10.6],[3+i*3,-20]])k.tree(x,z,.77+.28*Math.cos(x+z))
  for(let z of [1,4,10,14,17])k.tree(-6.04,z,.76)
  for(let x of [8,10,22,24])k.tree(x,-10.4,.78)
- for(let x of [4.6,18.2])for(let z of [1.27,10.78])k.lamp(x,z)
+ for(const [x,z] of [[4.6,1.27],[18.2,1.27],[18.2,10.78],[4.6,6.6]])k.lamp(x,z)
  for(let i=0;i<5;i++)k.lamp(-4.3+i*7.5,21.41)
- for(const [x,z] of stops)k.rod(x,1.27,z,.068,2.54,ink)
+ for(const [x,z] of stops)k.rod(x,1.055,z,.068,2.11,ink)
  for(let x of [-4.58,27.18]){
  k.rod(x,1.82,15,.078,3.64,metal);b(x,3,15,.55,1.4,.39,rubber)
  }
