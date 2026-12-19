@@ -227,8 +227,9 @@
   position: absolute;
   top: 5px;
   bottom: 5px;
+  min-width: 54px !important;
   min-height: 0 !important;
-  padding: 0 4px !important;
+  padding: 0 5px !important;
   border: 0 !important;
   border-radius: 8px !important;
   font: 700 11px/1 var(--mono) !important;
@@ -860,7 +861,7 @@
   }
   .fg-inst-slot {
     font-size: 0 !important;
-    min-width: 14px;
+    min-width: 14px !important;
   }
   .fg-inst-ticks {
     font-size: 10px;

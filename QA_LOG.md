@@ -75,6 +75,11 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - Visually inspected `Learner1440-lo.png`, `Instructor1440-lo.png`, `Learner390-lo.png`, and `practice1440-lo.png`; fixed the clipped `06:30` timeline slot pill (`min-width: 46px` on `.fg-bento-slot`).
 - Final `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** at `1440`, `768`, and `390` with zero `pageerror`, zero HTTP `>= 400`, and zero horizontal overflow.
 
+## 2026-12-20 Map Theme Tokens & Timeline Slot QA
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `5.99s` (`2,339` modules).
+- `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** at `1440`, `768`, and `390` (exit `0`, zero `pageerror`, zero HTTP `>= 400`, zero horizontal overflow).
+- Visually inspected `Learner1440-lo.png`, `Learner768-lo.png`, `Learner390-lo.png`, `Parent1440-lo.png`, `Instructor1440-lo.png`, and `Instructor390-lo.png`: confirmed unclipped `06:30` pills on desktop/tablet (`Learner1440-lo.png` amber, `Parent1440-lo.png` green, `Instructor1440-lo.png` amber) and cohesive amber route/pin map styling in dark mode across Learner, Parent, and Instructor.
+
 ## 2026-12-19 Fahad Instructor Section Review
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `8.30s` (`2,326` modules).
 - `npm test` (`vitest run`): **PASSED** — 3 test files, **39/39 tests** in `5.02s`:

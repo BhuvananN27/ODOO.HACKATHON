@@ -620,7 +620,11 @@
 
 .fg-t-map-tool:hover:not(:disabled) {
   background: rgb(42 42 46 / 0.96) !important;
-  border-color: rgb(255 107 0 / 0.55) !important;
+  border-color: var(--t-amber-pill-border) !important;
+}
+
+.fg-t-map-card .fg-route-line {
+  stroke: var(--t-accent);
 }
 
 .fg-t-map-foot {
@@ -727,11 +731,11 @@
   height: 30px;
   border-radius: 999px 999px 999px 4px;
   transform: rotate(-45deg);
-  background: #ff6b00;
+  background: var(--t-accent);
   border: 2px solid #ffffff;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 18px rgb(255 107 0 / 0.55);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--t-accent) 55%, transparent);
 }
 
 .fg-pin-dest-core {
@@ -743,8 +747,8 @@
 }
 
 .fg-pin-dest .fg-pin-label {
-  color: #ff9c54;
-  border-color: rgb(255 107 0 / 0.45);
+  color: var(--t-accent-hi);
+  border-color: var(--t-amber-pill-border);
 }
 
 /* =====================================================================
@@ -1419,9 +1423,9 @@ button.fg-t-kpi {
   position: absolute;
   top: 5px;
   bottom: 5px;
-  min-width: 46px;
+  min-width: 54px !important;
   min-height: 0 !important;
-  padding: 0 6px !important;
+  padding: 0 5px !important;
   border: 0 !important;
   border-radius: 8px !important;
   font: 700 11px/1 var(--mono) !important;
@@ -1645,7 +1649,7 @@ button.fg-t-kpi {
   }
   .fg-bento-slot {
     font-size: 0 !important;
-    min-width: 14px;
+    min-width: 14px !important;
   }
   .fg-bento-ticks span:nth-child(even):not(:last-child) {
     display: none;

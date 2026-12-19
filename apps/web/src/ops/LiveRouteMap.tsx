@@ -214,7 +214,8 @@ export function LiveRouteMap({
 
     const routePts = curvedRoute(origin, destination.coords);
     L.polyline(routePts, {
-      color: "#ff6b00",
+      className: "fg-route-line",
+      color: "#f5a524",
       weight: 3,
       opacity: 0.92,
       dashArray: "6 7",

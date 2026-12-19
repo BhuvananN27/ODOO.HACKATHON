@@ -77,6 +77,14 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 - Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
   - `Ops--y7DM6Sx.css`: `79.06 kB` (`18.70 kB` gzip)
   - `Ops-q30aYikq.js`: `331.59 kB` (`93.60 kB` gzip)
+
+## 2026-12-20 Post-Map-Token & Slot-Fix Build (`npm run build`, Vite v7.3.8)
+- Build duration: **5.99s** (2,339 modules)
+- Updated `Ops` bundle outputs (`apps/web/dist/assets/`):
+  - `Ops-BaBfRgHd.css`: `79.27 kB` (`18.74 kB` gzip)
+  - `Ops-Bx6_HlUs.js`: `331.61 kB` (`93.60 kB` gzip)
+  - `index-FqMFpov2.js`: `395.07 kB` (`133.56 kB` gzip) — unchanged
+  - `Vehicle-BIvQ17P-.js`: `1,006.09 kB` (`279.72 kB` gzip) — unchanged
   - `Ops-tOEazw27.js`: `91.23 kB` (`27.95 kB` gzip) — up from `63.48 kB` (`20.54 kB` gzip)
   - `index-B27II6qB.js`: `381.16 kB` (`129.24 kB` gzip) — unchanged
   - `Vehicle-ByZ9L3uY.js`: `1,000.27 kB` (`277.21 kB` gzip) — unchanged
