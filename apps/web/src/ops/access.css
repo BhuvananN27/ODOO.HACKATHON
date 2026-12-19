@@ -42,10 +42,12 @@
 .op .access-form{align-self:stretch;width:min(440px,84%);min-height:100dvh;margin:auto;display:flex;flex-direction:column;justify-content:space-between;padding-block:clamp(28px,5vh,64px);gap:32px;color:#12364b}
 .op .access-form :is(h1,h2,h3,label){color:#12364b}
 .op .access-form p{color:#304f61}
+.op .access-form .op-logo{color:#12364b}
 .op .access-form input,.op .access-form select,.op .access-form textarea{background:#fff7ef;color:#12364b;border:1px solid #d8bca7;border-radius:8px}
 .op .access-form input:focus,.op .access-form select:focus,.op .access-form textarea:focus{border-color:#b52d18}
 .op .access-form .op-hot{background:#b52d18;border-color:#b52d18;color:#fff;border-radius:8px}
 .op .access-form .op-hot:hover:not(:disabled){background:#912312;border-color:#912312;color:#fff}
+.op .access-form .access-return{color:#263e4b}
 .op .access-form h1{font-size:clamp(34px,3.2vw,60px)}
 .op .access-form form{margin:26px 0 12px}
 .op .access-form input,.op .access-form select,.op .access-form .op-hot{min-height:48px}
@@ -101,7 +103,7 @@
  .op .access-form p{margin-block:8px}
 }
 
-.op .access-form .access-link{border:0;background:none;padding-inline:0;color:var(--fg-action)}
+.op .access-form .access-link{border:0;background:none;padding-inline:0;color:#70301f}
 .op .access-form .op-signup-role{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;width:100%;padding:12px;border:var(--line);border-radius:8px;text-align:left}
 .op .access-form .op-signup-picker h2{display:none}
 .op .access-form .op-pair{align-items:stretch}
