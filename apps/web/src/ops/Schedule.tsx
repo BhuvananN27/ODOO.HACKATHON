@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { utc } from "../../../../packages/shared/rules";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronRight, ChevronLeft } from "lucide-react";
 import {
@@ -25,6 +26,8 @@ const booked = (l: Row) => !["late", "cancelled"].includes(l.status);
 const sortLessons = (a: Row, b: Row) =>
   (a.date + a.time).localeCompare(b.date + b.time);
 export const isStaff = (me: Row) => ["admin", "owner"].includes(me.role);
+export const isOffice = (me: Row) =>
+  ["admin", "owner", "officer"].includes(me.role);
 function DateStrip({
   date,
   set,
@@ -97,7 +100,7 @@ export function LessonRow({ l }: { l: Row }) {
 }
 export function Schedule() {
   const { s, me, open } = useDesk();
-  const staff = isStaff(me),
+  const staff = isOffice(me),
     [date, set] = useState(s.today as string),
     [tab, setTab] = useState(
       staff && !matchMedia("(max-width:600px)").matches
@@ -105,6 +108,7 @@ export function Schedule() {
         : "agenda",
     ),
     [drag, setDrag] = useState(0);
+  const [query, search] = useState("");
   const daily = s.lessons
     .filter(
       (l: Row) =>
@@ -115,6 +119,21 @@ export function Schedule() {
   const upcoming = s.lessons
     .filter((l: Row) => l.status === "scheduled" && l.date !== date)
     .sort(sortLessons);
+  const needle = query.trim().toLowerCase();
+  const matches = (l: Row) =>
+    !needle ||
+    [
+      find(s.learners, l.learnerId)?.name,
+      find(s.instructors, l.instructorId)?.name,
+      find(s.vehicles, l.vehicleId)?.name,
+      l.time,
+      l.kind,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  const visible = daily.filter(matches);
+  const scheduled = daily.filter((l: Row) => l.status === "scheduled");
   const field = tab === "instructors" ? "instructorId" : "vehicleId";
   return (
     <>
@@ -141,21 +160,58 @@ export function Schedule() {
       </div>
       <DateStrip date={date} set={set} />
       {staff && (
-        <Tabs
-          list={["instructors", "vehicles", "agenda"]}
-          value={tab}
-          set={setTab}
-        />
+        <div className="op-dispatch">
+          <div>
+            <span>Scheduled</span>
+            <b>{scheduled.length}</b>
+          </div>
+          <div>
+            <span>Completed</span>
+            <b>{daily.filter((l: Row) => l.status === "completed").length}</b>
+          </div>
+          <div>
+            <span>Pick-ups</span>
+            <b>{scheduled.filter((l: Row) => l.pickup).length}</b>
+          </div>
+          <div>
+            <span>Vehicles in use</span>
+            <b>
+              {new Set(daily.filter(booked).map((l: Row) => l.vehicleId)).size}
+            </b>
+          </div>
+        </div>
+      )}
+      {staff && (
+        <div className="op-bar">
+          <Tabs
+            list={["instructors", "vehicles", "agenda"]}
+            value={tab}
+            set={setTab}
+          />
+          <input
+            aria-label="Filter day board"
+            type="search"
+            placeholder="Learner, instructor, vehicle or time"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
       )}
       {tab === "agenda" ? (
         <>
           <h3>
-            {day(date, true)} · {daily.length}
+            {day(date, true)} · {visible.length}
           </h3>
-          {daily.map((l: Row) => (
+          {visible.map((l: Row) => (
             <LessonRow key={l.id} l={l} />
           ))}
-          {!daily.length && <Empty>No lessons on this day.</Empty>}
+          {!visible.length && (
+            <Empty>
+              {needle
+                ? "No lessons match this filter."
+                : "No lessons on this day."}
+            </Empty>
+          )}
           {!staff && upcoming.length > 0 && (
             <>
               <h3>Other scheduled lessons</h3>
@@ -168,8 +224,8 @@ export function Schedule() {
       ) : (
         <>
           <p>
-            {daily.filter(booked).length} lessons · Choose a lesson to view or
-            move it. Drag within the board to check another time.
+            {visible.filter(booked).length} lessons · Select a lesson to view or
+            move it. Drag to check a new time.
           </p>
           <div className="op-board" tabIndex={0}>
             <div className="op-line">
@@ -208,7 +264,14 @@ export function Schedule() {
                   setDrag(0);
                 }}
               >
-                <b>{r.name}</b>
+                <b>
+                  {r.name}
+                  {r.start && (
+                    <small>
+                      {r.start} – {r.end}
+                    </small>
+                  )}
+                </b>
                 {r.start && (
                   <i
                     style={{
@@ -217,7 +280,7 @@ export function Schedule() {
                     }}
                   />
                 )}
-                {daily
+                {visible
                   .filter((l: Row) => l[field] === r.id && booked(l))
                   .map((l: Row) => (
                     <button
@@ -425,7 +488,7 @@ export function Booking() {
                 <h3>
                   {day(date)} · {time}
                 </h3>
-                {isStaff(me) ? (
+                {isOffice(me) ? (
                   <div className="op-pair">
                     {["instructors", "vehicles"].map((k, i) => {
                       const f = i ? "vehicleId" : "instructorId";
@@ -496,10 +559,7 @@ export function Lesson() {
     p = find(s.learners, l.learnerId)!;
   const [scores, rate] = useState<Record<string, number>>({}),
     [cancel, ask] = useState(false);
-  const delta =
-    (Date.parse(l.date + "T" + l.time + "Z") -
-      Date.parse(s.today + "T" + s.now + "Z")) /
-    60000;
+  const delta = (utc(l.date, l.time) - utc(s.today, s.now)) / 60000;
   const canEdit =
     l.kind !== "test" && l.status === "scheduled" && me.role !== "parent";
   const skills = s.skills.filter(
@@ -612,11 +672,72 @@ export function Lesson() {
 }
 export function Staff() {
   const { s, post } = useDesk(),
-    [id, set] = useState<number>(s.instructors[0]?.id);
-  const i = find(s.instructors, id)!;
+    [id, set] = useState<number>(s.instructors[0]?.id ?? 0);
+  const i = find(s.instructors, id) ?? s.instructors[0];
   return (
     <div className="op-columns">
       <section>
+        <h3>Add instructor</h3>
+        <form
+          onSubmit={async (e) => {
+            const form = e.currentTarget;
+            const d = dataOf(e);
+            const res = await post(
+              "instructors",
+              {
+                name: d.name,
+                woman: !!d.woman,
+                start: d.start,
+                end: d.end,
+                rate: +d.rate,
+              },
+              "Instructor added",
+            );
+            if (res?.id) {
+              set(res.id);
+              form.reset();
+            }
+          }}
+        >
+          <label>
+            Full name
+            <input name="name" required minLength={2} maxLength={80} />
+          </label>
+          <div className="op-pair">
+            <label>
+              Shift start
+              <input
+                type="time"
+                name="start"
+                defaultValue="06:00"
+                required
+              />
+            </label>
+            <label>
+              Shift end
+              <input type="time" name="end" defaultValue="13:00" required />
+            </label>
+          </div>
+          <label>
+            Rate per hour (₹)
+            <input
+              type="number"
+              name="rate"
+              defaultValue="200"
+              min="0"
+              required
+            />
+          </label>
+          <label>
+            <input type="checkbox" name="woman" />
+            Woman instructor
+          </label>
+          <Action>Add instructor</Action>
+        </form>
+        <h3>Instructors ({s.instructors.length})</h3>
+        {!s.instructors.length && (
+          <Empty>No instructors added yet. Create your first one above.</Empty>
+        )}
         {s.instructors.map((r: Row) => (
           <LinkRow
             key={r.id}
@@ -628,72 +749,83 @@ export function Staff() {
           </LinkRow>
         ))}
       </section>
-      <section className="op-panel" key={id}>
-        <h2>{i.name}</h2>
-        <form
-          onSubmit={(e) => {
-            const d = dataOf(e);
-            void post(
-              "instructors/" + id,
-              { ...d, rate: +d.rate },
-              "Shift saved",
-            );
-          }}
-        >
-          <div className="op-pair">
-            <label>
-              Start
-              <input type="time" name="start" defaultValue={i.start} required />
-            </label>
-            <label>
-              End
-              <input type="time" name="end" defaultValue={i.end} required />
-            </label>
-          </div>
-          <label>
-            Rate per hour (₹)
-            <input
-              type="number"
-              name="rate"
-              defaultValue={i.rate}
-              required
-              min="0"
-            />
-          </label>
-          <Action>Save shift</Action>
-        </form>
-        <h3>Leave</h3>
-        {s.leave
-          .filter((r: Row) => r.instructorId === id)
-          .map((r: Row) => (
-            <p key={r.id}>
-              {day(r.from)} – {day(r.to)} · {r.reason}
-            </p>
-          ))}
-        <form
-          onSubmit={(e) =>
-            void post(
-              "leave",
-              { ...dataOf(e), instructorId: id },
-              "Leave recorded",
-            )
-          }
-        >
-          <div className="op-pair">
-            {["from", "to"].map((k) => (
-              <label key={k}>
-                {words(k)}
-                <input type="date" name={k} min={s.today} required />
+      {i ? (
+        <section className="op-panel" key={i.id}>
+          <h2>{i.name}</h2>
+          <form
+            onSubmit={(e) => {
+              const d = dataOf(e);
+              void post(
+                "instructors/" + i.id,
+                { ...d, rate: +d.rate },
+                "Shift saved",
+              );
+            }}
+          >
+            <div className="op-pair">
+              <label>
+                Start
+                <input
+                  type="time"
+                  name="start"
+                  defaultValue={i.start}
+                  required
+                />
               </label>
+              <label>
+                End
+                <input type="time" name="end" defaultValue={i.end} required />
+              </label>
+            </div>
+            <label>
+              Rate per hour (₹)
+              <input
+                type="number"
+                name="rate"
+                defaultValue={i.rate}
+                required
+                min="0"
+              />
+            </label>
+            <Action>Save shift</Action>
+          </form>
+          <h3>Leave</h3>
+          {s.leave
+            .filter((r: Row) => r.instructorId === i.id)
+            .map((r: Row) => (
+              <p key={r.id}>
+                {day(r.from)} – {day(r.to)} · {r.reason}
+              </p>
             ))}
-          </div>
-          <label>
-            Reason
-            <input name="reason" required />
-          </label>
-          <Action>Record leave</Action>
-        </form>
-      </section>
+          <form
+            onSubmit={(e) =>
+              void post(
+                "leave",
+                { ...dataOf(e), instructorId: i.id },
+                "Leave recorded",
+              )
+            }
+          >
+            <div className="op-pair">
+              {["from", "to"].map((k) => (
+                <label key={k}>
+                  {words(k)}
+                  <input type="date" name={k} min={s.today} required />
+                </label>
+              ))}
+            </div>
+            <label>
+              Reason
+              <input name="reason" required />
+            </label>
+            <Action>Record leave</Action>
+          </form>
+        </section>
+      ) : (
+        <section className="op-panel">
+          <Empty>Select or add an instructor to edit shifts and leave.</Empty>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,11 +1,6 @@
 import {lazy,Suspense,useEffect,useState} from 'react'
-import {ArrowLeft,ArrowRight} from 'lucide-react'
 import {SafeScene,canRender} from '../Landing'
-import {gears,useTour} from '../scene'
-import {type Row,useDesk,dataOf,Warning,words} from './elements'
-const Turntable=lazy(()=>import('../Turntable'))
-
-function Showroom(){
+export default function Showroom(){
  const [live,set]=useState(false)
  useEffect(()=>{
   const mq=matchMedia('(min-width:901px) and (prefers-reduced-motion:no-preference)')
@@ -26,32 +21,5 @@ function Showroom(){
  {live?<SafeScene><Suspense fallback={null}><Turntable/></Suspense></SafeScene>:null}
  </section>
 }
-export default function Access({signup,roles}:{signup:boolean,roles:string[]}){
- const {busy,error,post}=useDesk()
- const gear=useTour(s=>s.gear)
- return <div className="access-page">
- <Showroom/>
- <section className="access-form">
- <a href="#home" className="op-logo"><i/>FirstGear</a>
- <div>
- <h1>{signup?'Join FirstGear':'Sign in'}</h1>
- <p>{signup?'Create a learner account to book a free trial. Course enrolment is handled by the school.':'Access your driving school account.'}</p>
- <form key={String(signup)} onSubmit={e=>void post(signup?'signup':'login',dataOf(e),signup?'Learner account created':'')}>
- {signup&&<>
- <div className="op-pair">
- <label>Full name<input name="name" minLength={2} maxLength={80} required autoComplete="name"/></label>
- <label>Mobile number<input name="phone" type="tel" pattern="[0-9]{10}" placeholder="10 digits" required autoComplete="tel"/></label></div>
- <label>Course<select name="courseId" defaultValue={gear+1}>{gears.map((g,i)=><option key={i} value={i+1}>{g.name}</option>)}</select></label>
- </>}
- <label>Email<input type="email" name="email" autoComplete="username" maxLength={254} required/></label>
- <label>Password<input type="password" name="password" minLength={signup?8:undefined} maxLength={128} placeholder={signup?'At least 8 characters':undefined} required autoComplete={signup?'new-password':'current-password'}/></label>
- {error&&<Warning>{error}</Warning>}
- <button className="op-hot" disabled={busy}>{busy?'Please wait…':signup?'Create account':'Sign in'} <ArrowRight size={18}/></button>
- </form>
- <a className="access-link" href={signup?'#/login':'#/signup'}>{signup?'Already registered? Sign in':'Create learner account'}</a>
- {!signup&&<div className="demo-entry"><span>Explore the demo</span><div>{roles.map(role=><button key={role} disabled={busy} onClick={()=>post('login',{email:role+'@firstgear.test',password:'FirstGear!'})}>{words(role)}</button>)}</div></div>}
- </div>
- <a className="access-return" href="#home"><ArrowLeft size={16}/> Back to the school</a>
- </section>
- </div>
-}
+
+const Turntable=lazy(()=>import('../Turntable'))

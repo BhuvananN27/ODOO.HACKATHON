@@ -8,6 +8,7 @@ import {
 } from "./data";
 import {
   type Clock,
+  calendarDaysBetween,
   remaining,
   days,
   licence,
@@ -17,6 +18,8 @@ import {
 } from "../../packages/shared/rules";
 
 export const staff = (u: User) => ["admin", "owner"].includes(u.role);
+export const office = (u: User) =>
+  ["admin", "owner", "officer"].includes(u.role);
 export function account(s: School, l: Learner, today: string) {
   const tests = s.tests.filter((x) => x.learnerId === l.id),
     last = tests.at(-1);
@@ -83,7 +86,7 @@ export function notify(
 }
 export function reminders(s: School, c: Clock) {
   function alert(name: string, date: string) {
-    const left = (Date.parse(date) - Date.parse(c.today)) / 86400000;
+    const left = calendarDaysBetween(c.today, date);
     if (left > 30) return;
     const window = left <= 0 ? 0 : left <= 7 ? 7 : left <= 14 ? 14 : 30;
     notify(
@@ -100,7 +103,7 @@ export function reminders(s: School, c: Clock) {
   for (const v of s.vehicles)
     if (v.status !== "retired")
       for (const k of ["insurance", "rc", "puc", "service"] as const)
-        alert(v.name + " " + k.toUpperCase(), v[k]);
+        if (v[k]) alert(v.name + " " + k.toUpperCase(), v[k]!);
   for (const l of s.learners)
     if (
       l.issued &&
@@ -118,13 +121,14 @@ export function reminders(s: School, c: Clock) {
       );
 }
 export function view(s: School, user: User, c: Clock) {
-  const { users, quizzes, ...safe } = s;
+  const { users, quizzes, registrationRequests, registrationInvites, institutionProfile, ...safe } = s;
   const learners = s.learners.map((l) => account(s, l, c.today));
   const common = { ...c, user, courses, skills, config: s.config };
   if (staff(user))
     return {
       ...safe,
       ...common,
+      institutionProfile,
       learners,
       invoices: s.invoices.filter((x) => !x.void),
       shares:
@@ -133,6 +137,32 @@ export function view(s: School, user: User, c: Clock) {
           : [],
       breakdowns: s.breakdowns.map(({ original, ...b }) => b),
       outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
+    };
+  if (user.role === "officer")
+    return {
+      ...common,
+      learners,
+      enquiries: s.enquiries,
+      documents: s.documents,
+      lessons: s.lessons,
+      tests: s.tests,
+      attempts: s.attempts,
+      reviews: s.reviews,
+      vehicles: s.vehicles,
+      instructors: s.instructors.map((i) => ({ ...i, rate: 0 })),
+      leave: s.leave,
+      leaveRequests: s.leaveRequests ?? [],
+      incidents: s.incidents ?? [],
+      outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
+      invoices: [],
+      payments: [],
+      services: [],
+      usage: [],
+      fuel: [],
+      fines: [],
+      breakdowns: [],
+      audit: [],
+      shares: [],
     };
   const teacher = user.role === "instructor";
   const own = (x: { learnerId: number }) => x.learnerId === user.learnerId;
@@ -246,10 +276,13 @@ export function report(s: School, range: string, to: string) {
     receivables: sum(
       s.invoices.filter((x) => !x.void).map((x) => x.total - x.paid),
     ),
-    byCourse: group(
-      (p) => courses[s.learners[p.learnerId - 1].courseId - 1].name,
+    byCourse: group((p) => {
+      const l = s.learners.find((x) => x.id === p.learnerId);
+      return courses.find((c) => c.id === l?.courseId)?.name ?? "Unknown";
+    }),
+    byStream: group(
+      (p) => s.invoices.find((x) => x.id === p.invoiceId)?.stream ?? "Unknown",
     ),
-    byStream: group((p) => s.invoices[p.invoiceId - 1].stream),
     byMethod: group((p) => p.method),
     passed: first.filter((t) => t.result === "Passed").length,
     firstAttempts: first.length,

@@ -1,0 +1,13 @@
+# Five minutes at FirstGear
+
+Use the numeric [local URL](http://127.0.0.1:5173/). Start with a fresh synthetic school for the Car 7 sequence. The browser tests use their own schools. The interactive demo writes to the local database.
+
+1. **0:00 · Open the school.** Drag the amber time marker, or press the next arrow. Pick gear 1 for the scooter and 3 for the licence course. Show the changed vehicle, fee and lesson count. Click Enquire now. Use synthetic details such as Mira Example and 9191919191. Tick the free trial box and send. The reference is an enquiry, not a confirmed time.
+2. **0:40 · Turn a lead into a booking.** Sign in as Admin, find Mira under Enquiries and open Book trial lesson. Pick a free time next week. Reopen Mira's enquiry, draw a sample signature and confirm enrolment. The same learner now has a course balance. Book a lesson. On Day board filter by learner or instructor. Select a lesson for keyboard-accessible moves, or drag to preview another time. The service checks the full reservation before saving. A simultaneous booking conflict is covered by the API tests.
+3. **1:50 · Recover the morning.** Open Fleet garage with Car 7 selected. Focus the bay, then show All bays. Its four scheduled lessons start tomorrow at 07:00 on a fresh seed. Report the breakdown. Read the proposed replacement bays and each reason. Confirm reassignment once. The changes turn green. Check the outbox and audit log. Notifications stay local. Use Plan or List on a slower machine.
+4. **3:00 · Hand over a learner.** Sign out and enter Instructor. Open today's seeded lesson after its end time, rate a skill and add a note. Complete it. Switch to Parent and open Progress to see the handover. As Learner, show lessons left, licence expiry, balance and practice questions. Before the seeded lesson ends, use the recorded assessment example in verification/roles instead.
+5. **4:10 · Close the books.** Switch to Owner. Compare Day, Week and Month. Inspect course income, receivables, vehicle costs and breakdowns. Export CSV or create a read-only snapshot. Open it locally and revoke it. Show payroll.
+
+## Rehearsal and recovery
+
+A backup browser recording is in [verification/after/walkthrough.webm](verification/after/walkthrough.webm). It covers the public journey through the garage recovery, not every role. Use [verification/roles](verification/roles/) for the other roles. If the state has already changed, inspect the saved outcome or use a separate disposable checkout. Only in a disposable school with the API stopped, `npm run demo:reset` replaces all local school records and uploads. Never run it against records you need.

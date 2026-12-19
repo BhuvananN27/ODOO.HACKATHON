@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Action,
   day,
+  dateTime,
   find,
   words,
   useDesk,
@@ -28,7 +29,9 @@ export function Money() {
     .filter(
       (r) =>
         (tab === "all" || due(r) > 0) &&
-        (find(s.learners, r.learnerId)?.name + r.stream + r.id)
+        [find(s.learners, r.learnerId)?.name, r.stream, r.id]
+          .filter(Boolean)
+          .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase()),
     );
@@ -114,12 +117,27 @@ export function Money() {
         <LinkRow
           key={r.id}
           onClick={() => open("bill", r.id)}
-          sub={"#" + r.id + " · " + r.stream + " · " + day(r.date, true)}
+          sub={"#" + r.id + " · " + r.stream + " · " + (r.createdAt ? dateTime(r.createdAt) : day(r.date, true))}
           extra={due(r) ? rupee(due(r)) + " due" : "Paid"}
         >
           {find(s.learners, r.learnerId)?.name}
         </LinkRow>
       ))}
+    </>
+  );
+}
+export function Payments() {
+  const { s, open } = useDesk();
+  const outstanding = s.invoices.filter((r: Row) => r.total > r.paid);
+  const recent = [...s.payments].reverse();
+  return (
+    <>
+      <h2>Outstanding balances · {rupee(outstanding.reduce((n: number, r: Row) => n + r.total - r.paid, 0))}</h2>
+      {!outstanding.length && <Empty>All invoices are settled.</Empty>}
+      {outstanding.map((r: Row) => <LinkRow key={r.id} onClick={() => open("bill", r.id)} sub={`Invoice #${r.id} · ${day(r.date, true)}`} extra={rupee(r.total - r.paid)}>{find(s.learners, r.learnerId)?.name}</LinkRow>)}
+      <h2>Payment history</h2>
+      {!recent.length && <Empty>No payments recorded yet.</Empty>}
+      {recent.map((p: Row) => <LinkRow key={p.id} onClick={() => open("bill", p.invoiceId)} sub={`${p.paidAt ? dateTime(p.paidAt) : day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>{find(s.learners, p.learnerId)?.name}</LinkRow>)}
     </>
   );
 }
@@ -142,7 +160,7 @@ export function Bill() {
           .filter((p: Row) => p.invoiceId === r.id)
           .map((p: Row) => (
             <LinkRow key={p.id} extra={"−" + rupee(p.amount)}>
-              {p.method} · {day(p.date, true)}
+              {p.method} · {p.paidAt ? dateTime(p.paidAt) : day(p.date, true)}
             </LinkRow>
           ))}
         <LinkRow extra={rupee(due(r))}>Balance</LinkRow>
@@ -352,7 +370,7 @@ export function Report({ token }: { token?: string }) {
               {percent(r.enrolled, r.enquiries)}
             </Stat>
           </div>
-          <div className="op-columns">
+          <div className="op-columns op-summary">
             <section>
               {["Course", "Stream", "Method"].map((k) => (
                 <div key={k}>
@@ -385,10 +403,26 @@ export function Report({ token }: { token?: string }) {
             </section>
             <section>
               <h3>Fleet costs & breakdowns</h3>
+              <div className="op-fleet-totals">
+                <strong>
+                  {rupee(
+                    r.vehicles.reduce((sum: number, v: Row) => sum + v.cost, 0),
+                  )}
+                </strong>{" "}
+                running costs ·{" "}
+                {r.vehicles.reduce(
+                  (sum: number, v: Row) => sum + v.breakdowns,
+                  0,
+                )}{" "}
+                breakdown events
+              </div>
               {r.vehicles.map((v: Row) => (
                 <LinkRow
                   key={v.name}
-                  sub={v.breakdowns + " breakdowns"}
+                  sub={
+                    v.breakdowns +
+                    (v.breakdowns === 1 ? " breakdown" : " breakdowns")
+                  }
                   extra={rupee(v.cost)}
                 >
                   {v.name}

@@ -1,8 +1,10 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { dirname } from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { type School, seed } from "./data";
+import { type School, emptySchool, seed } from "./data";
 import { active, windowOf, utc, at } from "../../packages/shared/rules";
 
 const schools = sqliteTable("schools", {
@@ -10,18 +12,29 @@ const schools = sqliteTable("schools", {
   state: text({ mode: "json" }).$type<School>().notNull(),
 });
 export function store(path = "data/school.sqlite", today?: string) {
-  if (path !== ":memory:") mkdirSync("data", { recursive: true });
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   const orm = drizzle(db);
   db.exec(`
  CREATE TABLE IF NOT EXISTS schools(id INTEGER PRIMARY KEY,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY,data TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expiry INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS lesson_slots(lesson_id INTEGER NOT NULL,learner_id INTEGER NOT NULL,vehicle_id INTEGER NOT NULL,instructor_id INTEGER NOT NULL,slot_start INTEGER NOT NULL,
  UNIQUE(learner_id,slot_start), UNIQUE(vehicle_id,slot_start), UNIQUE(instructor_id,slot_start));
  `);
   const insert = db.prepare("INSERT INTO lesson_slots VALUES (?,?,?,?,?)");
-  const read = () => orm.select().from(schools).get()?.state;
+  const read = () => {
+    const state = orm.select().from(schools).get()?.state;
+    if (state) {
+      state.vehicleAssignments ??= [];
+      state.vehicleHistory ??= [];
+      state.registrationRequests ??= [];
+      state.registrationInvites ??= [];
+    }
+    return state;
+  };
   function commit(state: School, previous?: School) {
     // Reset the index only for the initial migration. Reindex changed lessons as
     // a batch, retiring all old slots before any inserts so swaps stay atomic.
@@ -54,18 +67,60 @@ export function store(path = "data/school.sqlite", today?: string) {
     db
       .transaction(() => {
         db.exec("DELETE FROM files");
+        db.exec("DELETE FROM sessions");
         commit(seed(today));
       })
       .immediate();
-  if (!read()) reset();
+  const resetEmpty = () =>
+    db
+      .transaction(() => {
+        db.exec("DELETE FROM files");
+        db.exec("DELETE FROM sessions");
+        commit(emptySchool());
+      })
+      .immediate();
+  if (!read()) {
+    if (process.env.FRESH_DB === "1") resetEmpty();
+    else reset();
+  }
   const save = db.prepare("INSERT INTO files VALUES (?,?)");
   const load = db.prepare("SELECT data FROM files WHERE id=?");
+  const putSession = db.prepare(
+    "INSERT OR REPLACE INTO sessions(token,user_id,expiry) VALUES (?,?,?)",
+  );
+  const findSession = db.prepare(
+    "SELECT user_id AS id, expiry FROM sessions WHERE token=?",
+  );
+  const dropSession = db.prepare("DELETE FROM sessions WHERE token=?");
+  const clearExpiredSessions = db.prepare(
+    "DELETE FROM sessions WHERE expiry < ?",
+  );
+  const getMeta = db.prepare("SELECT value FROM meta WHERE key=?");
+  const setMeta = db.prepare(
+    "INSERT OR IGNORE INTO meta(key,value) VALUES (?,?)",
+  );
   return {
     db,
     reset,
+    resetEmpty,
     read: () => read()!,
     save: (id: number, data: string) => save.run(id, data),
     file: (id: number) => (load.get(id) as { data: string }).data,
+    cookieSecret: () => {
+      const existing = getMeta.get("cookie_secret") as
+        | { value: string }
+        | undefined;
+      if (existing) return existing.value;
+      const generated = randomBytes(48).toString("hex");
+      setMeta.run("cookie_secret", generated);
+      return (getMeta.get("cookie_secret") as { value: string }).value;
+    },
+    setSession: (token: string, userId: number, expiry: number) =>
+      putSession.run(token, userId, expiry),
+    getSession: (token: string) =>
+      findSession.get(token) as { id: number; expiry: number } | undefined,
+    deleteSession: (token: string) => dropSession.run(token),
+    pruneSessions: (nowMs: number) => clearExpiredSessions.run(nowMs),
     change: <T>(fn: (s: School) => T) =>
       db
         .transaction(() => {

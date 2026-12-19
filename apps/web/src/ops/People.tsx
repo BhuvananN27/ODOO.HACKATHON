@@ -16,7 +16,7 @@ import {
   Stat,
   type Row,
 } from "./elements";
-import { LessonRow, isStaff } from "./Schedule";
+import { LessonRow, isOffice } from "./Schedule";
 export function Leads() {
   const { s, open } = useDesk(),
     [search, set] = useState(""),
@@ -222,6 +222,22 @@ export function Intake() {
           )}
           {!["Closed", "Enrolled"].includes(r.status) && (
             <>
+              {r.userId && (
+                <Action
+                  click={async () => {
+                    if (
+                      await post(
+                        "enquiries/" + r.id + "/approve",
+                        {},
+                        "Enquiry confirmed & login approved",
+                      )
+                    )
+                      close();
+                  }}
+                >
+                  Confirm & approve login
+                </Action>
+              )}
               <form
                 onSubmit={async (e) => {
                   const d = dataOf(e);
@@ -333,11 +349,15 @@ export function People({ licences = false }: { licences?: boolean }) {
     [f, filter] = useState("all");
   const rows = s.learners.filter(
     (p: Row) =>
-      (p.name + p.phone + p.ll).toLowerCase().includes(q.toLowerCase()) &&
+      [p.name, p.phone, p.ll]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase()) &&
       (f === "all" ||
         (f === "ready" && p.ready) ||
         (f === "due soon" && due(p, s)) ||
-        (f === "upcoming" && p.llTest >= s.today)),
+        (f === "upcoming" && Boolean(p.llTest && p.llTest >= s.today))),
   );
   return (
     <>
@@ -526,15 +546,18 @@ export function Home() {
 export function Person() {
   const { s, me, modal, open, post } = useDesk(),
     p = find(s.learners, modal!.id)!,
-    staff = isStaff(me);
+    staff = isOffice(me);
   const tabs =
     me.role === "instructor"
       ? ["progress"]
-      : me.role === "parent"
-        ? ["progress", "licence", "bills"]
-        : ["progress", "licence", "documents", "bills"];
+      : me.role === "officer"
+        ? ["progress", "licence", "documents"]
+        : me.role === "parent"
+          ? ["progress", "licence", "bills"]
+          : ["progress", "licence", "documents", "bills"];
   const [tab, set] = useState<string>(modal!.tab || "progress"),
-    [sig, save] = useState("");
+    [sig, save] = useState(""),
+    [fileErr, setFileErr] = useState("");
   const linked = (k: string): Row[] =>
     s[k]
       .filter((l: Row) => l.learnerId === p.id)
@@ -624,8 +647,11 @@ export function Person() {
               const el = e.currentTarget,
                 d = dataOf(e),
                 reader = new FileReader();
-              if (d.data.size > 3145728)
-                return alert("The file is larger than 3 MB");
+              setFileErr("");
+              if (d.data.size > 3145728) {
+                setFileErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
+                return;
+              }
               reader.onload = () => {
                 void upload(d.kind, String(reader.result));
                 el.reset();
@@ -633,6 +659,7 @@ export function Person() {
               reader.readAsDataURL(d.data);
             }}
           >
+            {fileErr && <Warning>{fileErr}</Warning>}
             <label>
               Proof
               <select name="kind">
