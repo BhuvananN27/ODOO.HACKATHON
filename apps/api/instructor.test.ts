@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
 import { utc, days } from "../../packages/shared/rules";
@@ -40,11 +41,11 @@ async function login(role: string) {
 
 beforeAll(async () => {
   api = await createApp(":memory:", () => ms);
-  admin = await login("admin");
+  admin = await testLogin(api, "admin");
   owner = await login("owner");
   teacher = await login("instructor");
   learner = await login("learner");
-  parent = await login("parent");
+  parent = await testLogin(api, "parent");
 });
 
 afterAll(async () => {
@@ -277,10 +278,10 @@ it("scopes instructor live location strictly to assigned learners on lesson day"
       return "fg=" + r.cookies[0].value;
     };
 
-    const adm = await signIn("admin");
+    const adm = await testLogin(fresh, "admin");
     const inst = await signIn("instructor");
     const lrn = await signIn("learner");
-    const par = await signIn("parent");
+    const par = await testLogin(fresh, "parent");
 
     // Non-instructors cannot publish GPS coordinates
     await inject(

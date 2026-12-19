@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
 import { utc, days } from "../../packages/shared/rules";
@@ -32,7 +33,7 @@ async function req(
 beforeAll(async () => {
   api = await createApp(":memory:", () => ms);
   officer = (await req("/demo-login", "", { role: "officer" })).cookie;
-  admin = (await req("/demo-login", "", { role: "admin" })).cookie;
+  admin = await testLogin(api, "admin");
   instructor = (await req("/demo-login", "", { role: "instructor" })).cookie;
   learner = (await req("/demo-login", "", { role: "learner" })).cookie;
 });
