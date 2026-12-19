@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createApp } from "./app";
 import { days } from "../../packages/shared/rules";
@@ -20,7 +21,7 @@ async function login(role: "admin" | "learner") {
 
 beforeAll(async () => {
   app = await createApp(":memory:");
-  admin = await login("admin");
+  admin = await testLogin(app, "admin");
   learner = await login("learner");
 });
 

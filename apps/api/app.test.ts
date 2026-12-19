@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
 import { utc, days } from "../../packages/shared/rules";
@@ -33,9 +34,9 @@ async function login(role: string) {
 }
 beforeAll(async () => {
   api = await createApp(":memory:", () => ms);
-  admin = await login("admin");
+  admin = await testLogin(api, "admin");
   user = await login("learner");
-  parent = await login("parent");
+  parent = await testLogin(api, "parent");
   teacher = await login("instructor");
   owner = await login("owner");
 });
@@ -48,7 +49,7 @@ it("scopes parent, learner, staff and teacher permissions", async () => {
   await request(
     "/login",
     "",
-    { email: "admin@firstgear.test", password: "wrong" },
+    { email: "admin@example.test", password: "wrong" },
     401,
   );
   expect((await request("/state", parent)).learners).toHaveLength(1);

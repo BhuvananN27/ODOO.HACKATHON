@@ -391,7 +391,7 @@ function Login({
         {demoMode && (
           <details open>
             <summary>Demo accounts</summary>
-            {Object.keys(nav).map((role) => (
+            {Object.keys(nav).filter(role => catalog.data?.demoRoles?.includes(role)).map((role) => (
               <button
                 key={role}
                 className="op-item"
@@ -399,14 +399,13 @@ function Login({
                 onClick={() => demoLogin(role)}
               >
                 <div>
-                  <strong>{words(role)}</strong>
+                  <strong>{role === "owner" ? "Admin & Owner" : words(role)}</strong>
                   <small aria-hidden="true">
                     {
                       {
-                        admin: "Schedule & fleet recovery",
-                        owner: "Revenue & payroll",
+                        owner: "Scheduling, fleet, revenue & payroll",
                         instructor: "Lessons & assessments",
-                        parent: "Progress & invoices",
+                        officer: "Enquiries & licences",
                         learner: "Bookings & practice",
                       }[role]
                     }

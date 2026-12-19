@@ -1,3 +1,4 @@
+import { testLogin } from "../../../api/testAccounts.ts";
 import { createApp } from "../../../api/app.ts";
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
@@ -9,6 +10,7 @@ const isoDay = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const app = await createApp(":memory:", () =>
   Date.parse(isoDay + "T10:00:00+05:30"),
 );
+await testLogin(app, "parent");
 await app.listen({ port: 4123, host: "127.0.0.1" });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 import { createServer } from "vite";
@@ -48,7 +50,11 @@ async function snap(p, id) {
 const btn = (p, name) => p.getByRole("button", { name, exact: true }).first();
 async function login(p, role) {
   await p.goto(start + "#/login");
-  await btn(p, role).click();
+  if (role === "Parent") {
+    await p.locator("input[name=email]").first().fill("parent@example.test");
+    await p.locator("input[name=password]").first().fill("TestAccount123!");
+    await p.locator("form button").filter({hasText:/Sign in/i}).first().click();
+  } else await btn(p, role === "Owner" ? "Admin & Owner" : role).click();
   await p.locator(".op-header").waitFor();
 }
 async function jump(p, r) {
@@ -60,9 +66,9 @@ try {
     const p = await page(w);
     try {
       await p.goto(start + "#/login");
-      await btn(p, "Admin").waitFor();
+      await btn(p, "Admin & Owner").waitFor();
       await snap(p, "login");
-      await login(p, "Admin");
+      await login(p, "Admin & Owner");
       await snap(p, "day");
       for (const r of [
         "enquiries",
@@ -137,7 +143,7 @@ try {
       }
       if (w <= 1100) await btn(p, "Navigation").click();
       await btn(p, "Sign out").click();
-      await btn(p, "Admin").waitFor();
+      await btn(p, "Admin & Owner").waitFor();
       for (const role of ["Owner", "Learner", "Instructor", "Parent"]) {
         await login(p, role);
         await snap(p, role);
@@ -221,7 +227,7 @@ try {
         }
         if (w <= 1100) await btn(p, "Navigation").click();
         await btn(p, "Sign out").click();
-        await btn(p, "Admin").waitFor();
+        await btn(p, "Admin & Owner").waitFor();
       }
       console.log("passed", w);
     } catch (e) {

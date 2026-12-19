@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createApp } from "./app";
 import { utc } from "../../packages/shared/rules";
@@ -21,7 +22,7 @@ async function request(path: string, options: { cookie?: string; method?: "GET" 
 
 beforeAll(async () => {
   app = await createApp(":memory:", () => now);
-  adminCookie = (await request("/demo-login", { body: { role: "admin" } })).cookie;
+  adminCookie = await testLogin(app, "admin");
   ownerCookie = (await request("/demo-login", { body: { role: "owner" } })).cookie;
   learnerCookie = (await request("/demo-login", { body: { role: "learner" } })).cookie;
 });
@@ -140,7 +141,7 @@ it("links parents only to an existing learner during approval and rejects reques
 
 it("suspends and reactivates accounts with self and last-Admin protections", async () => {
   const users = await request("/users", { cookie: adminCookie });
-  const currentAdmin = users.json.find((user: any) => user.email === "admin@firstgear.test");
+  const currentAdmin = users.json.find((user: any) => user.email === "admin@example.test");
   expect(currentAdmin).toBeTruthy();
   const selfSuspend = await request(`/api/admin/users/${currentAdmin.id}/status`, { cookie: adminCookie, method: "PATCH", body: { status: "suspended" } });
   expect(selfSuspend.response.statusCode).toBe(409);
