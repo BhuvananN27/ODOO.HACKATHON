@@ -120,29 +120,6 @@ export const defaults = {
   ready: 80,
   payLate: true,
 };
-export type Incident = {
-  id: number;
-  vehicleId: number;
-  lessonId?: number;
-  instructorId: number;
-  type: "breakdown" | "safety" | "delay";
-  severity: "urgent" | "normal";
-  reason: string;
-  location: string;
-  date: string;
-  time: string;
-  status: "open" | "acknowledged";
-};
-export type LeaveRequest = {
-  id: number;
-  instructorId: number;
-  from: string;
-  to: string;
-  reason: string;
-  date: string;
-  status: "pending" | "approved" | "declined";
-  affectedLessonIds: number[];
-};
 export type School = {
   config: typeof defaults;
   users: Account[];
@@ -242,8 +219,6 @@ export type School = {
   }[];
   reviews: { id: number; learnerId: number; note: string; date: string }[];
   quizzes: { id: number; learnerId: number; correct: number[] }[];
-  incidents?: Incident[];
-  leaveRequests?: LeaveRequest[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
@@ -279,8 +254,6 @@ export function seed(today = clock().today): School {
     audit: [],
     reviews: [],
     quizzes: [],
-    incidents: [],
-    leaveRequests: [],
   };
   const names = [
     "Meera Kulkarni",

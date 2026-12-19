@@ -333,15 +333,11 @@ export function People({ licences = false }: { licences?: boolean }) {
     [f, filter] = useState("all");
   const rows = s.learners.filter(
     (p: Row) =>
-      [p.name, p.phone, p.ll]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(q.toLowerCase()) &&
+      (p.name + p.phone + p.ll).toLowerCase().includes(q.toLowerCase()) &&
       (f === "all" ||
         (f === "ready" && p.ready) ||
         (f === "due soon" && due(p, s)) ||
-        (f === "upcoming" && Boolean(p.llTest && p.llTest >= s.today))),
+        (f === "upcoming" && p.llTest >= s.today)),
   );
   return (
     <>
@@ -538,8 +534,7 @@ export function Person() {
         ? ["progress", "licence", "bills"]
         : ["progress", "licence", "documents", "bills"];
   const [tab, set] = useState<string>(modal!.tab || "progress"),
-    [sig, save] = useState(""),
-    [fileErr, setFileErr] = useState("");
+    [sig, save] = useState("");
   const linked = (k: string): Row[] =>
     s[k]
       .filter((l: Row) => l.learnerId === p.id)
@@ -629,11 +624,8 @@ export function Person() {
               const el = e.currentTarget,
                 d = dataOf(e),
                 reader = new FileReader();
-              setFileErr("");
-              if (d.data.size > 3145728) {
-                setFileErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
-                return;
-              }
+              if (d.data.size > 3145728)
+                return alert("The file is larger than 3 MB");
               reader.onload = () => {
                 void upload(d.kind, String(reader.result));
                 el.reset();
@@ -641,7 +633,6 @@ export function Person() {
               reader.readAsDataURL(d.data);
             }}
           >
-            {fileErr && <Warning>{fileErr}</Warning>}
             <label>
               Proof
               <select name="kind">

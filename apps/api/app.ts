@@ -8,7 +8,6 @@ import { hash, add, type User } from "./data";
 import { report, view, staff, reminders } from "./views";
 import { clock, pay } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
-import { handleInstructorGet, handleInstructorPost } from "./instructor";
 
 export async function createApp(path?: string, now = Date.now) {
   const school = store(path, clock(now()).today);
@@ -41,9 +40,6 @@ export async function createApp(path?: string, now = Date.now) {
   });
   app.addHook("onRequest", async (req, reply) => {
     reply.header("cache-control", "no-store");
-    reply.header("x-content-type-options", "nosniff");
-    reply.header("x-frame-options", "DENY");
-    reply.header("referrer-policy", "same-origin");
     if (req.method === "POST") {
       requireThat(
         req.headers["sec-fetch-site"] !== "cross-site",
@@ -57,7 +53,6 @@ export async function createApp(path?: string, now = Date.now) {
       );
     }
   });
-  app.get(base + "/health", async () => ({ ok: true, time: clock(now()) }));
   const limits = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
   app.post(base + "/login", limits, async (req, res) => {
     const { email, password } = z
@@ -132,10 +127,7 @@ export async function createApp(path?: string, now = Date.now) {
         };
         requireThat(actor.role !== "parent" || publicForm, "Read only", 403);
         return school.change((state) => {
-          const inst = handleInstructorPost(state, actor, c, ms, route, req.body);
-          const result = inst
-            ? inst.result
-            : mutate(state, actor, c, ms, route, req.body, school);
+          const result = mutate(state, actor, c, ms, route, req.body, school);
           add(state.audit, {
             date: c.today,
             time: c.now,
@@ -154,8 +146,6 @@ export async function createApp(path?: string, now = Date.now) {
       if (route === "/state") return view(s, user, c);
       if (route === "/availability")
         return availability(s, user, ms, req.query);
-      const instGet = handleInstructorGet(s, user, c, route, req.query);
-      if (instGet !== null) return instGet;
       if (route.startsWith("/documents/")) {
         const d = s.documents.find(
           (x) => x.id === id.parse(route.split("/")[2]),
