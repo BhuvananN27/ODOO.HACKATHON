@@ -62,7 +62,8 @@ const selection = preferences.extend({
   extra: z.boolean().optional(),
 });
 function find<T extends { id: number }>(rows: T[], key: unknown) {
-  const row = rows[id.parse(key) - 1];
+  const target = id.parse(key);
+  const row = rows.find((r) => r.id === target);
   requireThat(row, "Record not found", 404);
   return row;
 }
@@ -121,7 +122,10 @@ function draft(
   };
 }
 function options(s: School, ms: number, l: Lesson, time: string) {
-  const type = courses[s.learners[l.learnerId - 1].courseId - 1].type;
+  const learnerRow = find(s.learners, l.learnerId);
+  const course = courses.find((c) => c.id === learnerRow.courseId);
+  requireThat(course, "Course not found", 404);
+  const type = course.type;
   if (utc(l.date, time) - (l.pickup ? s.config.buffer : 0) * 60000 < ms)
     return [];
   return choices(
