@@ -123,6 +123,21 @@ export function Money() {
     </>
   );
 }
+export function Payments() {
+  const { s, open } = useDesk();
+  const outstanding = s.invoices.filter((r: Row) => r.total > r.paid);
+  const recent = [...s.payments].reverse();
+  return (
+    <>
+      <h2>Outstanding balances · {rupee(outstanding.reduce((n: number, r: Row) => n + r.total - r.paid, 0))}</h2>
+      {!outstanding.length && <Empty>All invoices are settled.</Empty>}
+      {outstanding.map((r: Row) => <LinkRow key={r.id} onClick={() => open("bill", r.id)} sub={`Invoice #${r.id} · ${day(r.date, true)}`} extra={rupee(r.total - r.paid)}>{find(s.learners, r.learnerId)?.name}</LinkRow>)}
+      <h2>Payment history</h2>
+      {!recent.length && <Empty>No payments recorded yet.</Empty>}
+      {recent.map((p: Row) => <LinkRow key={p.id} onClick={() => open("bill", p.invoiceId)} sub={`${day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>{find(s.learners, p.learnerId)?.name}</LinkRow>)}
+    </>
+  );
+}
 export function Bill() {
   const { s, modal, post, me } = useDesk(),
     r = find(s.invoices, modal!.id)!;

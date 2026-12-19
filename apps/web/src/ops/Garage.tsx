@@ -128,11 +128,11 @@ function Cost() {
     </label>
   );
 }
-export function Garage() {
+export function Garage({ focus }: { focus?: string } = {}) {
   const { s, post, go } = useDesk();
   const [id, set] = useState(7),
-    [view, mode] = useState("garage"),
-    [tab, change] = useState("overview");
+    [view, mode] = useState(focus ? "list" : "garage"),
+    [tab, change] = useState(focus === "alerts" ? "papers" : "overview");
   const pick = (v: any) => {
     set(Number(v));
     change("overview");
@@ -175,6 +175,30 @@ export function Garage() {
             </select>
           </label>
         </div>
+        <details>
+          <summary>Add vehicle</summary>
+          <form onSubmit={async (e) => {
+            const form = e.currentTarget;
+            const values = Object.fromEntries(Object.entries(dataOf(e)).filter(([, value]) => value !== ""));
+            if (await post("admin/vehicles", values, "Vehicle added")) form.reset();
+          }}>
+            <div className="op-pair">
+              <label>Registration number<input name="registration" required maxLength={20} /></label>
+              <label>Type<select name="type"><option value="car">Car</option><option value="scooter">Scooter</option></select></label>
+            </div>
+            <div className="op-pair">
+              <label>Status<select name="status"><option value="active">Active</option><option value="garage">In garage</option><option value="breakdown">Breakdown</option></select></label>
+              <label>Gearbox<input name="gearbox" defaultValue="Manual" maxLength={30} /></label>
+            </div>
+            <div className="op-pair">
+              <DateField name="rc_expiry" title="Registration expiry" />
+              <DateField name="insurance_expiry" title="Insurance expiry" />
+              <DateField name="pucc_expiry" title="PUCC expiry" />
+            </div>
+            <DateField name="last_service" title="Last service date" />
+            <Action>Add to fleet</Action>
+          </form>
+        </details>
         {view === "garage" ? (
           <>
             <div className="op-world">

@@ -24,6 +24,21 @@ export const api = async (path: string, body?: Row) => {
   if (!r.ok) throw new Error(data?.error || "Unable to reach the school");
   return data;
 };
+export const adminApi = async (path: string, body?: Row) => {
+  const r = await fetch(
+    "/api/admin/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(data?.error || "Unable to load owner data");
+  return data;
+};
 export const rupee = (n: number) =>
   "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 export const words = (s: string) =>
