@@ -65,6 +65,11 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - Initial visual review caught four real issues before final pass: (1) CARTO Dark Matter tiles rendered an `"API KEY REQUIRED"` watermark — replaced with free OpenStreetMap `tile.openstreetmap.org` tiles + CSS dark filter on `.leaflet-tile-pane`; (2) `verify.mjs` failed to match `"Progress"` exact on Parent Home due to nested subtitle text — fixed with `aria-label="Progress"`; (3) narrow-phone `390px` header overflow on staff screens (`instructors390 -> 414`, `accounts390 -> 392`, `Owner390 -> 396`) — collapsed `.op-avatar-chip` text and date label at `<= 600px`; (4) cramped horizontal `DateStrip` day pills in Instructor Home — stacked vertically with `flex-direction: column`.
 - Verified live geolocation + OpenStreetMap rendering in headless Chrome (`390x844`, mocked Shivaji Nagar coordinates `18.5308, 73.8475`): `4/4` OSM tiles returned HTTP `200`, live status chip displayed `Live GPS · 4.9 km`, zero page errors. Visually inspected Home, My Trips, Profile, Instructor Desktop, and Owner Mobile screenshots; widened `.fg-t-map-head` right inset (`96px -> 134px`) so titles clear the `+` zoom control cleanly.
 
+## 2026-12-19 Dual-Theme (Dark Default + Light Mode) QA
+- `npx tsx apps/web/src/ops/verify.mjs`: **PASSED** at `1440`, `768`, and `390` in default dark mode (59s, zero `pageerror`, zero HTTP `>= 400`, zero horizontal overflow).
+- Verified dark default, profile-only toggle placement, Light mode switch, and `localStorage` persistence in headless Chrome: `defaultTheme: 'dark'`, `homeToggleCount: 0`, `lightTheme: 'light'`, `persistedTheme: 'light'`, `homeLightToggleCount: 0`, `instDefaultTheme: 'dark'`, `instHomeToggle: 0`, `instProfileToggle: 1`, `errs: []`.
+- Visually inspected Learner Dark Home (`390`), Learner Dark Profile (`390`), Learner Light Profile (`390`, showing active `Light` switch), and Instructor Dark Home (`1440`, showing crisp Pune OpenStreetMap streets under the dark theme).
+
 ## 2026-12-19 Fahad Instructor Section Review
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `8.30s` (`2,326` modules).
 - `npm test` (`vitest run`): **PASSED** — 3 test files, **39/39 tests** in `5.02s`:

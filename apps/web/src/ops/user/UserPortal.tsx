@@ -11,9 +11,11 @@ import {
   Home,
   IdCard,
   LogOut,
+  Moon,
   Plus,
   Route,
   Star,
+  Sun,
   User,
   Wallet,
 } from "lucide-react";
@@ -66,7 +68,7 @@ function routeLabelOf(l: Row, learner: Row) {
 }
 
 export function UserPortal({ view }: { view: string }) {
-  const { s, me, open, go, post } = useDesk();
+  const { s, me, open, go, post, theme, setTheme } = useDesk();
   const [tripFilter, setTripFilter] = useState("all");
   const [quickOpen, setQuickOpen] = useState(false);
 
@@ -316,13 +318,7 @@ export function UserPortal({ view }: { view: string }) {
                   <span>Upcoming rides</span>
                   <button
                     type="button"
-                    style={{
-                      minHeight: 30,
-                      padding: "4px 12px",
-                      fontSize: 12,
-                      borderRadius: 999,
-                      background: "#ffffff",
-                    }}
+                    className="fg-t-see-all"
                     onClick={() => go("schedule")}
                   >
                     See all
@@ -332,10 +328,9 @@ export function UserPortal({ view }: { view: string }) {
                   <div className="fg-t-cardlist">
                     {upcoming.slice(0, 3).map((l) => (
                       <article
-                        className="fg-t-card"
+                        className="fg-t-card fg-t-card-nested"
                         data-status={l.status}
                         key={l.id}
-                        style={{ background: "#ffffff" }}
                       >
                         <button
                           type="button"
@@ -781,6 +776,42 @@ export function UserPortal({ view }: { view: string }) {
               </button>
             )}
 
+            <div className="fg-t-setting-row">
+              <div className="fg-t-setting-left">
+                <span className="fg-t-setting-ico">
+                  {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+                </span>
+                <div>
+                  <strong>Appearance</strong>
+                  <small>
+                    {theme === "dark"
+                      ? "Dark mode (default)"
+                      : "Light mode"}
+                  </small>
+                </div>
+              </div>
+              <div
+                className="fg-t-theme-switch"
+                role="group"
+                aria-label="Theme mode"
+              >
+                <button
+                  type="button"
+                  aria-pressed={theme === "dark"}
+                  onClick={() => setTheme("dark")}
+                >
+                  <Moon size={13} /> Dark
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={theme === "light"}
+                  onClick={() => setTheme("light")}
+                >
+                  <Sun size={13} /> Light
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               className="fg-t-setting-row"
@@ -905,12 +936,8 @@ export function UserPortal({ view }: { view: string }) {
             <button
               type="button"
               onClick={() => setQuickOpen(false)}
-              style={{
-                background: "#141414",
-                color: "#ffffff",
-                borderColor: "#141414",
-                justifyContent: "center",
-              }}
+              className="op-hot"
+              style={{ justifyContent: "center" }}
             >
               Close
             </button>

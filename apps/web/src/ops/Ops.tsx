@@ -613,7 +613,22 @@ export default function Ops() {
     [toast, notify] = useState(""),
     [menu, setMenu] = useState(false),
     [busy, setBusy] = useState(false),
-    [modal, show] = useState<Row | null>(null);
+    [modal, show] = useState<Row | null>(null),
+    [theme, setThemeState] = useState<"dark" | "light">(() => {
+      try {
+        return localStorage.getItem("fg-theme") === "light" ? "light" : "dark";
+      } catch {
+        return "dark";
+      }
+    });
+  const setTheme = (next: "dark" | "light") => {
+    setThemeState(next);
+    try {
+      localStorage.setItem("fg-theme", next);
+    } catch {
+      // Ignore storage errors (e.g. private browsing)
+    }
+  };
   const client = useQueryClient();
   const shared = route.startsWith("share/");
   const auth = useQuery({
@@ -770,9 +785,23 @@ export default function Ops() {
     )[modal?.kind];
   return (
     <Desk.Provider
-      value={{ s, me, error, open, close, modal, post, go: (r) => go(r, me?.role === "owner"), busy, notify }}
+      value={{
+        s,
+        me,
+        error,
+        open,
+        close,
+        modal,
+        post,
+        go: (r) => go(r, me?.role === "owner"),
+        busy,
+        notify,
+        theme,
+        setTheme,
+      }}
     >
       <div
+        data-theme={theme}
         className={
           "op" +
           (me?.role === "instructor"

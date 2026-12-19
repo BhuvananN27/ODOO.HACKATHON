@@ -45,3 +45,12 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
 - **Staff top-right profile chip (`apps/web/src/ops/Ops.tsx`, `tactile.css`):**
   - Added a compact top-right orange initials avatar chip in `.op-header` for `admin`, `owner`, and `officer` roles (collapsing cleanly to a circular badge on narrow phones `<= 600px`).
 - **Verification:** `npm run build` (`tsc --noEmit && vite build`), `npm test` (`53/53` across 6 files), `npx tsx apps/web/src/ops/verify.mjs` (`1440`, `768`, `390`), and live GPS + OpenStreetMap tile verification (`4` tiles HTTP `200`, `Live GPS · 4.9 km`, zero page/HTTP errors) all passed; adjusted `.fg-t-map-head` right inset (`96px -> 134px`) afterwards and re-ran `npm run build`.
+
+## 2026-12-19 Default Dark Mode & Profile Appearance Toggle
+- **Default Dark Theme (`apps/web/src/ops/tactile.css`, `apps/web/src/ops/instructor/instructor.css`):**
+  - Refactored shared tactile and instructor styles to `--t-*` CSS custom properties with the original FirstGear dark palette (`#0b0c0e` asphalt / `#111317` surfaces / `#f3f0e8` paper / `#f5a524` sodium amber) as the default (`data-theme="dark"`).
+  - Preserved the white / stone / matte-black / vibrant-orange tactile theme under `data-theme="light"`.
+- **Profile-Only Toggle (`apps/web/src/ops/elements.tsx`, `Ops.tsx`, `UserPortal.tsx`, `InstructorPortal.tsx`):**
+  - Added `theme` / `setTheme` to `Desk` context persisted in `localStorage` under `fg-theme` (default `"dark"`).
+  - Added an **Appearance** (`Dark` | `Light`) segmented switch strictly inside the **Profile** views (`UserPortal` `profile` and `InstructorPortal` `shift`) — zero theme toggle on either homepage.
+- **Verification:** `npm run build` (`5.93s`, `2,339` modules), `npx tsx apps/web/src/ops/verify.mjs` (`1440`, `768`, `390` — zero errors/overflows), and headless Chrome theme-switch check (`defaultTheme: 'dark'`, `homeToggleCount: 0`, `lightTheme: 'light'`, `persistedTheme: 'light'`, `instDefaultTheme: 'dark'`, `instHomeToggle: 0`, `instProfileToggle: 1`, `errs: []`) all passed.

@@ -101,6 +101,8 @@ export const Desk = createContext<{
   go: (route: string) => void;
   error: string;
   notify: (text: string) => void;
+  theme: "dark" | "light";
+  setTheme: (next: "dark" | "light") => void;
 } | null>(null);
 
 export function Sheet({

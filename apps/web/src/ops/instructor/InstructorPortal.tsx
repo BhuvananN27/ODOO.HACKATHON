@@ -13,10 +13,12 @@ import {
   Copy,
   Home,
   LogOut,
+  Moon,
   Plus,
   ShieldAlert,
   Sparkles,
   Star,
+  Sun,
   User,
   UserCheck,
   Users,
@@ -658,7 +660,7 @@ function HandoverSheet({
 }
 
 export function InstructorPortal({ view }: { view: string }) {
-  const { s, me, post, go, notify } = useDesk();
+  const { s, me, post, go, notify, theme, setTheme } = useDesk();
   const qc = useQueryClient();
 
   const [date, setDate] = useState<string>(s.today);
@@ -1762,6 +1764,40 @@ export function InstructorPortal({ view }: { view: string }) {
               <ChevronRight size={17} color="#8a8883" />
             </button>
 
+            <div className="fg-inst-setting-row">
+              <div className="fg-inst-setting-left">
+                <span className="fg-inst-setting-ico">
+                  {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+                </span>
+                <div>
+                  <strong>Appearance</strong>
+                  <small>
+                    {theme === "dark" ? "Dark mode (default)" : "Light mode"}
+                  </small>
+                </div>
+              </div>
+              <div
+                className="fg-t-theme-switch"
+                role="group"
+                aria-label="Theme mode"
+              >
+                <button
+                  type="button"
+                  aria-pressed={theme === "dark"}
+                  onClick={() => setTheme("dark")}
+                >
+                  <Moon size={13} /> Dark
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={theme === "light"}
+                  onClick={() => setTheme("light")}
+                >
+                  <Sun size={13} /> Light
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               className="fg-inst-setting-row"
@@ -1917,12 +1953,8 @@ export function InstructorPortal({ view }: { view: string }) {
             <button
               type="button"
               onClick={() => setQuickOpen(false)}
-              style={{
-                background: "#141414",
-                color: "#ffffff",
-                borderColor: "#141414",
-                justifyContent: "center",
-              }}
+              className="op-hot"
+              style={{ justifyContent: "center" }}
             >
               Close
             </button>
