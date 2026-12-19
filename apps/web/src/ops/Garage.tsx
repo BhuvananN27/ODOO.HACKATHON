@@ -293,6 +293,42 @@ export function Garage({ focus }: { focus?: string } = {}) {
   });
   return (
     <div className="op-garage">
+      {focus === "rescue" && (
+        <section className="op-panel fg-rescue-queue">
+          <div className="op-kicker">Instructor reports</div>
+          <h2>Breakdown rescue queue</h2>
+          <p>Vehicle breakdown reports submitted by instructors.</p>
+          {((s.incidents ?? []) as Row[]).filter((incident) => incident.type === "breakdown").length ? (
+            ((s.incidents ?? []) as Row[])
+              .filter((incident) => incident.type === "breakdown")
+              .slice()
+              .sort((a, b) => b.id - a.id)
+              .map((incident) => (
+                <article className="fg-rescue-report" key={incident.id}>
+                  <div className="fg-inst-badges">
+                    <span className="fg-inst-pill" data-tone={incident.status === "resolved" ? "green" : incident.urgency === "critical" || incident.urgency === "high" ? "ember" : "amber"}>
+                      {words(incident.urgency ?? incident.severity)} priority
+                    </span>
+                    <span className="fg-inst-pill">{incident.status === "open" ? "Reported" : words(incident.status)}</span>
+                  </div>
+                  <strong>{incident.vehicleName} · {incident.registrationNumber}</strong>
+                  <small>{incident.instructorName} · {day(incident.date, true)} · {incident.time}</small>
+                  <p><b>{incident.reason}</b>{incident.description ? ` · ${incident.description}` : ""}</p>
+                  {incident.location && <small>Location: {incident.location}</small>}
+                  {incident.learnerName && <small>Scheduled learner: {incident.learnerName}</small>}
+                  {incident.attachment && <a href={incident.attachment} target="_blank" rel="noreferrer"><img src={incident.attachment} alt={`Reported damage on ${incident.vehicleName}`} /></a>}
+                  <label>Update status<select value={incident.status} onChange={(e) => void post(`admin/instructor/incidents/${incident.id}/status`, { status: e.target.value }, "Breakdown status updated", "PATCH")}>
+                    <option value="open">Reported</option>
+                    <option value="acknowledged">Acknowledged</option>
+                    <option value="recovery_assigned">Recovery assigned</option>
+                    <option value="under_repair">Under repair</option>
+                    <option value="resolved">Resolved</option>
+                  </select></label>
+                </article>
+              ))
+          ) : <Empty>No instructor breakdowns have been reported.</Empty>}
+        </section>
+      )}
       <section>
         <div className="op-bar">
           <Tabs list={["garage", "plan", "list"]} value={view} set={(next) => { mode(next); if (next !== "list" && statusFilter === "inactive") setStatusFilter("all"); }} />

@@ -162,15 +162,21 @@ export const defaults = {
 export type Incident = {
   id: number;
   vehicleId: number;
+  vehicleName?: string;
+  registrationNumber?: string;
   lessonId?: number;
   instructorId: number;
+  reportedByUserId?: number;
   type: "breakdown" | "safety" | "delay";
   severity: "urgent" | "normal";
+  urgency?: "critical" | "high" | "medium" | "low";
   reason: string;
+  description?: string;
   location: string;
+  attachment?: string;
   date: string;
   time: string;
-  status: "open" | "acknowledged";
+  status: "open" | "acknowledged" | "recovery_assigned" | "under_repair" | "resolved";
 };
 export type LeaveRequest = {
   id: number;

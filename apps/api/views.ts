@@ -136,6 +136,18 @@ export function view(s: School, user: User, c: Clock) {
           ? s.shares.map(({ report, ...link }) => link)
           : [],
       breakdowns: s.breakdowns.map(({ original, ...b }) => b),
+      incidents: (s.incidents ?? []).map((incident) => {
+        const vehicle = s.vehicles.find((item) => item.id === incident.vehicleId);
+        const instructor = s.instructors.find((item) => item.id === incident.instructorId);
+        const lesson = incident.lessonId ? s.lessons.find((item) => item.id === incident.lessonId) : undefined;
+        return {
+          ...incident,
+          vehicleName: incident.vehicleName ?? vehicle?.name ?? `Vehicle #${incident.vehicleId}`,
+          registrationNumber: incident.registrationNumber ?? vehicle?.plate ?? "Registration unavailable",
+          instructorName: instructor?.name ?? "Instructor",
+          learnerName: lesson ? s.learners.find((item) => item.id === lesson.learnerId)?.name : undefined,
+        };
+      }),
       outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
     };
   if (user.role === "officer")
@@ -179,6 +191,14 @@ export function view(s: School, user: User, c: Clock) {
       )
       .map((x) => x.learnerId),
   );
+  const instructorVehicleIds = new Set([
+    ...(s.vehicleAssignments ?? [])
+      .filter((assignment) => assignment.instructorId === user.instructorId && !assignment.endDate)
+      .map((assignment) => assignment.vehicleId),
+    ...s.lessons
+      .filter((lesson) => lesson.instructorId === user.instructorId && lesson.status === "scheduled")
+      .map((lesson) => lesson.vehicleId),
+  ]);
   return {
     ...common,
     learners: teacher
@@ -191,7 +211,8 @@ export function view(s: School, user: User, c: Clock) {
         }))
       : visible,
     lessons,
-    vehicles: s.vehicles,
+    vehicles: teacher ? s.vehicles.filter((vehicle) => instructorVehicleIds.has(vehicle.id)) : s.vehicles,
+    vehicleAssignments: (s.vehicleAssignments ?? []).filter((assignment) => assignment.instructorId === user.instructorId && !assignment.endDate),
     instructors: s.instructors.map((i) => ({
       ...i,
       rate: i.id === user.instructorId ? i.rate : 0,

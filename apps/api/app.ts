@@ -415,6 +415,7 @@ export async function createApp(path?: string, now = Date.now) {
       const route = req.url.split("?")[0].slice("/api/admin".length);
       const vehicleAssignments = route.match(/^\/vehicles\/(\d+)\/assignments$/);
       const vehicleHistory = route.match(/^\/vehicles\/(\d+)\/history$/);
+      const instructorIncidentStatus = route.match(/^\/instructor\/incidents\/(\d+)\/status$/);
       const endAssignment = route.match(/^\/vehicle-assignments\/(\d+)$/);
       if (req.method === "GET" && route === "/registrations")
         return s.registrationRequests.slice().reverse().map(({ passwordHash: unused, ...request }) => request);
@@ -547,7 +548,13 @@ export async function createApp(path?: string, now = Date.now) {
           const rescue = route.match(/^\/incidents\/(\d+)\/rescue$/);
           const invoicePayment = route.match(/^\/invoices\/(\d+)\/payments$/);
           const assignmentCreate = route.match(/^\/vehicles\/(\d+)\/assignments$/);
-          if (deactivateVehicle && req.method === "PATCH") {
+          if (instructorIncidentStatus && req.method === "PATCH") {
+            const p = z.object({ status: z.enum(["open", "acknowledged", "recovery_assigned", "under_repair", "resolved"]) }).parse(body);
+            const incident = (state.incidents ??= []).find((item) => item.id === Number(instructorIncidentStatus[1]));
+            requireThat(incident, "Incident not found", 404);
+            incident.status = p.status;
+            result = incident;
+          } else if (deactivateVehicle && req.method === "PATCH") {
             const vehicleId = Number(deactivateVehicle[1]);
             const vehicle = state.vehicles.find((item) => item.id === vehicleId);
             requireThat(vehicle, "Vehicle not found", 404);
