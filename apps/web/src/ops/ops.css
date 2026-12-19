@@ -1152,3 +1152,51 @@ body:has(.op dialog[open]) {
 .op dialog .op-strip b {
   font-size: 16px;
 }
+
+/* Keep dismissal in reach on a long assessment or booking form. */
+@media screen {
+  .op .op-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--panel);
+    padding-block: 16px;
+  }
+  .op dialog {
+    scroll-padding-top: 110px;
+    overscroll-behavior: contain;
+  }
+  .op :is(button, a, summary, input, textarea, select):focus-visible {
+    outline: 2px solid var(--tone);
+    outline-offset: 2px;
+  }
+  .op .op-login h1 {
+    margin-bottom: 18px;
+  }
+  .op .op-login .op-tabs {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 1100px) {
+  body:has(.op .op-mask) {
+    overflow: hidden;
+  }
+  .op aside.expanded,
+  .op .op-mask {
+    top: calc(64px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 600px) {
+  .op .op-sheet-head {
+    padding-block: 12px;
+  }
+  .op .op-sheet-head h2 {
+    font-size: 23px;
+  }
+  .op .op-login section:first-child {
+    gap: 20px;
+  }
+  .op .op-login section + section {
+    padding-top: 130px;
+  }
+}

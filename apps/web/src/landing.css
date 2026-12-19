@@ -1004,10 +1004,106 @@
     mask-image: linear-gradient(transparent, #000 31%, #000 85%, transparent);
   }
   .screen:not(.s0, .s4) .shade {
-    background: linear-gradient(#0b0e14 31%, transparent 67%, transparent 78%, #080a0d 94%),
+    background:
+      linear-gradient(
+        #0b0e14 31%,
+        transparent 67%,
+        transparent 78%,
+        #080a0d 94%
+      ),
       radial-gradient(ellipse at 14% 45%, #080b10fa, transparent 56%);
   }
   .screen.s4 .shade {
-    background: linear-gradient(110deg, #080b10fa 14%, #080b10c7 55%, #080b1044 95%);
+    background: linear-gradient(
+      110deg,
+      #080b10fa 14%,
+      #080b10c7 55%,
+      #080b1044 95%
+    );
+  }
+}
+
+/* Keep frame controls clear of the chapter ruler and the car. */
+.tour .scene-controls {
+  position: absolute;
+  right: var(--edge);
+  top: 13%;
+  display: flex;
+  align-items: center;
+  color: var(--paper);
+  gap: 5px;
+  font: 500 12px var(--mono);
+}
+.tour .scene-controls button,
+.scene-controls label,
+.scene-controls small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 11px;
+  background: #0b101ac9;
+  border: 1px solid #ffffff4a;
+  border-radius: 20px;
+}
+.scene-controls button[aria-pressed="true"] {
+  color: var(--sodium);
+}
+.scene-controls label {
+  gap: 6px;
+}
+.scene-controls select {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+}
+.scene-controls option {
+  background: #10151e;
+  color: #fff;
+}
+.scene-controls button:hover,
+.scene-controls label:hover {
+  border-color: var(--sodium);
+}
+.tour .cta:active,
+.tour .gears label:active {
+  scale: 0.98;
+}
+.tour .cta:disabled {
+  opacity: 0.68;
+  cursor: progress;
+}
+.tour :is(a, button, input, select):focus-visible {
+  outline: 2px solid var(--sodium);
+  outline-offset: 4px;
+}
+.story form [role="alert"] {
+  color: #ffc398;
+}
+.screen .world,
+.screen .still {
+  filter: contrast(1.04) saturate(1.035);
+}
+@media (min-width: 761px) and (max-width: 970px) {
+  .screen nav {
+    gap: 14px;
+    font-size: 14px;
+  }
+  .tour .signin {
+    padding: 0 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  .tour .scene-controls {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour * {
+    transition: none !important;
   }
 }

@@ -73,6 +73,7 @@ try {
         "fines",
         "outbox",
         "audit",
+        "accounts",
         "fleet",
       ]) {
         await jump(p, r);
@@ -134,6 +135,22 @@ try {
       for (const role of ["Owner", "Learner", "Instructor", "Parent"]) {
         await login(p, role);
         await snap(p, role);
+        if (role === "Instructor") {
+          await jump(p, "learners");
+          await snap(p, "skills");
+          await jump(p, "incidents");
+          await snap(p, "incidents");
+          await jump(p, "shift");
+          await snap(p, "leave");
+          await jump(p, "schedule");
+          await p.locator(".fg-inst-cardlist .op-item").first().click();
+          await p.locator("dialog").waitFor();
+          await p.keyboard.press("Escape");
+          await p.locator("dialog").waitFor({ state: "hidden" });
+          await p.locator(".fg-inst-cardlist .op-item").first().click();
+          await btn(p, "Close").click();
+          await p.locator("dialog").waitFor({ state: "hidden" });
+        }
         if (w === 1440) {
           if (role === "Owner") {
             await btn(p, "Share report").click();
@@ -164,7 +181,7 @@ try {
             await snap(p, "result");
           }
           if (role === "Instructor") {
-            await p.locator("main .op-item").first().click();
+            await btn(p, "Grade & attendance").click();
             await p.locator(".op-ratings button").nth(3).click();
             await p.fill(
               "textarea",

@@ -9,6 +9,8 @@ import {
 } from "react";
 import {
   Box,
+  Lightbulb,
+  SlidersHorizontal,
   ArrowDown,
   ArrowRight,
   ArrowLeft,
@@ -19,7 +21,7 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { gears, useTour, stops } from "./scene";
@@ -164,6 +166,14 @@ function Enquiry({
   onSent: () => void;
 }) {
   const gear = useTour((s) => s.gear);
+  const registration = useQueryClient().getQueryData<{
+    phone: string;
+    address: string;
+  }>(["registration", session?.id]);
+  function remember() {
+    sessionStorage.setItem("fgCourse", String(gear));
+    sessionStorage.setItem("fgTrial", trial ? "1" : "0");
+  }
   const send = useMutation({
     mutationFn: async (data: FormData) => {
       const res = await fetch("/api/v1/enquiries", {
@@ -207,10 +217,10 @@ function Enquiry({
             marginTop: "20px",
           }}
         >
-          <a className="cta" href="#/signup">
+          <a className="cta" onClick={remember} href="#/signup">
             Sign up <ArrowUpRight />
           </a>
-          <a className="signin" href="#/login">
+          <a className="signin" onClick={remember} href="#/login">
             Sign in <ArrowRight />
           </a>
         </div>
@@ -264,7 +274,7 @@ function Enquiry({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        send.mutate(new FormData(e.currentTarget));
+        if (!send.isPending) send.mutate(new FormData(e.currentTarget));
       }}
     >
       <div className="kicker">Signed in as {session.name}</div>
@@ -285,6 +295,8 @@ function Enquiry({
           Mobile number
           <input
             name="phone"
+            defaultValue={registration?.phone}
+            title="Enter 10 digits without spaces"
             required
             type="tel"
             pattern="[0-9]{10}"
@@ -319,7 +331,11 @@ function Enquiry({
         </label>
         <label className="wide">
           Pick-up address (optional)
-          <input name="address" maxLength={160} />
+          <input
+            name="address"
+            defaultValue={registration?.address}
+            maxLength={160}
+          />
         </label>
       </div>
       <label className="check">
@@ -350,6 +366,11 @@ export default function Landing() {
     [supported, support] = useState(false);
   const [live, setLive] = useState(false),
     [ready, setReady] = useState(false);
+  const [quality, setQuality] = useState(
+    () => sessionStorage.getItem("fgQuality") || "Auto",
+  );
+  const [lights, switchLights] = useState(true);
+  const client = useQueryClient();
   const catalog = useQuery<PublicCatalog>({
     queryKey: ["public-courses"],
     queryFn: async () => {
@@ -416,6 +437,7 @@ export default function Landing() {
     );
     function update() {
       const ok = mq.matches && canRender();
+      if (!ok) setReady(false);
       support(ok);
       const lite =
         !new URLSearchParams(location.search).has("live") &&
@@ -449,6 +471,18 @@ export default function Landing() {
       onUpdate: sync,
       onRefresh: sync,
     });
+    if (location.hash === "#enquiry") {
+      const user = client.getQueryData<SessionUser>(["opauth"]);
+      const registration = client.getQueryData<{ courseId: number }>([
+        "registration",
+        user?.id,
+      ]);
+      const selected = registration?.courseId
+        ? registration.courseId - 1
+        : Number(sessionStorage.getItem("fgCourse") ?? 1);
+      if (gears[selected]) useTour.setState({ gear: selected });
+      go(4, sessionStorage.getItem("fgTrial") === "1");
+    }
     sync();
     function keys(e: KeyboardEvent) {
       if (e.key === "Escape") setMenu(false);
@@ -466,19 +500,18 @@ export default function Landing() {
     };
   }, []);
   useEffect(() => {
-    if (!matchMedia("(prefers-reduced-motion:reduce)").matches)
-      gsap.fromTo(
-        copy.current,
-        { opacity: 0, y: 14 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.48,
-          ease: "power3.out",
-          overwrite: true,
-        },
-      );
-    copy.current!.scrollTop = 0;
+    const story = copy.current!;
+    story.scrollTop = 0;
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    // Animate transform independently so the responsive CSS translate remains intact.
+    const motion = story.animate(
+      [
+        { opacity: 0, transform: "translateY(12px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 410, easing: "cubic-bezier(.16,1,.3,1)" },
+    );
+    return () => motion.cancel();
   }, [stage]);
   return (
     <div ref={el} className="tour">
@@ -510,6 +543,8 @@ export default function Landing() {
             >
               <Suspense fallback={null}>
                 <World
+                  lights={lights}
+                  quality={quality}
                   onReady={() => setReady(true)}
                   onFail={() => {
                     setLive(false);
@@ -542,7 +577,7 @@ export default function Landing() {
               ? session.approved === false
                 ? "Status"
                 : "Open app"
-              : "Sign in / Sign up"}{" "}
+              : "Sign in"}{" "}
             <ArrowUpRight size={18} />
           </a>
           <button
@@ -684,6 +719,47 @@ export default function Landing() {
             ][stage]
           }
         </div>
+        {live && (
+          <div className="scene-controls">
+            {!ready ? (
+              <small role="status">Loading 3D…</small>
+            ) : (
+              <>
+                {stage < 4 && (
+                  <button
+                    type="button"
+                    title={
+                      lights ? "Switch headlights off" : "Switch headlights on"
+                    }
+                    aria-label="Headlights"
+                    aria-pressed={lights}
+                    onClick={() => {
+                      switchLights(!lights);
+                      if (sound) click();
+                    }}
+                  >
+                    <Lightbulb size={17} />
+                  </button>
+                )}
+                <label title="3D quality">
+                  <SlidersHorizontal size={15} />
+                  <select
+                    aria-label="3D quality"
+                    value={quality}
+                    onChange={(e) => {
+                      sessionStorage.setItem("fgQuality", e.target.value);
+                      setQuality(e.target.value);
+                    }}
+                  >
+                    {["Auto", "Cinematic", "Balanced", "Light"].map((q) => (
+                      <option key={q}>{q}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+        )}
         <footer>
           <div className="options">
             <button

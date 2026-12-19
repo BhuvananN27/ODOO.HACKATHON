@@ -92,6 +92,19 @@ export function Parts({
                   : distant
                     ? new T.BoxGeometry()
                     : new RoundedBoxGeometry(1, 1, 1, 1, 0.028);
+        // Sky-facing leaf clusters catch more light than the undersides.
+        if (i === 2) {
+          const p = geometry.attributes.position,
+            colors = [];
+          for (let n = 0; n < p.count; n++) {
+            const l = 0.89 + 0.29 * p.getY(n);
+            colors.push(l * 1.04, l, l * 0.94);
+          }
+          geometry.setAttribute(
+            "color",
+            new T.Float32BufferAttribute(colors, 3),
+          );
+        }
         const mesh = new T.InstancedMesh(
           geometry,
           i === 3
@@ -103,6 +116,7 @@ export function Parts({
                 roughness: i === 2 ? 0.92 : 0.58,
                 metalness: i === 0 ? 0.12 : 0,
                 flatShading: i === 2,
+                vertexColors: i === 2,
               }),
           parts.length,
         );
@@ -230,6 +244,117 @@ export function Soft({
   );
   return <group position={[x, y, z]}>{plane}</group>;
 }
+// A broad second UV channel carries wheel wear and occlusion under permanent fixtures.
+// Coordinates are in metres and share the track and workshop origins.
+function groundMask(w: number, d: number, z: number) {
+  const c = document.createElement("canvas");
+  c.width = c.height = w > 30 ? 1024 : 512;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.scale(c.width / w, c.height / d);
+  ctx.translate(w / 2, d / 2 - z);
+  const stroke = (points: number[][], width: number, alpha: number) => {
+    ctx.beginPath();
+    for (const p of points) {
+      if (p.length === 6) ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(0,0,0," + alpha + ")";
+    ctx.stroke();
+  };
+  function edge(points: number[][]) {
+    for (const [size, density] of [
+      [1.05, 0.06],
+      [0.63, 0.09],
+      [0.43, 0.15],
+      [0.31, 0.25],
+    ])
+      stroke(points, size, density);
+  }
+  if (w > 30) {
+    edge([
+      [-5, 18.9],
+      [-5, -0.7],
+    ]);
+    edge([
+      [27.55, -5],
+      [27.55, 20.5],
+      [-2, 20.5],
+    ]);
+    edge([
+      [4, 0.67],
+      [18.85, 0.67],
+      [18.85, 11.47],
+      [4, 11.47],
+      [4, 0.67],
+    ]);
+    edge([
+      [-8, -2.13],
+      [8, -2.13],
+    ]);
+    edge([
+      [3.15, -1],
+      [13, -1],
+    ]);
+    edge([
+      [-2.35, 0.49],
+      [-2.25, 1.68],
+    ]);
+    edge([
+      [2.63, -0.56],
+      [3.72, -0.31],
+    ]);
+    for (let i of [-0.72, 0.72]) {
+      const path = [
+        [i, -2.1],
+        [i, 9],
+        [i, 14.4, 2, 16 - i, 6, 16 - i],
+        [17, 16 - i],
+        [21, 16 - i, 23 - i, 14, 23 - i, 10],
+        [23 - i, 0],
+      ];
+      for (const [width, alpha] of [
+        [0.88, 0.03],
+        [0.53, 0.042],
+        [0.21, 0.044],
+      ])
+        stroke(path, width, alpha);
+      stroke(
+        [
+          [i + 0.08, 0.4],
+          [i + 0.08, 3.4],
+        ],
+        0.105,
+        0.06,
+      );
+    }
+  } else {
+    for (let r = -1; r <= 1; r++) {
+      for (let j = 0; j < 6; j++) {
+        const x = (j - 2.5) * 3.2;
+        edge([
+          [x - 0.9, 6.1 * r - 2.21],
+          [x + 0.9, 6.1 * r - 2.21],
+        ]);
+        for (const dx of [-0.75, 0.75])
+          stroke(
+            [
+              [x + dx, 6.1 * r - 1],
+              [x + dx, 6.1 * r + 1.8],
+            ],
+            0.25,
+            0.085,
+          );
+      }
+    }
+  }
+  const t = new T.CanvasTexture(c);
+  t.channel = 1;
+  return t;
+}
 export function Tarmac({
   w = 90,
   d = 80,
@@ -239,34 +364,84 @@ export function Tarmac({
   d?: number;
   z?: number;
 }) {
-  const map = useMemo(() => {
+  const surface = useMemo(() => {
+    const geo = new T.PlaneGeometry(w, d);
+    geo.setAttribute("uv1", geo.attributes.uv.clone());
+    const mask = groundMask(w, d, z);
+    let seed = 539;
+    const random = () =>
+      (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
     const s = 512,
-      arr = new Uint8Array(s * s * 4);
-    let seed = 527;
-    for (let i = 0; i < arr.length; i += 4) {
-      seed = (seed * 16807) % 2147483647;
-      const v = (seed % 48) + 43;
-      arr.set([v, v + 4, v + 11, 255], i);
+      data = new Uint8Array(s * s * 4);
+    // Periodic multi-scale variation keeps the aggregate seamless in long shots.
+    const grids = [4, 16, 64].map((n) => ({
+      n,
+      values: Float32Array.from({ length: n * n }, random),
+    }));
+    const noise = (
+      x: number,
+      y: number,
+      { n, values }: (typeof grids)[number],
+    ) => {
+      const u = (x * n) / s,
+        v = (y * n) / s,
+        i = Math.floor(u),
+        j = Math.floor(v);
+      const line = (row: number) =>
+        T.MathUtils.lerp(
+          values[(row % n) * n + i],
+          values[(row % n) * n + ((i + 1) % n)],
+          u - i,
+        );
+      return T.MathUtils.lerp(line(j), line(j + 1), v - j);
+    };
+    for (let i = 0; i < s * s; i++) {
+      const x = i % s,
+        y = i >> 9;
+      const v =
+        67 +
+        noise(x, y, grids[0]) * 13 +
+        noise(x, y, grids[1]) * 10 +
+        noise(x, y, grids[2]) * 12 +
+        random() * 41;
+      data[i * 4] = v;
+      data[i * 4 + 1] = v + 4;
+      data[i * 4 + 2] = v + 11;
+      data[i * 4 + 3] = 255;
     }
-    const t = new T.DataTexture(arr, s, s);
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.repeat.set(w / 4, d / 4);
-    t.colorSpace = T.SRGBColorSpace;
-    t.generateMipmaps = true;
-    t.minFilter = T.LinearMipMapLinearFilter;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    return t;
-  }, [w, d]);
-  useEffect(() => () => map.dispose(), [map]);
+    const map = new T.DataTexture(data, s, s);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.set(w / 5, d / 5);
+    map.colorSpace = T.SRGBColorSpace;
+    map.generateMipmaps = true;
+    map.minFilter = T.LinearMipMapLinearFilter;
+    map.magFilter = T.LinearFilter;
+    map.anisotropy = 4;
+    map.needsUpdate = true;
+    return { geo, map, mask };
+  }, [w, d, z]);
+  useEffect(
+    () => () => {
+      surface.geo.dispose();
+      surface.map.dispose();
+      surface.mask.dispose();
+    },
+    [surface],
+  );
   return (
-    <mesh rotation-x={-Math.PI / 2} position-z={z} receiveShadow>
-      <planeGeometry args={[w, d]} />
+    <mesh
+      rotation-x={-Math.PI / 2}
+      position-z={z}
+      receiveShadow
+      geometry={surface.geo}
+    >
       <meshStandardMaterial
-        map={map}
-        roughness={0.54}
-        bumpMap={map}
-        bumpScale={0.01}
+        map={surface.map}
+        aoMap={surface.mask}
+        aoMapIntensity={1.55}
+        bumpMap={surface.map}
+        bumpScale={0.018}
+        roughness={0.61}
       />
     </mesh>
   );
@@ -328,7 +503,7 @@ export function workshop(k: Kit) {
     b(x, 1.19, -3.76, 0.81, 0.09, 1.1, ink);
     for (let i = 0; i < 5; i++)
       b(x, 0.27 + i * 0.18, -3.225, 0.59, 0.04, 0.02, metal);
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; x > 0 && i < 3; i++)
       k.rod(
         x + 0.16 * i - 0.22,
         1.38,

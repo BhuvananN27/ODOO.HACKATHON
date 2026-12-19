@@ -264,7 +264,7 @@ function InstructorLessonDrawer({
     <Sheet
       title={learner?.name ?? "Lesson"}
       sub={`${words(lesson.kind)} / ${words(lesson.status)}`}
-      back={onClose}
+      onDismiss={onClose}
     >
       <div className="op-stack">
         <div>
@@ -560,7 +560,7 @@ function HandoverSheet({
     <Sheet
       title={learner.name}
       sub={`${course?.name ?? "Course"} / ${learner.stage}`}
-      back={onClose}
+      onDismiss={onClose}
     >
       <div className="op-stack">
         <div className="fg-inst-badges">
@@ -948,7 +948,7 @@ export function InstructorPortal({ view }: { view: string }) {
                 const vehicle = find(s.vehicles, l.vehicleId);
                 const insight = insightsByLearner.get(l.learnerId);
                 const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
-                const isDue = l.status === "scheduled" && lessonMs <= nowMs;
+                const isDue = l.status === "scheduled" && l.kind !== "test" && lessonMs <= nowMs;
                 const vehAlert =
                   vehicle &&
                   (vehicle.status !== "operational" ||

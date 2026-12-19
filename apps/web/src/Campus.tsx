@@ -17,8 +17,8 @@ const curb = "#ded7bd",
   grass = "#87965d",
   pave = "#a59c8f";
 const stops: [number, number, string, number][] = [
-  [-4.8, 3, "01  ENQUIRY", 1.35],
-  [-4.8, 11, "02  ENROLLED", 1.22],
+  [-4.8, 3, "01  ENQUIRY", 1.42],
+  [-4.8, 10.2, "02  ENROLLED", 1.42],
   [4, 20.7, "03  LEARNER", Math.PI],
   [14, 20.7, "04  30 DAYS", Math.PI],
   [27.85, 9, "05  TEST", -1.45],
@@ -184,14 +184,58 @@ function campus() {
       [3 + i * 3, -20],
     ])
       k.tree(x, z, 0.77 + 0.28 * Math.cos(x + z));
-  for (let z of [1, 4, 10, 14, 17]) k.tree(-6.04, z, 0.76);
+  // Keep the two milestone panels clear of branches from every gear view.
+  for (const [z, height] of [
+    [1, 0.72],
+    [4.14, 0.612],
+    [10.98, 0.616],
+    [14, 0.8],
+    [17, 0.71],
+  ])
+    k.tree(-6.38, z, height);
   for (let x of [8, 10, 22, 24]) k.tree(x, -10.4, 0.78);
   for (const x of [5.2, 17.8]) k.lamp(x, 1.27);
   for (const x of [-5, 26]) k.lamp(x, 21.41);
-  for (const [x, z] of stops) k.rod(x, 1.055, z, 0.068, 2.11, ink);
+  for (const [x, z, , yaw] of stops) {
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw);
+    k.rod(x, 1.055, z, 0.068, 2.11, ink);
+    k.rod(x, 0.213, z, 0.124, 0.426, metal);
+    k.rod(x, 0.382, z, 0.127, 0.053, yellow);
+    b(x - dx * 0.06, 2.37, z - dz * 0.06, 2.544, 0.601, 0.104, ink, yaw);
+  }
   for (let x of [-4.58, 27.18]) {
     k.rod(x, 1.82, 15, 0.078, 3.64, metal);
     b(x, 3, 15, 0.55, 1.4, 0.39, rubber);
+    k.rod(x, 0.244, 15, 0.151, 0.49, ink);
+    k.rod(x, 0.385, 15, 0.153, 0.12, yellow);
+    for (const dz of [-1, 1]) {
+      for (const y of [2.58, 3, 3.42]) {
+        b(x, y + 0.186, 15 + dz * 0.267, 0.399, 0.046, 0.216, ink);
+        k.rods.push([
+          x,
+          y,
+          15 + dz * 0.203,
+          0.154,
+          0.055,
+          0.154,
+          metal,
+          Math.PI / 2,
+          Math.PI / 2,
+        ]);
+        k.rods.push([
+          x,
+          y,
+          15 + dz * 0.221,
+          0.128,
+          0.044,
+          0.128,
+          ink,
+          Math.PI / 2,
+          Math.PI / 2,
+        ]);
+      }
+    }
   }
   for (let j = 0; j < 3; j++) {
     // Academy roof solar array
@@ -203,14 +247,19 @@ function campus() {
 function Traffic() {
   const car = useRef<T.Group>(null!),
     distance = useRef(0),
-    light = useRef<T.MeshBasicMaterial>(null!);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
+    light = useRef<T.MeshBasicMaterial>(null!),
+    opposite = useRef<T.MeshBasicMaterial>(null!),
+    lenses = useRef<T.Group>(null!);
+  useFrame((_, delta) => {
+    // Demand rendering can sleep for minutes. Resume from the parked frame.
+    distance.current += Math.min(delta, 0.1) * 3.3;
+    const t = distance.current / 3.3;
     car.current.position.x = -29 + ((t * 3.3 + 24) % 70);
-    distance.current = t * 3.3;
+    lenses.current.position.y = t % 14 < 7 ? 2.58 : t % 14 < 9 ? 3 : 3.42;
     light.current.color.set(
       t % 14 < 7 ? "#37ff94" : t % 14 < 9 ? yellow : "#ff5236",
     );
+    opposite.current.color.copy(light.current.color);
   });
   return (
     <>
@@ -218,10 +267,14 @@ function Traffic() {
         <Vehicle fleet travel={distance} lights={false} color="#db6a47" />
         <Soft />
       </group>
-      <mesh position={[-4.58, 3, 15.23]}>
-        <sphereGeometry args={[0.17, 12, 8]} />
-        <meshBasicMaterial ref={light} />
-      </mesh>
+      <group ref={lenses}>
+        {[-4.58, 27.18].map((x, i) => (
+          <mesh key={x} position={[x, 0, 15]} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.125, 0.125, 0.503, 12]} />
+            <meshBasicMaterial ref={i ? opposite : light} />
+          </mesh>
+        ))}
+      </group>
     </>
   );
 }

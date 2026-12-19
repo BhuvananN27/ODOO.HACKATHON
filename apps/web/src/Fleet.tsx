@@ -32,6 +32,9 @@ function Workshop({
   setFocus: (v: boolean) => void;
 }) {
   const drawn = useRef(false);
+  useEffect(() => {
+    drawn.current = false;
+  }, [vehicles.length]);
   const kit = useMemo(() => {
     let k = new Kit(),
       b = k.box;
@@ -52,6 +55,13 @@ function Workshop({
     b(0, 3.34, -9.36, 22.4, 0.3, 1.25, "#58616e");
     for (let i = -3; i <= 3; i++) {
       b(i * 3.2, 1.6, -9, 0.21, 3.2, 0.25, "#909298");
+      for (const t of [-1, 1]) {
+        b(i * 3.2 + t * 0.08, 0.48, -8.86, 0.052, 0.96, 0.09, yellow);
+      }
+      if (i < 3) {
+        b(i * 3.2 + 1.6, 2.8, -8.97, 2.85, 0.096, 0.14, "#687885");
+        k.light(i * 3.2 + 1.6, 2.74, -8.97, 2.5, 0.058, 0.08, "#ffc26e");
+      }
       k.light(i * 3.2, 2.9, -8.82, 0.14, 0.4, 0.1, "#ffe8ad");
     }
     for (let x of [-10.5, 10.5]) {
@@ -64,8 +74,10 @@ function Workshop({
     pos = new T.Vector3(),
     target = new T.Vector3();
   const idx = vehicles.findIndex((v) => v.id === selected);
-  useFrame(({ camera, size, invalidate }, dt) => {
+  useFrame(({ camera, size, invalidate, gl }, dt) => {
+    gl.shadowMap.autoUpdate = false;
     if (!drawn.current) {
+      gl.shadowMap.needsUpdate = true;
       drawn.current = true;
       requestAnimationFrame(ready);
     }
@@ -73,7 +85,7 @@ function Workshop({
       close = idx >= 0 && focus;
     let distance = Math.max(1, (1.32 * size.height) / size.width);
     if (close) {
-      pos.set(x + 3, 7 * distance, z + 7 * distance);
+      pos.set(x + 3.25, 5.9 * distance, z + 6.85 * distance);
       target.set(x, 0, z);
     } else {
       pos.set(0.001, 24 * distance, 16 * distance);
@@ -95,10 +107,10 @@ function Workshop({
   return (
     <>
       <Environment files="/studio.hdr" environmentIntensity={0.44} />
-      <hemisphereLight intensity={1.4} color="#dae8ff" groundColor="#696279" />
+      <hemisphereLight intensity={1.1} color="#dae8ff" groundColor="#696279" />
       <directionalLight
         position={[-9, 14, 5]}
-        intensity={2.1}
+        intensity={2.65}
         color="#ffe2b1"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -106,7 +118,9 @@ function Workshop({
         shadow-camera-right={16}
         shadow-camera-top={16}
         shadow-camera-bottom={-16}
-        shadow-bias={-0.0004}
+        shadow-camera-far={50}
+        shadow-bias={-0.00028}
+        shadow-normalBias={0.019}
       />
       <Tarmac w={23} d={21} z={0} />
       <Parts kit={kit} />
