@@ -147,3 +147,9 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 ## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
 - `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
 - `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.
+
+## 2026-12-20 Railway Build Fix (`tsc --noEmit`)
+- Identified and fixed TypeScript errors that blocked `Dockerfile`'s `RUN npm run build` on Railway:
+  1. Removed 5 unintended duplicate `if (route === "/learner/location")` blocks in `apps/api/app.ts` (leaving only the valid handler inside `app.all`).
+  2. Updated the 4 `<Sheet>` popups in `apps/web/src/ops/user/UserPortal.tsx` (`WalletLinks`) to pass `sub` and `onDismiss` instead of `close`.
+- Re-ran `npx tsc --noEmit`: 0 errors in `apps/api/app.ts` and `apps/web/src/ops/user/UserPortal.tsx` (only local `TS2307` for missing local `node_modules/leaflet`, which Railway installs via `npm ci --include=dev`).
