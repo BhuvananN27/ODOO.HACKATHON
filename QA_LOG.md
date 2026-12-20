@@ -143,3 +143,7 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** (including new `apps/api/notifications.test.ts` verifying unauthenticated `401`, instructor notification on learner booking, 15-min pre-lesson reminder generation & deduplication, emergency breakdown alerting Office/Admin/Owner/Officer + upcoming booked learners, and score-published alerts visible to learner & parent).
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
 - Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.
+
+## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
+- `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
+- `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.

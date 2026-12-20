@@ -2356,24 +2356,17 @@ export function InstructorPortal({ view }: { view: string }) {
       {/* ===================== TAB 4: PROFILE / PAY & LEAVE (LEFT MOCKUP) ===================== */}
       {activeTab === "shift" && (
         <>
-          <div className="fg-inst-profile-head">
-            <div>
+          <header className="fg-inst-profile-head">
+            <div className="fg-inst-profile-identity">
               <div className="fg-inst-avatar lg">{initials}</div>
-              <h1 className="fg-inst-profile-name">{myProfile.name}</h1>
-              <p className="fg-inst-sub">
-                {me.email} · {myProfile.start} – {myProfile.end}
-              </p>
+              <div className="fg-inst-profile-meta">
+                <h1 className="fg-inst-profile-name">{myProfile.name}</h1>
+                <p className="fg-inst-sub">
+                  {me.email} · {myProfile.start} – {myProfile.end}
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              className="fg-inst-bell"
-              aria-label="View alerts"
-              onClick={() => go("incidents")}
-            >
-              <Bell size={19} />
-              {openIncidentsCount > 0 && <i className="fg-inst-dot" />}
-            </button>
-          </div>
+          </header>
 
           <div className="fg-inst-profile-pills">
             <span className="fg-inst-pill-solid">
@@ -2385,6 +2378,18 @@ export function InstructorPortal({ view }: { view: string }) {
               onClick={() => setLeaveExpanded((v) => !v)}
             >
               {leaveExpanded ? "Close leave form" : "Request leave"}
+            </button>
+            <button
+              type="button"
+              className="fg-inst-bell-pill"
+              aria-label="View alerts"
+              onClick={() => go("incidents")}
+            >
+              <Bell size={14} />
+              Alerts
+              {openIncidentsCount > 0 && (
+                <span className="fg-inst-bell-badge">{openIncidentsCount}</span>
+              )}
             </button>
           </div>
 
