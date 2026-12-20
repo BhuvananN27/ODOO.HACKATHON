@@ -161,7 +161,12 @@ export function lessonReminders(s: School, c: Clock, ms: number): boolean {
 /**
  * Strictly role-scoped notification feed for phone/OS push & sound alerts.
  */
-export function notificationsFor(s: School, user: User, c: Clock) {
+export function notificationsFor(
+  s: School,
+  user: User,
+  c: Clock,
+  opts?: { excludeSelf?: boolean },
+) {
   const isOffice = ["admin", "owner", "officer"].includes(user.role);
   const learnerName =
     user.role === "learner" || user.role === "parent"
@@ -173,6 +178,15 @@ export function notificationsFor(s: School, user: User, c: Clock) {
       : undefined;
   const rows = s.outbox.filter((n) => {
     if (n.to === "Withdrawn" || n.sendOn > c.today) return false;
+    if (opts?.excludeSelf && n.senderUserId === user.id) return false;
+    if (
+      opts?.excludeSelf &&
+      instructorName &&
+      (n.message.includes(`by ${instructorName}`) ||
+        n.message.includes(`${instructorName} requested leave`))
+    ) {
+      return false;
+    }
     if (isOffice) return n.to === "Office";
     if (learnerName) return n.to === learnerName;
     if (instructorName) return n.to === instructorName;

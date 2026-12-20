@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   FileText,
   Home,
   IdCard,
+  LocateFixed,
   LogOut,
   MapPin,
   Moon,
@@ -25,6 +26,7 @@ import {
 import {
   Action,
   Empty,
+  Sheet,
   api,
   dataOf,
   day,
@@ -127,8 +129,11 @@ function Book({ date }: { date?: string }) {
 }
 
 function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
-  const { me, s, go, open } = useDesk();
+  const { me, s, go, open, notify } = useDesk();
   const [map, setMap] = useState(false);
+  const [sharingGps, setSharingGps] = useState(false);
+  const watchRef = useRef<number | null>(null);
+  const lastPingRef = useRef<number>(0);
   const own = me.role === "learner";
   const today = lesson?.date === s.today;
   const tracking = useQuery({
@@ -139,9 +144,66 @@ function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
           encodeURIComponent(lesson!.id),
       ),
     enabled: map && today,
-    refetchInterval: map && today ? 15000 : false,
+    refetchInterval: map && today ? 10000 : false,
     retry: false,
   });
+
+  const stopLearnerGps = (quiet = false) => {
+    if (watchRef.current !== null && typeof navigator !== "undefined") {
+      navigator.geolocation?.clearWatch(watchRef.current);
+      watchRef.current = null;
+    }
+    setSharingGps(false);
+    void api("learner/location", { sharing: false }).catch(() => null);
+    if (!quiet) notify("Stopped sharing live location");
+  };
+
+  const toggleLearnerGps = () => {
+    if (sharingGps) {
+      stopLearnerGps(false);
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      notify("Browser GPS is unavailable on this device");
+      return;
+    }
+    setSharingGps(true);
+    lastPingRef.current = 0;
+    const sendPos = (pos: GeolocationPosition) => {
+      const now = Date.now();
+      if (now - lastPingRef.current < 10000) return;
+      lastPingRef.current = now;
+      void api("learner/location", {
+        sharing: true,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      }).catch(() => null);
+    };
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        sendPos(pos);
+        notify("Sharing live GPS with your instructor");
+      },
+      () => {
+        stopLearnerGps(true);
+        notify("Location permission denied");
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+    watchRef.current = navigator.geolocation.watchPosition(sendPos, () => null, {
+      enableHighAccuracy: true,
+      maximumAge: 10000,
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (watchRef.current !== null && typeof navigator !== "undefined") {
+        navigator.geolocation?.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+    };
+  }, []);
 
   if (!lesson) {
     return (
@@ -306,6 +368,18 @@ function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
             >
               Back to details
             </button>
+            {own && today && (
+              <button
+                type="button"
+                className="j-link"
+                aria-pressed={sharingGps}
+                tabIndex={map ? 0 : -1}
+                onClick={toggleLearnerGps}
+              >
+                <LocateFixed size={15} />
+                {sharingGps ? "GPS on" : "Share GPS"}
+              </button>
+            )}
             <small className="j-flip-note">
               {coords
                 ? "Live instructor GPS shared."
@@ -631,6 +705,9 @@ function Skills({ lessons, learner: p }: { lessons: Row[]; learner: Row }) {
 
 function WalletLinks({ learner: p }: { learner: Row }) {
   const { s, me, go, open } = useDesk();
+  const [walletModal, setWalletModal] = useState<
+    "licence" | "documents" | "invoices" | "practice" | null
+  >(null);
   const own = me.role === "learner";
   const licence = p.fullLicence
     ? "Licence held"
@@ -641,22 +718,23 @@ function WalletLinks({ learner: p }: { learner: Row }) {
         : p.stage;
   const items = [
     {
+      id: "licence" as const,
       Icon: IdCard,
       title: "Licence",
       summary: licence,
-      action: () => open("person", p.id, { tab: "licence" }),
     },
     ...(own
       ? [
           {
+            id: "documents" as const,
             Icon: FileText,
             title: "School documents",
             summary: documentCount(s) + " of 4 records on file",
-            action: () => open("person", p.id, { tab: "documents" }),
           },
         ]
       : []),
     {
+      id: "invoices" as const,
       Icon: Wallet,
       title: "Invoices",
       summary: p.owed
@@ -664,9 +742,9 @@ function WalletLinks({ learner: p }: { learner: Row }) {
         : s.invoices.length
           ? "All paid"
           : "No invoices yet",
-      action: () => go("billing"),
     },
     {
+      id: "practice" as const,
       Icon: BookOpen,
       title: "Practice tests",
       summary: p.ready
@@ -674,8 +752,6 @@ function WalletLinks({ learner: p }: { learner: Row }) {
         : s.attempts.length
           ? `Latest score · ${s.attempts.at(-1).score}/15`
           : "No attempts yet",
-      action: () =>
-        own ? go("practice") : open("person", p.id, { tab: "progress" }),
     },
   ];
   return (
@@ -685,12 +761,12 @@ function WalletLinks({ learner: p }: { learner: Row }) {
         <span className="j-brow-plain">{items.length} records</span>
       </div>
       <div className="j-wallet-grid">
-        {items.map(({ Icon, title, summary, action }) => (
+        {items.map(({ id, Icon, title, summary }) => (
           <button
             type="button"
             className="j-wallet-tile"
-            key={title}
-            onClick={action}
+            key={id}
+            onClick={() => setWalletModal(id)}
           >
             <span className="j-tile-ico">
               <Icon size={18} strokeWidth={1.8} />
@@ -703,6 +779,123 @@ function WalletLinks({ learner: p }: { learner: Row }) {
           </button>
         ))}
       </div>
+
+      {walletModal === "licence" && (
+        <Sheet title="Licence & RTO status" close={() => setWalletModal(null)}>
+          <div className="op-stack">
+            <p>
+              <strong>Stage:</strong> {p.stage || "Enrolled"}
+            </p>
+            <p>
+              <strong>Status:</strong> {licence}
+            </p>
+            {p.llNumber && (
+              <p>
+                <strong>Learner licence no.:</strong> {p.llNumber}
+              </p>
+            )}
+            <Action
+              click={() => {
+                setWalletModal(null);
+                open("person", p.id, { tab: "licence" });
+              }}
+            >
+              Open full licence record
+            </Action>
+          </div>
+        </Sheet>
+      )}
+
+      {walletModal === "documents" && (
+        <Sheet title="School documents" close={() => setWalletModal(null)}>
+          <div className="op-stack">
+            <p>{documentCount(s)} of 4 records on file.</p>
+            {s.documents?.length ? (
+              s.documents.map((doc: Row) => (
+                <article className="op-log" key={doc.id}>
+                  <strong>{words(doc.kind)}</strong>
+                  <small>Uploaded {day(doc.date, true)}</small>
+                </article>
+              ))
+            ) : (
+              <Empty>No documents uploaded yet.</Empty>
+            )}
+            <Action
+              click={() => {
+                setWalletModal(null);
+                open("person", p.id, { tab: "documents" });
+              }}
+            >
+              Manage documents
+            </Action>
+          </div>
+        </Sheet>
+      )}
+
+      {walletModal === "invoices" && (
+        <Sheet title="Invoices & dues" close={() => setWalletModal(null)}>
+          <div className="op-stack">
+            <p>
+              <strong>Balance due:</strong>{" "}
+              {p.owed ? rupee(p.owed) : "All paid"}
+            </p>
+            {s.invoices?.length ? (
+              s.invoices.slice(0, 5).map((inv: Row) => (
+                <article className="op-log" key={inv.id}>
+                  <strong>
+                    {inv.label || `Invoice #${inv.id}`} · {rupee(inv.amount)}
+                  </strong>
+                  <small>
+                    {words(inv.status)} · {day(inv.date, true)}
+                  </small>
+                </article>
+              ))
+            ) : (
+              <Empty>No invoices recorded yet.</Empty>
+            )}
+            <Action
+              click={() => {
+                setWalletModal(null);
+                go("billing");
+              }}
+            >
+              Open full billing
+            </Action>
+          </div>
+        </Sheet>
+      )}
+
+      {walletModal === "practice" && (
+        <Sheet title="Practice tests" close={() => setWalletModal(null)}>
+          <div className="op-stack">
+            <p>
+              <strong>Readiness:</strong>{" "}
+              {p.ready ? "Practice target met" : "More practice recommended"}
+            </p>
+            {s.attempts?.length ? (
+              s.attempts.slice(-4).reverse().map((att: Row) => (
+                <article className="op-log" key={att.id}>
+                  <strong>
+                    Score: {att.score} / {att.total ?? 15}
+                  </strong>
+                  <small>{day(att.date, true)}</small>
+                </article>
+              ))
+            ) : (
+              <Empty>No practice test attempts yet.</Empty>
+            )}
+            <Action
+              click={() => {
+                setWalletModal(null);
+                if (own) go("practice");
+                else open("person", p.id, { tab: "progress" });
+              }}
+            >
+              {own ? "Open practice tests" : "View learner progress"}
+            </Action>
+          </div>
+        </Sheet>
+      )}
     </section>
   );
 }

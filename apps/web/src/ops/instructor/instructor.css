@@ -394,13 +394,39 @@
 .fg-inst-detail-pin {
   width: 42px;
   height: 42px;
-  border-radius: 999px;
-  background: rgb(245 166 35 / 0.14);
-  border: 1px solid rgb(245 166 35 / 0.35);
-  color: var(--t-accent-hi);
-  display: grid;
+  min-height: 42px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: rgb(245 166 35 / 0.14) !important;
+  border: 1px solid rgb(245 166 35 / 0.35) !important;
+  color: var(--t-accent-hi) !important;
+  display: grid !important;
   place-items: center;
   flex-shrink: 0;
+  cursor: pointer;
+}
+
+.fg-inst-detail-pin[aria-pressed="true"] {
+  background: var(--t-accent) !important;
+  border-color: var(--t-accent) !important;
+  color: var(--t-accent-ink) !important;
+  box-shadow: 0 0 0 4px rgb(245 166 35 / 0.22);
+}
+
+.fg-inst-upcoming-box {
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.fg-inst-upcoming-box h3 {
+  margin: 0;
+  font: 700 16px/1.2 var(--display);
+  color: var(--t-ink);
 }
 
 .fg-inst-detail-meta {

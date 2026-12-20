@@ -444,6 +444,60 @@ export async function createApp(path?: string, now = Date.now) {
       if (req.method !== "GET") {
         const actor = (({ hash: _hash, ...user }) => user)(account);
         const body = (req.body ?? {}) as Record<string, unknown>;
+        if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
+          return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
         return school.change((state) => {
           let result: unknown;
           if (route === "/registration-invitations" && req.method === "POST") {
@@ -823,7 +877,61 @@ export async function createApp(path?: string, now = Date.now) {
             "Shift must fall between 06:00 and 20:00",
             400,
           );
+          if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
           return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
+        return school.change((state) => {
             const row = add(state.instructors, p);
             add(state.audit, {
               date: c.today,
@@ -850,7 +958,61 @@ export async function createApp(path?: string, now = Date.now) {
               service: iso,
             })
             .parse(req.body);
+          if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
           return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
+        return school.change((state) => {
             const row = add(state.vehicles, {
               ...p,
               status: "operational" as const,
@@ -889,7 +1051,61 @@ export async function createApp(path?: string, now = Date.now) {
             "Only an owner can create another owner account",
             403,
           );
+          if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
           return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
+        return school.change((state) => {
             requireThat(
               !state.users.some((u) => u.email === p.email),
               "An account with this email already exists",
@@ -942,7 +1158,61 @@ export async function createApp(path?: string, now = Date.now) {
           const { password } = z
             .object({ password: z.string().min(8).max(128) })
             .parse(req.body);
+          if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
           return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
+        return school.change((state) => {
             const target = state.users.find((u) => u.id === targetId);
             requireThat(target, "Account not found", 404);
             requireThat(
@@ -959,6 +1229,60 @@ export async function createApp(path?: string, now = Date.now) {
               detail: JSON.stringify({ id: target.id }),
             });
             return { ok: true, id: target.id };
+          });
+        }
+        if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
+          return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
           });
         }
         return school.change((state) => {
@@ -1007,8 +1331,12 @@ export async function createApp(path?: string, now = Date.now) {
           school.change((state) => lessonReminders(state, c, ms));
           latest = school.read();
         }
+        const inboxOnly =
+          String((req.query as Record<string, unknown>)?.inbox ?? "") === "1";
         return {
-          notifications: notificationsFor(latest, user, c),
+          notifications: notificationsFor(latest, user, c, {
+            excludeSelf: inboxOnly,
+          }),
           today: c.today,
           now: c.now,
         };

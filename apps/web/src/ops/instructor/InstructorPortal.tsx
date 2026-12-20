@@ -12,6 +12,7 @@ import {
   Clock3,
   Copy,
   Home,
+  Inbox,
   LocateFixed,
   LogOut,
   Moon,
@@ -811,9 +812,11 @@ export function InstructorPortal({ view }: { view: string }) {
   const [learnerFilter, setLearnerFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [quickOpen, setQuickOpen] = useState(false);
-  const [tripFilter, setTripFilter] = useState<"all" | "upcoming" | "done">(
+  const [tripFilter, setTripFilter] = useState<"all" | "upcoming" | "due" | "done">(
     "all",
   );
+  const [tripSearch, setTripSearch] = useState("");
+  const [tripDate, setTripDate] = useState("");
   const [mapFlipped, setMapFlipped] = useState(false);
   const [breakdownReportOpen, setBreakdownReportOpen] = useState(false);
   const [breakdownVehicleId, setBreakdownVehicleId] = useState("");
@@ -1021,6 +1024,13 @@ export function InstructorPortal({ view }: { view: string }) {
     refetchInterval: 60000,
   });
 
+  const inboxQuery = useQuery({
+    queryKey: ["instructor-inbox", me?.id],
+    queryFn: () => api("notifications?inbox=1"),
+    enabled: view === "inbox",
+    refetchInterval: view === "inbox" ? 15000 : false,
+  });
+
   const refreshAll = () => {
     void qc.invalidateQueries({ queryKey: ["instructor-dashboard"] });
   };
@@ -1137,16 +1147,33 @@ export function InstructorPortal({ view }: { view: string }) {
   );
 
   const homeBookings = useMemo(() => {
-    const ordered =
-      dayFilter === "all"
-        ? [...filteredDayLessons].sort(
-            (a, b) =>
-              Number(b.status === "scheduled") -
-              Number(a.status === "scheduled"),
-          )
-        : filteredDayLessons;
+    const ordered = [...myLessons]
+      .filter((l) => l.status === "scheduled" || l.date === s.today)
+      .sort(
+        (a, b) =>
+          Number(b.status === "scheduled") - Number(a.status === "scheduled") ||
+          sortLessons(a, b),
+      );
     return ordered.slice(0, 2);
-  }, [filteredDayLessons, dayFilter]);
+  }, [myLessons, s.today]);
+
+  const learnerLocationQuery = useQuery({
+    queryKey: ["instructor-learner-location", spotlightLesson?.id],
+    queryFn: () =>
+      api(`instructor/learner-location?lessonId=${spotlightLesson!.id}`),
+    enabled:
+      !!spotlightLesson &&
+      spotlightLesson.status === "scheduled" &&
+      spotlightLesson.date === s.today,
+    refetchInterval: mapFlipped ? 10000 : 30000,
+  });
+
+  const learnerLive = learnerLocationQuery.data?.live;
+  const learnerCoords: [number, number] | null =
+    typeof learnerLive?.lat === "number" &&
+    typeof learnerLive?.lng === "number"
+      ? [learnerLive.lat, learnerLive.lng]
+      : null;
 
   const activeLessonObj = selectedLesson
     ? myLessons.find((l) => l.id === selectedLesson.id) ??
@@ -1375,7 +1402,9 @@ export function InstructorPortal({ view }: { view: string }) {
       );
   }, [s.learners, insightsByLearner, search, learnerFilter]);
 
-  const activeTab = ["trips", "learners", "incidents", "shift"].includes(view)
+  const activeTab = ["trips", "learners", "inbox", "incidents", "shift"].includes(
+    view,
+  )
     ? view
     : "schedule";
 
@@ -1517,9 +1546,6 @@ export function InstructorPortal({ view }: { view: string }) {
                 <br />
                 {firstName}
               </h1>
-              <p className="fg-inst-sub">
-                {day(date, true)} · Shift {myProfile.start}–{myProfile.end}
-              </p>
             </div>
             <button
               type="button"
@@ -1537,32 +1563,11 @@ export function InstructorPortal({ view }: { view: string }) {
               <div>
                 <div className="fg-t-section-label">
                   <span>{mapFlipped ? "Live map" : "Today’s trip"}</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <button
-                      type="button"
-                      className="fg-t-mode-pill"
-                      aria-pressed={sharingGps}
-                      onClick={toggleGpsShare}
-                    >
-                      <LocateFixed size={12} />
-                      {sharingGps ? "Live GPS on" : "Share GPS"}
-                    </button>
-                    {gpsLastSync && sharingGps && (
-                      <span className="fg-inst-gps-note">
-                        Synced {gpsLastSync}
-                      </span>
-                    )}
-                    {gpsError && (
-                      <span className="fg-inst-gps-note" data-error="true">
-                        {gpsError}
-                      </span>
-                    )}
-                    <small>
-                      {spotlightLesson
-                        ? day(spotlightLesson.date)
-                        : "Pune · Shift"}
-                    </small>
-                  </div>
+                  <small>
+                    {spotlightLesson
+                      ? day(spotlightLesson.date)
+                      : "Pune · Shift"}
+                  </small>
                 </div>
 
                 <section
@@ -1601,10 +1606,34 @@ export function InstructorPortal({ view }: { view: string }) {
                               : `Shift ${myProfile.start}–${myProfile.end} · No pending lessons`}
                           </p>
                         </div>
-                        <span className="fg-inst-detail-pin" aria-hidden="true">
+                        <button
+                          type="button"
+                          className="fg-inst-detail-pin"
+                          aria-pressed={sharingGps}
+                          aria-label={
+                            sharingGps
+                              ? "Stop sharing live GPS"
+                              : "Share live GPS"
+                          }
+                          title={
+                            sharingGps
+                              ? "Live GPS active · Click to stop"
+                              : "Click to share live GPS"
+                          }
+                          tabIndex={mapFlipped ? -1 : 0}
+                          onClick={toggleGpsShare}
+                        >
                           <LocateFixed size={18} />
-                        </span>
+                        </button>
                       </div>
+
+                      {(sharingGps || gpsError) && (
+                        <div className="fg-inst-gps-note" data-error={!!gpsError}>
+                          {gpsError
+                            ? gpsError
+                            : `Live GPS on${gpsLastSync ? ` · Synced ${gpsLastSync}` : ""}`}
+                        </div>
+                      )}
 
                       <div className="fg-inst-detail-meta">
                         {spotlightLesson ? (
@@ -1698,15 +1727,13 @@ export function InstructorPortal({ view }: { view: string }) {
                                 : "Kothrud, Pune"
                             }
                             destinationLabel={
-                              spotlightLesson && spotlightLesson.pickup
-                                ? String(
-                                    find(s.learners, spotlightLesson.learnerId)
-                                      ?.address || "Learner pick-up",
-                                  )
-                                    .split(",")[0]
-                                    .trim()
+                              spotlightLesson
+                                ? find(s.learners, spotlightLesson.learnerId)
+                                    ?.name || "Learner"
                                 : "FirstGear Academy"
                             }
+                            destinationCoords={learnerCoords}
+                            destinationLive={!!learnerCoords}
                             originLabel="Your location"
                             metaText={
                               spotlightLesson
@@ -1785,8 +1812,6 @@ export function InstructorPortal({ view }: { view: string }) {
             </div>
 
             <div style={{ display: "grid", gap: 14 }}>
-              <DateStrip date={date} set={setDate} />
-
               <section className="fg-inst-shiftbar" aria-label="Shift timeline">
                 <div className="fg-inst-shiftbar-head">
                   <span>
@@ -1795,7 +1820,7 @@ export function InstructorPortal({ view }: { view: string }) {
                       {myProfile.start} – {myProfile.end}
                     </strong>
                   </span>
-                  <span>{dayLessons.length} slot(s)</span>
+                  <span>{todayLessonsAll.length} slot(s) today</span>
                 </div>
                 <div className="fg-inst-track">
                   <div
@@ -1805,14 +1830,12 @@ export function InstructorPortal({ view }: { view: string }) {
                       width: `${shiftWidthPct}%`,
                     }}
                   />
-                  {date === s.today && (
-                    <div
-                      className="fg-inst-now"
-                      style={{ left: `${nowPct}%` }}
-                      title={`Current IST time: ${s.now}`}
-                    />
-                  )}
-                  {dayLessons.map((l) => {
+                  <div
+                    className="fg-inst-now"
+                    style={{ left: `${nowPct}%` }}
+                    title={`Current IST time: ${s.now}`}
+                  />
+                  {todayLessonsAll.map((l) => {
                     const startM =
                       mins(l.time) - (l.pickup ? s.config.buffer : 0);
                     const durM = l.minutes + (l.pickup ? s.config.buffer : 0);
@@ -1849,100 +1872,158 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
               </section>
 
-              <div className="fg-inst-daystats" aria-label="Selected day summary">
-                <div className="fg-inst-daystat">
-                  <strong>
-                    {dash?.daySummary?.scheduledCount ??
-                      dayLessons.filter((l) => l.status === "scheduled").length}
-                  </strong>
-                  <span>Scheduled</span>
+              <section
+                className="fg-inst-upcoming-box"
+                aria-label="Upcoming bookings"
+              >
+                <div className="fg-inst-card-top">
+                  <h3>Upcoming bookings</h3>
+                  <button
+                    type="button"
+                    className="fg-inst-pill"
+                    onClick={() => go("trips")}
+                  >
+                    View all trips <ArrowRight size={12} />
+                  </button>
                 </div>
-                <div className="fg-inst-daystat">
-                  <strong>
-                    {dash?.daySummary?.completedCount ??
-                      dayLessons.filter((l) => l.status === "completed").length}
-                  </strong>
-                  <span>Completed</span>
-                </div>
-                <div className="fg-inst-daystat">
-                  <strong>
-                    {dash?.daySummary?.pickupCount ??
-                      dayLessons.filter((l) => l.pickup).length}
-                  </strong>
-                  <span>Pick-ups</span>
-                </div>
-                <div className="fg-inst-daystat">
-                  <strong>
-                    {Math.round(
-                      ((dash?.daySummary?.totalMinutes ??
-                        dayLessons.reduce((a, l) => a + l.minutes, 0)) /
-                        60) *
-                        10,
-                    ) / 10}
-                    h
-                  </strong>
-                  <span>Planned hrs</span>
-                </div>
-              </div>
-
-              <div className="op-bar">
-                <Tabs
-                  list={["all", "due", "upcoming", "done"]}
-                  value={dayFilter}
-                  set={setDayFilter}
-                />
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {date !== s.today && (
-                    <button
-                      type="button"
-                      className="fg-inst-today-btn"
-                      onClick={() => setDate(s.today)}
-                    >
-                      Today
-                    </button>
-                  )}
-                  <input
-                    aria-label="View date"
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value || s.today)}
-                  />
-                </div>
-              </div>
+                {homeBookings.length ? (
+                  <div className="fg-inst-cardlist">
+                    {homeBookings.map((l) => renderLessonCard(l, true))}
+                  </div>
+                ) : (
+                  <Empty>No upcoming bookings right now.</Empty>
+                )}
+              </section>
             </div>
           </div>
-
-          <div className="fg-inst-card-top">
-            <h3>
-              {day(date, true)} · Showing {homeBookings.length} of{" "}
-              {filteredDayLessons.length}
-            </h3>
-            <button
-              type="button"
-              className="fg-inst-pill"
-              onClick={() => go("trips")}
-            >
-              View all trips <ArrowRight size={12} />
-            </button>
-          </div>
-          {homeBookings.length ? (
-            <div className="fg-inst-cardlist">
-              {homeBookings.map((l) => renderLessonCard(l, false))}
-            </div>
-          ) : (
-            <Empty>No lessons match this day/filter.</Empty>
-          )}
         </>
       )}
 
       {/* ===================== TAB 1B: MY TRIPS (DEDICATED PAGE, UPCOMING FIRST) ===================== */}
-      {activeTab === "trips" && (
+      {activeTab === "trips" && (() => {
+        const q = tripSearch.trim().toLowerCase();
+        const matchesTrip = (l: Row) => {
+          if (tripDate && l.date !== tripDate) return false;
+          if (!q) return true;
+          const learnerName = (find(s.learners, l.learnerId)?.name ?? "").toLowerCase();
+          const vehicleName = (find(s.vehicles, l.vehicleId)?.name ?? "").toLowerCase();
+          return learnerName.includes(q) || vehicleName.includes(q);
+        };
+        const dueFiltered = upcomingTrips.filter(
+          (l) =>
+            matchesTrip(l) &&
+            Date.parse(l.date + "T" + l.time + "Z") <= nowMs,
+        );
+        const upcomingFiltered = upcomingTrips.filter((l) => {
+          if (!matchesTrip(l)) return false;
+          if (tripFilter === "due") {
+            return Date.parse(l.date + "T" + l.time + "Z") <= nowMs;
+          }
+          return true;
+        });
+        const pastFiltered = pastTrips.filter(matchesTrip);
+        return (
+          <>
+            <header className="fg-inst-hero">
+              <div>
+                <h1>My Trips</h1>
+                <p className="fg-inst-sub">
+                  {upcomingTrips.length} upcoming · {pastTrips.length} past
+                </p>
+              </div>
+              <button
+                type="button"
+                className="fg-inst-avatar-btn"
+                aria-label="Open profile & pay"
+                onClick={() => go("shift")}
+              >
+                <span className="fg-inst-avatar">{initials}</span>
+              </button>
+            </header>
+
+            <div className="op-bar">
+              <div className="op-tabs" role="group" aria-label="Filter trips">
+                {(
+                  [
+                    ["all", `All (${myLessons.length})`],
+                    ["upcoming", `Upcoming (${upcomingTrips.length})`],
+                    ["due", `Due (${dueFiltered.length})`],
+                    ["done", `Past (${pastTrips.length})`],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={tripFilter === val}
+                    onClick={() => setTripFilter(val)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <input
+                  type="search"
+                  aria-label="Search trips by learner or vehicle"
+                  placeholder="Search learner or vehicle…"
+                  value={tripSearch}
+                  onChange={(e) => setTripSearch(e.target.value)}
+                />
+                <input
+                  aria-label="Filter trips by date"
+                  type="date"
+                  value={tripDate}
+                  onChange={(e) => setTripDate(e.target.value)}
+                />
+                {tripDate && (
+                  <button
+                    type="button"
+                    className="fg-inst-today-btn"
+                    onClick={() => setTripDate("")}
+                  >
+                    All dates
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {tripFilter !== "done" && (
+              <>
+                <h3>Upcoming ({upcomingFiltered.length})</h3>
+                {upcomingFiltered.length ? (
+                  <div className="fg-inst-cardlist">
+                    {upcomingFiltered.map((l) => renderLessonCard(l, true))}
+                  </div>
+                ) : (
+                  <Empty>No upcoming trips match these filters.</Empty>
+                )}
+              </>
+            )}
+
+            {tripFilter !== "upcoming" && tripFilter !== "due" && (
+              <>
+                <h3>Past &amp; completed ({pastFiltered.length})</h3>
+                {pastFiltered.length ? (
+                  <div className="fg-inst-cardlist">
+                    {pastFiltered.map((l) => renderLessonCard(l, true))}
+                  </div>
+                ) : (
+                  <Empty>No past trips match these filters.</Empty>
+                )}
+              </>
+            )}
+          </>
+        );
+      })()}
+
+      {/* ===================== TAB 1C: INBOX (RECEIVED NOTIFICATIONS ONLY) ===================== */}
+      {activeTab === "inbox" && (
         <>
           <header className="fg-inst-hero">
             <div>
-              <h1>My Trips</h1>
+              <h1>Inbox</h1>
               <p className="fg-inst-sub">
-                {upcomingTrips.length} upcoming · {pastTrips.length} past
+                {(inboxQuery.data?.notifications ?? []).length} received notification(s)
               </p>
             </div>
             <button
@@ -1955,51 +2036,47 @@ export function InstructorPortal({ view }: { view: string }) {
             </button>
           </header>
 
-          <div className="op-bar">
-            <div className="op-tabs" role="group" aria-label="Filter trips">
-              {(
-                [
-                  ["all", `All (${myLessons.length})`],
-                  ["upcoming", `Upcoming (${upcomingTrips.length})`],
-                  ["done", `Past (${pastTrips.length})`],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  aria-pressed={tripFilter === val}
-                  onClick={() => setTripFilter(val)}
+          {inboxQuery.isLoading ? (
+            <Empty>Loading inbox…</Empty>
+          ) : (inboxQuery.data?.notifications ?? []).length ? (
+            <div className="fg-inst-cardlist">
+              {(inboxQuery.data.notifications as Row[]).map((n) => (
+                <article
+                  className="fg-inst-card"
+                  data-urgent={!!n.urgent}
+                  key={n.id}
                 >
-                  {label}
-                </button>
+                  <div className="fg-inst-card-top">
+                    <span
+                      className="fg-inst-cat"
+                      data-tone={n.urgent ? "ember" : "amber"}
+                    >
+                      {words(n.category || "general")}
+                    </span>
+                    <span className="fg-inst-pill">
+                      {day(n.date)} · {n.time}
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, color: "var(--t-ink)", fontSize: 14 }}>
+                    {n.message}
+                  </p>
+                  {n.lessonId && (
+                    <div className="fg-inst-card-actions">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLesson({ id: n.lessonId })}
+                      >
+                        Open lesson
+                      </button>
+                    </div>
+                  )}
+                </article>
               ))}
             </div>
-          </div>
-
-          {tripFilter !== "done" && (
-            <>
-              <h3>Upcoming ({upcomingTrips.length})</h3>
-              {upcomingTrips.length ? (
-                <div className="fg-inst-cardlist">
-                  {upcomingTrips.map((l) => renderLessonCard(l, true))}
-                </div>
-              ) : (
-                <Empty>No upcoming trips scheduled.</Empty>
-              )}
-            </>
-          )}
-
-          {tripFilter !== "upcoming" && (
-            <>
-              <h3>Past &amp; completed ({pastTrips.length})</h3>
-              {pastTrips.length ? (
-                <div className="fg-inst-cardlist">
-                  {pastTrips.map((l) => renderLessonCard(l, true))}
-                </div>
-              ) : (
-                <Empty>No past trips recorded yet.</Empty>
-              )}
-            </>
+          ) : (
+            <Empty>
+              No incoming notifications yet. Alerts you send yourself are kept in Incidents.
+            </Empty>
           )}
         </>
       )}
@@ -2867,6 +2944,16 @@ export function InstructorPortal({ view }: { view: string }) {
                 {dueLesson ? "Grade pending lesson" : "Open today's shift"}
               </span>
               <ArrowRight size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                go("inbox");
+              }}
+            >
+              <span>Open Inbox</span>
+              <Inbox size={17} />
             </button>
             <button
               type="button"
