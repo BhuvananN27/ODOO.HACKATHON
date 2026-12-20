@@ -43,6 +43,11 @@ export async function requestNotificationPermission(): Promise<NotifPermission> 
   if (!canUseNotifications()) return "unsupported";
   try {
     const result = await Notification.requestPermission();
+    try {
+      window.dispatchEvent(new CustomEvent("fg:notif-perm", { detail: result }));
+    } catch {
+      /* ignore */
+    }
     return result;
   } catch {
     return getNotificationPermission();
@@ -70,7 +75,7 @@ export function setSoundEnabled(enabled: boolean): void {
 export function isPermissionBannerDismissed(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(BANNER_DISMISSED_KEY) === "true";
+    return window.sessionStorage.getItem(BANNER_DISMISSED_KEY) === "true";
   } catch {
     return false;
   }
@@ -79,7 +84,7 @@ export function isPermissionBannerDismissed(): boolean {
 export function dismissPermissionBanner(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(BANNER_DISMISSED_KEY, "true");
+    window.sessionStorage.setItem(BANNER_DISMISSED_KEY, "true");
   } catch {
     /* ignore */
   }
@@ -135,24 +140,62 @@ export function playNotificationSound(urgent = false, force = false): void {
   if (!force && !isSoundEnabled()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
-  if (ctx.state === "suspended") {
-    ctx.resume().catch(() => undefined);
-  }
-  try {
-    if (urgent) {
-      // Double-pulse urgent alert tone
-      playTone(ctx, 880, 0.0, 0.14, 0.22, "triangle");
-      playTone(ctx, 660, 0.16, 0.14, 0.2, "triangle");
-      playTone(ctx, 880, 0.36, 0.16, 0.22, "triangle");
-      playTone(ctx, 660, 0.54, 0.2, 0.2, "triangle");
-    } else {
-      // Soft two-note chime
-      playTone(ctx, 587.33, 0.0, 0.16, 0.15, "sine"); // D5
-      playTone(ctx, 880.0, 0.13, 0.28, 0.14, "sine"); // A5
+  const fire = () => {
+    try {
+      if (urgent) {
+        // Double-pulse urgent alert tone
+        playTone(ctx, 880, 0.0, 0.14, 0.22, "triangle");
+        playTone(ctx, 660, 0.16, 0.14, 0.2, "triangle");
+        playTone(ctx, 880, 0.36, 0.16, 0.22, "triangle");
+        playTone(ctx, 660, 0.54, 0.2, 0.2, "triangle");
+      } else {
+        // Soft two-note chime
+        playTone(ctx, 587.33, 0.0, 0.16, 0.15, "sine"); // D5
+        playTone(ctx, 880.0, 0.13, 0.28, 0.14, "sine"); // A5
+      }
+    } catch {
+      /* ignore Web Audio restrictions */
     }
-  } catch {
-    /* ignore Web Audio restrictions */
+  };
+  if (ctx.state === "suspended") {
+    ctx.resume().then(fire).catch(() => undefined);
+  } else {
+    fire();
   }
+}
+
+function getActiveSwWithTimeout(
+  timeoutMs = 1200,
+): Promise<ServiceWorkerRegistration | null> {
+  if (swRegistration) return Promise.resolve(swRegistration);
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) {
+        done = true;
+        resolve(null);
+      }
+    }, timeoutMs);
+    navigator.serviceWorker.ready
+      .then((reg) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          swRegistration = reg;
+          resolve(reg);
+        }
+      })
+      .catch(() => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+  });
 }
 
 export async function showDeviceNotification(
@@ -176,11 +219,7 @@ export async function showDeviceNotification(
     data: { url: payload.url || "/#/app" },
   };
   try {
-    const reg =
-      swRegistration ||
-      (typeof navigator !== "undefined" && "serviceWorker" in navigator
-        ? await navigator.serviceWorker.ready.catch(() => null)
-        : null);
+    const reg = await getActiveSwWithTimeout(1200);
     if (reg && typeof reg.showNotification === "function") {
       await reg.showNotification(payload.title, options);
       return true;
