@@ -723,6 +723,15 @@ export function Booking() {
   const [period, setPeriod] = useState(-1);
   const p = find(s.learners, id),
     course = find(s.courses, p?.courseId);
+  const existingTrial =
+    !l && p && !p.enrolled
+      ? (s.lessons as Row[]).find(
+          (x) =>
+            x.learnerId === p.id &&
+            x.kind === "trial" &&
+            x.status !== "cancelled",
+        )
+      : undefined;
   const path =
     "availability?learnerId=" +
     id +
@@ -736,7 +745,7 @@ export function Booking() {
   const q = useQuery({
     queryKey: ["opslots", path],
     queryFn: () => api(path),
-    enabled: !!p && !!date,
+    enabled: !!p && !!date && !existingTrial,
     retry: false,
   });
   const slots: Row[] = q.data ?? [];
@@ -973,7 +982,29 @@ export function Booking() {
                     </label>
                   )}
                 </div>
-                {q.isError ? (
+                {existingTrial ? (
+                  <div className="op-panel" style={{ display: "grid", gap: 10 }}>
+                    <Warning>
+                      {existingTrial.status === "scheduled"
+                        ? `Your trial lesson is already scheduled for ${day(existingTrial.date, true)} at ${existingTrial.time}.`
+                        : "Your trial lesson is already completed. Enrol in a course with the office to start booking regular lessons."}
+                    </Warning>
+                    <div className="op-bar">
+                      <button
+                        type="button"
+                        className="op-hot"
+                        onClick={() => open("lesson", existingTrial.id)}
+                      >
+                        {existingTrial.status === "scheduled"
+                          ? "Manage trial lesson"
+                          : "View trial details"}
+                      </button>
+                      <button type="button" onClick={close}>
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                ) : q.isError ? (
                   <Warning>
                     {q.error.message}{" "}
                     <button type="button" onClick={() => void q.refetch()}>

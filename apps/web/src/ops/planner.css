@@ -1,10 +1,10 @@
 .op.os .planner {
   --pl-border: 1px solid var(--edge);
-  --pl-blue: #dceaf2;
-  --pl-deep: #12354e;
+  --pl-blue: var(--accent-wash);
+  --pl-deep: var(--t-accent);
   --pl-faint: color-mix(in srgb, var(--edge) 48%, transparent);
-  --pl-week-bg: #12354e;
-  --pl-key: #ffefae;
+  --pl-week-bg: var(--t-accent);
+  --pl-key: var(--t-accent-ink);
   --pl-label: clamp(138px, 14vw, 206px);
   min-width: 0;
   font-variant-numeric: tabular-nums;
@@ -83,7 +83,7 @@
       }
       &[aria-pressed="true"],
       &[aria-pressed="true"]:hover:not(:disabled) {
-        color: #fff;
+        color: var(--t-accent-ink);
         background: var(--pl-week-bg);
         border-color: var(--pl-week-bg);
         small {
@@ -179,7 +179,7 @@
     }
     button[aria-pressed="true"] b {
       background: var(--pl-week-bg);
-      color: white;
+      color: var(--t-accent-ink);
     }
     small {
       font-size: 13px;
@@ -286,8 +286,8 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      background: #ffefae;
-      color: #503d0f;
+      background: var(--t-amber-pill-bg);
+      color: var(--t-amber-pill-ink);
       font-size: 12px;
       overflow: hidden;
       inset-block: 5px;
@@ -298,7 +298,7 @@
     }
     .pl-now {
       width: 2px;
-      background: #dd4027;
+      background: var(--t-accent);
       z-index: 2;
     }
     button.pl-slot,
@@ -350,19 +350,19 @@
         font-weight: 700;
       }
       &[data-status="completed"] {
-        background: #e1eddd;
-        border-left-color: #23634a;
-        color: #204634;
+        background: var(--t-ok-bg);
+        border-left-color: var(--t-ok-ink);
+        color: var(--t-ok-ink);
       }
       &[data-status="absent"] {
-        background: #f7e2d8;
-        border-left-color: #b32e1c;
-        color: #782415;
+        background: var(--t-danger-bg);
+        border-left-color: var(--t-danger-ink);
+        color: var(--t-danger-ink);
       }
       &:hover:not(:disabled),
       &:focus-visible {
         background: var(--pl-week-bg);
-        color: white;
+        color: var(--t-accent-ink);
       }
     }
     .pl-cursor {
@@ -378,7 +378,7 @@
       white-space: nowrap;
       border-radius: 6px;
       background: var(--pl-week-bg);
-      color: white;
+      color: var(--t-accent-ink);
       font-size: 13px;
       font-weight: 600;
     }
@@ -530,7 +530,7 @@
   }
   .pl-ticket {
     background: var(--pl-week-bg);
-    color: white;
+    color: var(--t-accent-ink);
     border-radius: 10px;
     padding: 20px;
     display: grid;
@@ -540,7 +540,7 @@
       color: var(--pl-key);
     }
     small {
-      color: white;
+      color: var(--t-accent-ink);
     }
     span {
       display: flex;

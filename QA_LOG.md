@@ -122,3 +122,14 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `5.99s` (`2,360` modules, zero TS errors).
 - Playwright verification (`1440` & `390`, Light & Dark across `home`, `schedule`, `practice`, `billing`, `profile`): **PASSED** — zero console/page/HTTP errors, zero horizontal overflow, `.os-quick` hidden on mobile in favor of `.fg-lrn-bnav`, Dark/Light switch verified (`rgb(255, 255, 255)` ↔ `rgb(11, 13, 15)`), JourneyRoad milestone switching checked.
 - Visually inspected `light-home-1440.png`, `dark-home-1440.png`, `light-profile-1440.png`, `dark-profile-1440.png`, `dark-schedule-1440.png`, `light-practice-1440.png`, `light-billing-1440.png`, `light-home-390.png`, and `dark-home-390.png`.
+
+## 2026-12-20 Unified Palette Across All Remaining Portals Verification
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `5.12s` (`2,360` modules, zero TS errors).
+- Playwright verification (`1440`, Light & Dark across Owner `Overview / Learners / Instructors` and Officer `Officer desk / Day board / Fleet garage`): **PASSED** — zero errors, zero horizontal overflow, exact backgrounds (`rgb(255, 255, 255)` light / `rgb(11, 13, 15)` dark), dark hero card heading contrast verified (`rgb(255, 255, 255)` light / `rgb(245, 243, 239)` dark).
+- Visually inspected `owner-light-overview.png`, `owner-dark-admin.png`, `officer-light-officer-desk.png`, `officer-dark-overview.png`, `officer-light-day-board.png`, `officer-dark-day-board.png`, `officer-light-fleet-garage.png`, and `officer-dark-fleet-garage.png`.
+
+## 2026-12-20 Learner Booking, Map Flip & Expandable Feedback Verification
+- `npm test` (`vitest run`): **PASSED** — 7 test files, **60/60 tests**.
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `11.16s` (`2,360` modules, zero TS errors).
+- Playwright UX check: **PASSED** — default compressed feedback verified, 3D map flip verified (`flipped: true`, `hBefore: 327`, `hAfter: 333`), flip back verified, feedback expand & collapse verified, zero errors.
+- Visually inspected `1-home-compressed.png`, `2-ticket-flipped-map.png`, and `3-feedback-expanded.png`.

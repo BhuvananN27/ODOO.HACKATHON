@@ -14,31 +14,31 @@
 }
 .op.os .garage .bay-camera button {
   pointer-events: auto;
-  background: #102938ed;
-  color: #fff9ee;
+  background: #14171ced;
+  color: #f5f3ef;
   min-width: 40px;
   min-height: 40px;
   font-size: 14px;
   gap: 6px;
   padding-inline: 10px;
   border-radius: 7px;
-  border: 1px solid #a9bbc966;
+  border: 1px solid #30343a;
 }
 .op.os .garage .bay-camera button:hover {
-  background: #26475c;
+  background: #232830;
 }
 .op.os .garage {
-  --bay-asphalt: #18394a;
-  --bay-amber: #ffce67;
-  --bay-green: #256b50;
-  --bay-record: #17455a;
+  --bay-asphalt: #14171c;
+  --bay-amber: #f5a623;
+  --bay-green: #179b68;
+  --bay-record: #191d23;
   overflow-wrap: anywhere;
   min-width: 0;
   font-variant-numeric: tabular-nums;
   container: garage / inline-size;
 }
 .op.os[data-theme="dark"] .garage {
-  --bay-green: #89ddbb;
+  --bay-green: #5cd49b;
 }
 .op.os
   .garage
@@ -83,8 +83,8 @@
   height: 100%;
   overflow: auto;
   gap: 14px 0;
-  background: linear-gradient(130deg, #376577, #12354e 64%, #153144);
-  border: 1px solid #365365;
+  background: linear-gradient(130deg, #191d23, #14171c 64%, #0b0d0f);
+  border: 1px solid #30343a;
   padding: clamp(15px, 2.2vw, 34px);
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
