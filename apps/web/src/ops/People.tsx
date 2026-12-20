@@ -636,7 +636,7 @@ export function Person() {
               className="op-item"
               target="_blank"
               rel="noreferrer"
-              href={"/api/v1/documents/" + d.id}
+              href={"/api/v1/documents/" + d.id + "?view=1"}
               key={d.id}
             >
               {d.kind} · {day(d.date, true)} ↗
@@ -644,10 +644,15 @@ export function Person() {
           ))}
           <form
             onSubmit={(e) => {
+              e.preventDefault();
               const el = e.currentTarget,
                 d = dataOf(e),
                 reader = new FileReader();
               setFileErr("");
+              if (!(d.data instanceof File) || !d.data.size) {
+                setFileErr("Please choose a file to upload.");
+                return;
+              }
               if (d.data.size > 3145728) {
                 setFileErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
                 return;
@@ -655,6 +660,9 @@ export function Person() {
               reader.onload = () => {
                 void upload(d.kind, String(reader.result));
                 el.reset();
+              };
+              reader.onerror = () => {
+                setFileErr("Could not read that file. Please try another.");
               };
               reader.readAsDataURL(d.data);
             }}

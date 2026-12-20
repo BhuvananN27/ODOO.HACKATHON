@@ -1160,16 +1160,19 @@ export async function createApp(path?: string, now = Date.now) {
           "Unavailable",
           403,
         );
-        const [media, data] = school.file(d.id).split(",");
+        const [media = "data:application/octet-stream;base64", data = ""] =
+          school.file(d.id).split(",");
+        const mime = media.split(";")[0]?.slice(5) || "application/octet-stream";
+        const ext = (mime.split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "");
+        const inline =
+          String((req.query as Record<string, unknown>)?.view ?? "") === "1";
         return res
           .header("x-content-type-options", "nosniff")
           .header(
             "content-disposition",
-            'attachment; filename="record.' +
-              media.split("/")[1].split(";")[0] +
-              '"',
+            `${inline ? "inline" : "attachment"}; filename="record.${ext}"`,
           )
-          .type(media.split(";")[0].slice(5))
+          .type(mime)
           .send(Buffer.from(data, "base64"));
       }
       requireThat(staff(user), "Office access required", 403);
