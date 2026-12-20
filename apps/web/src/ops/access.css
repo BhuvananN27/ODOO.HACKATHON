@@ -54,10 +54,23 @@
 .access-link,.access-return{display:inline-flex;align-items:center;gap:10px;font-weight:640;min-height:44px;width:fit-content}
 .op .access-return{color:var(--low)}
 .access-link:hover,.access-return:hover{text-decoration:underline}
-.demo-entry{border-top:var(--line);padding-top:16px;margin-top:22px}
-.demo-entry>span{color:var(--low);font-size:14px}
-.demo-entry>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
-.op .demo-entry button{padding:0 4px;font-size:14px;background:none;color:var(--fg-tyrian);border:0}
+.demo-entry{border-top:var(--line);padding-top:16px;margin-top:18px}
+.demo-entry-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.demo-entry-head>span{color:var(--access-navy);font-size:13px;font-weight:700;letter-spacing:.02em}
+.demo-entry-head>small{color:var(--low);font-size:12px}
+.demo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.op .access-form .demo-btn{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:54px;padding:9px 11px;background:rgba(255,247,239,.88);border:1px solid #d8bca7;border-radius:10px;color:var(--access-navy);text-align:left;cursor:pointer;transition:border-color .16s ease,background-color .16s ease,transform .16s ease}
+.op .access-form .demo-btn:hover:not(:disabled){background:#fffaf4;border-color:var(--access-red);transform:translateY(-1px)}
+.op .access-form .demo-btn:disabled{opacity:.55;cursor:not-allowed}
+.op .access-form .demo-btn-wide{grid-column:1 / -1;min-height:46px;padding:8px 11px;background:rgba(255,247,239,.62)}
+.demo-btn-ico{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;background:#f7e2cf;color:var(--access-red)}
+.demo-btn-copy{display:grid;gap:1px;min-width:0}
+.demo-btn-copy strong{font-size:14px;font-weight:700;line-height:1.15;color:var(--access-navy)}
+.demo-btn-copy small{font-size:11.5px;line-height:1.25;color:var(--low);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:440px){
+ .demo-grid{grid-template-columns:minmax(0,1fr)}
+ .demo-btn-copy small{white-space:normal}
+}
 .showroom{background:var(--fg-cinnamon);position:relative;isolation:isolate;overflow:hidden;min-height:610px}
 .foothills,.turntable,.turn-drag{position:absolute;inset:0;width:100%;height:100%}
 .showroom:before{content:"";background:var(--fg-lemon);position:absolute;top:11%;right:10%;width:41%;aspect-ratio:1;border-radius:50%}

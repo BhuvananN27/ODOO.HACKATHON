@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { dirname } from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
-import { type School, emptySchool, seed } from "./data";
+import { type School, demoDocumentDataUrl, emptySchool, seed } from "./data";
 import { active, windowOf, utc, at } from "../../packages/shared/rules";
 
 const schools = sqliteTable("schools", {
@@ -63,12 +63,21 @@ export function store(path = "data/school.sqlite", today?: string) {
       .onConflictDoUpdate({ target: schools.id, set: { state } })
       .run();
   }
+  const save = db.prepare("INSERT INTO files VALUES (?,?)");
   const reset = () =>
     db
       .transaction(() => {
         db.exec("DELETE FROM files");
         db.exec("DELETE FROM sessions");
-        commit(seed(today));
+        const seeded = seed(today);
+        commit(seeded);
+        for (const doc of seeded.documents) {
+          const learner = seeded.learners.find((l) => l.id === doc.learnerId);
+          save.run(
+            doc.id,
+            demoDocumentDataUrl(doc.kind, learner?.name ?? "Learner", doc.date),
+          );
+        }
       })
       .immediate();
   const resetEmpty = () =>
@@ -83,7 +92,6 @@ export function store(path = "data/school.sqlite", today?: string) {
     if (process.env.FRESH_DB === "1") resetEmpty();
     else reset();
   }
-  const save = db.prepare("INSERT INTO files VALUES (?,?)");
   const load = db.prepare("SELECT data FROM files WHERE id=?");
   const putSession = db.prepare(
     "INSERT OR REPLACE INTO sessions(token,user_id,expiry) VALUES (?,?,?)",

@@ -2,12 +2,16 @@ import { useState, useEffect } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Bell,
   Clock3,
+  Volume2,
+  VolumeX,
   Menu,
   CalendarRange,
   Contact,
   Users,
   IdCard,
+  Inbox,
   Car,
   Wallet,
   KeyRound,
@@ -22,6 +26,7 @@ import {
   Sun,
   UserRoundCheck,
   ShieldAlert,
+  ShieldCheck,
   UserPlus,
   User,
   X,
@@ -53,6 +58,22 @@ import "./access.css";
 import {Rail,Masthead} from "./Workspace";
 import "./morning.css";
 import "./dispatch.css";
+import {
+  dismissPermissionBanner,
+  getNotificationPermission,
+  getSeenNotificationIds,
+  hasSeenStore,
+  isPermissionBannerDismissed,
+  isSoundEnabled,
+  markNotificationIdsSeen,
+  playNotificationSound,
+  registerServiceWorker,
+  requestNotificationPermission,
+  setSoundEnabled,
+  showDeviceNotification,
+  unlockNotificationAudio,
+  type NotifPermission,
+} from "./notifications";
 const staff = {
   schedule: ["Schedule", CalendarRange],
   enquiries: ["Enquiries", Contact],
@@ -98,7 +119,9 @@ const nav: Record<string, Record<string, any>> = {
   },
   instructor: {
     schedule: ["My shift", CalendarRange],
+    trips: ["My trips", Car],
     learners: ["Learners & skills", Users],
+    inbox: ["Inbox", Inbox],
     incidents: ["Incidents", ShieldAlert],
     shift: ["Pay & leave", Clock3],
   },
@@ -377,13 +400,39 @@ function Login({
             setSignupResult(null);
           }}>{mode === "signin" ? "Create account" : "Already registered? Sign in"}</button>}
           {demoMode && mode === "signin" && (
-            <div className="demo-entry"><span>Explore the demo</span><div>
-              {Object.keys(nav).filter(role => catalog.data?.demoRoles?.includes(role)).map(role => (
-                <button key={role} disabled={busy} onClick={() => demoLogin(role)}>
-                  {role === "owner" ? "Admin & Owner" : words(role)}
-                </button>
-              ))}
-            </div></div>
+            <div className="demo-entry" role="group" aria-label="Demo role access">
+              <div className="demo-entry-head">
+                <span>Quick demo access</span>
+                <small>No account needed</small>
+              </div>
+              <div className="demo-grid">
+                {([
+                  ["admin", "Admin", "Fleet, schedule & billing", ShieldCheck],
+                  ["learner", "Learner", "Lessons, quiz & progress", BookOpen],
+                  ["instructor", "Instructor", "Shift, grading & GPS", UserRoundCheck],
+                  ["officer", "Officer", "Enquiries, KYC & RTO", Contact],
+                  ["owner", "Owner", "Revenue, reports & payroll", ChartNoAxesCombined],
+                ] as const)
+                  .filter(([role]) => catalog.data?.demoRoles?.includes(role))
+                  .map(([role, label, desc, Icon]) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className={`demo-btn${role === "owner" ? " demo-btn-wide" : ""}`}
+                      disabled={busy}
+                      onClick={() => demoLogin(role)}
+                    >
+                      <span className="demo-btn-ico" aria-hidden="true">
+                        <Icon size={17} />
+                      </span>
+                      <span className="demo-btn-copy">
+                        <strong>{label}</strong>
+                        <small>{desc}</small>
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            </div>
           )}
         </div>
         <a className="access-return" href="#home">← Back to the school</a>
@@ -588,13 +637,54 @@ function Log({ audit }: { audit: boolean }) {
   );
 }
 function AccountSheet() {
-  const { me, theme, setTheme, post, close } = useDesk();
+  const { me, theme, setTheme, post, close, notify } = useDesk();
+  const [perm, setPerm] = useState<NotifPermission>(() =>
+    getNotificationPermission(),
+  );
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const initials = String(me?.name || "FG")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((w: string) => w[0]?.toUpperCase() ?? "")
     .join("");
+  const enableDeviceNotifs = async () => {
+    unlockNotificationAudio();
+    const next = await requestNotificationPermission();
+    setPerm(next);
+    if (next === "granted") {
+      playNotificationSound(false, true);
+      notify("Device notifications enabled");
+      void showDeviceNotification({
+        id: `welcome-${Date.now()}`,
+        title: "FirstGear alerts enabled",
+        body: "You will get 15-min reminders, score updates, bookings, and emergency alerts.",
+        url: "/#/app",
+      });
+    } else if (next === "denied") {
+      notify("Notifications are blocked in browser settings.");
+    }
+  };
+  const toggleSound = () => {
+    unlockNotificationAudio();
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) playNotificationSound(false, true);
+  };
+  const testAlert = () => {
+    unlockNotificationAudio();
+    playNotificationSound(false, true);
+    notify("Test alert · Sound & notifications are ready");
+    if (perm === "granted") {
+      void showDeviceNotification({
+        id: `test-${Date.now()}`,
+        title: "FirstGear · Test alert",
+        body: "Notifications with sound are working on this device.",
+        url: "/#/app",
+      });
+    }
+  };
   return (
     <Sheet
       title="Account & appearance"
@@ -646,6 +736,94 @@ function AccountSheet() {
           </div>
         </div>
 
+        <div className="fg-t-setting-row">
+          <div className="fg-t-setting-left">
+            <span className="fg-t-setting-ico">
+              <Bell size={18} />
+            </span>
+            <div>
+              <strong>Device notifications</strong>
+              <small>
+                {perm === "granted"
+                  ? "Enabled on this device"
+                  : perm === "denied"
+                    ? "Blocked in browser settings"
+                    : perm === "unsupported"
+                      ? "Not supported in this browser"
+                      : "Reminders, scores & emergency alerts"}
+              </small>
+            </div>
+          </div>
+          {perm === "default" ? (
+            <button
+              type="button"
+              className="fg-notif-btn"
+              onClick={() => void enableDeviceNotifs()}
+            >
+              Enable
+            </button>
+          ) : (
+            <span className={`fg-notif-pill fg-notif-pill-${perm}`}>
+              {perm === "granted" ? "On" : perm === "denied" ? "Blocked" : "Off"}
+            </span>
+          )}
+        </div>
+
+        <div className="fg-t-setting-row">
+          <div className="fg-t-setting-left">
+            <span className="fg-t-setting-ico">
+              {soundOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
+            </span>
+            <div>
+              <strong>Alert sound</strong>
+              <small>
+                {soundOn ? "Chime & urgent siren on" : "Muted on this device"}
+              </small>
+            </div>
+          </div>
+          <div
+            className="fg-t-theme-switch"
+            role="group"
+            aria-label="Alert sound"
+          >
+            <button
+              type="button"
+              aria-pressed={soundOn}
+              onClick={() => {
+                if (!soundOn) toggleSound();
+              }}
+            >
+              <Volume2 size={13} /> On
+            </button>
+            <button
+              type="button"
+              aria-pressed={!soundOn}
+              onClick={() => {
+                if (soundOn) toggleSound();
+              }}
+            >
+              <VolumeX size={13} /> Muted
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="fg-t-setting-row"
+          onClick={testAlert}
+        >
+          <span className="fg-t-setting-left">
+            <span className="fg-t-setting-ico">
+              <Bell size={18} />
+            </span>
+            <span>
+              <strong>Test sound &amp; alert</strong>
+              <small>Preview chime and notification banner</small>
+            </span>
+          </span>
+          <ArrowRight size={17} style={{ color: "var(--t-subtle)" }} />
+        </button>
+
         <button
           type="button"
           className="fg-t-setting-row"
@@ -696,6 +874,12 @@ export default function Ops() {
     [menu, setMenu] = useState(false),
     [busy, setBusy] = useState(false),
     [modal, show] = useState<Row | null>(null),
+    [notifPerm, setNotifPerm] = useState<NotifPermission>(() =>
+      getNotificationPermission(),
+    ),
+    [bannerDismissed, setBannerDismissed] = useState<boolean>(() =>
+      isPermissionBannerDismissed(),
+    ),
     [theme, setThemeState] = useState<"dark" | "light">(() => {
       try {
         return localStorage.getItem("fg-theme") === "dark" ? "dark" : "light";
@@ -729,6 +913,88 @@ export default function Ops() {
     refetchInterval: 60000,
     retry: false,
   });
+  const notifs = useQuery({
+    queryKey: ["notifications", me?.id],
+    queryFn: () => api("notifications"),
+    enabled: !!me && !shared && !isPendingApproval,
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  useEffect(() => {
+    void registerServiceWorker();
+    const syncPerm = (ev?: Event) => {
+      const detail = (ev as CustomEvent<NotifPermission> | undefined)?.detail;
+      setNotifPerm(detail ?? getNotificationPermission());
+    };
+    const unlock = () => {
+      unlockNotificationAudio();
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
+    window.addEventListener("fg:notif-perm", syncPerm);
+    window.addEventListener("focus", syncPerm);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("fg:notif-perm", syncPerm);
+      window.removeEventListener("focus", syncPerm);
+    };
+  }, []);
+  useEffect(() => {
+    if (!me?.id || !notifs.data || !Array.isArray(notifs.data.notifications)) {
+      return;
+    }
+    const rows = notifs.data.notifications as Array<{
+      id: number;
+      message: string;
+      urgent?: boolean;
+      category?: string;
+    }>;
+    const initialized = hasSeenStore(me.id);
+    if (!initialized) {
+      markNotificationIdsSeen(
+        me.id,
+        rows.map((r) => r.id),
+      );
+      return;
+    }
+    if (!rows.length) return;
+    const seen = getSeenNotificationIds(me.id);
+    const fresh = rows.filter((r) => !seen.has(String(r.id)));
+    if (!fresh.length) return;
+    markNotificationIdsSeen(
+      me.id,
+      fresh.map((r) => r.id),
+    );
+    const ordered = [...fresh].reverse();
+    const latest = ordered[ordered.length - 1];
+    const hasUrgent = fresh.some((r) => r.urgent);
+    notify(latest.message);
+    playNotificationSound(hasUrgent);
+    if (getNotificationPermission() === "granted") {
+      for (const item of ordered.slice(-3)) {
+        const title = item.urgent
+          ? "FirstGear · Emergency Alert"
+          : item.category === "reminder"
+            ? "FirstGear · Lesson Reminder"
+            : item.category === "score"
+              ? "FirstGear · Score Published"
+              : item.category === "booking"
+                ? "FirstGear · Schedule Update"
+                : "FirstGear · Alert";
+        void showDeviceNotification({
+          id: item.id,
+          title,
+          body: item.message,
+          urgent: Boolean(item.urgent),
+          url: "/#/app",
+        });
+      }
+    }
+  }, [me?.id, notifs.data]);
   const s = state.data;
   useEffect(() => {
     const err = state.error as (Error & { status?: number }) | null;
@@ -801,6 +1067,7 @@ export default function Ops() {
       } else if (!path.startsWith("practice/start")) {
         await state.refetch();
         void client.invalidateQueries({ queryKey: ["opreport"] });
+        void client.invalidateQueries({ queryKey: ["notifications"] });
       }
       if (success) notify(success);
       return r || true;
@@ -1007,6 +1274,62 @@ export default function Ops() {
                 <>
                   <Masthead {...workspace}/>
                   {deniedFleet && <Warning>Fleet access requires an admin or officer account. Your workspace is shown below.</Warning>}
+                  {notifPerm === "default" && !bannerDismissed && (
+                    <div
+                      className="fg-notif-banner fg-notif-float"
+                      role="dialog"
+                      aria-label="Enable notifications and sound"
+                    >
+                      <div className="fg-notif-banner-body">
+                        <span className="fg-notif-banner-ico" aria-hidden="true">
+                          <Bell size={20} />
+                        </span>
+                        <div>
+                          <strong>Allow notifications &amp; sound</strong>
+                          <small>
+                            Get 15-min lesson reminders, score updates, booking alerts &amp; emergency breakdowns right on this device.
+                          </small>
+                        </div>
+                      </div>
+                      <div className="fg-notif-banner-actions">
+                        <button
+                          type="button"
+                          className="fg-notif-btn"
+                          onClick={() => {
+                            unlockNotificationAudio();
+                            void requestNotificationPermission().then((next) => {
+                              setNotifPerm(next);
+                              if (next === "granted") {
+                                playNotificationSound(false, true);
+                                notify("Live notifications & sound enabled");
+                                void showDeviceNotification({
+                                  id: `enable-${Date.now()}`,
+                                  title: "FirstGear alerts enabled",
+                                  body: "You will receive reminders, scores, bookings & emergency alerts here.",
+                                  url: "/#/app",
+                                });
+                              } else if (next === "denied") {
+                                notify("Blocked in browser settings. Enable via the site icon next to the address bar.");
+                              }
+                            });
+                          }}
+                        >
+                          Allow
+                        </button>
+                        <button
+                          type="button"
+                          className="fg-notif-dismiss"
+                          aria-label="Dismiss notification prompt"
+                          onClick={() => {
+                            dismissPermissionBanner();
+                            setBannerDismissed(true);
+                          }}
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />
@@ -1032,7 +1355,15 @@ export default function Ops() {
           </>
         )}
         {toast && !modal && (
-          <div className="op-toast" role="status">
+          <div
+            className={
+              "op-toast" +
+              (/emergency|breakdown|urgent|incident/i.test(toast)
+                ? " op-toast-urgent"
+                : "")
+            }
+            role="status"
+          >
             {toast}
           </div>
         )}

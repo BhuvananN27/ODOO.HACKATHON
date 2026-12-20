@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
 import { courses, hash, add, type User, type RegistrationRequest } from "./data";
-import { report, view, office, staff, reminders, fleetManager } from "./views";
+import { report, view, office, staff, reminders, fleetManager, lessonReminders, notificationsFor } from "./views";
 import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
@@ -126,7 +126,15 @@ export async function createApp(path?: string, now = Date.now) {
   app.get(base + "/public/courses", async () => {
     const s = school.read();
     const needsSetup = s.users.length === 0;
-    const demoRoles = demoEnabled ? s.users.filter(u => u.demo && u.role !== "parent" && u.role !== "admin").map(u => u.role) : [];
+    const demoRoles = demoEnabled
+      ? [
+          ...new Set(
+            s.users
+              .filter((u) => u.demo && u.role !== "parent")
+              .map((u) => u.role),
+          ),
+        ]
+      : [];
     return {
       needsSetup,
       demoMode: demoRoles.length > 0,
@@ -265,7 +273,7 @@ export async function createApp(path?: string, now = Date.now) {
     requireThat(demoEnabled, "Demo login is disabled", 404);
     const { role } = z
       .object({
-        role: z.enum(["owner", "officer", "instructor", "learner"]),
+        role: z.enum(["admin", "owner", "officer", "instructor", "learner"]),
       })
       .parse(req.body);
     const row = school.read().users.find((u) => u.demo && u.role === role);
@@ -831,7 +839,7 @@ export async function createApp(path?: string, now = Date.now) {
             "Shift must fall between 06:00 and 20:00",
             400,
           );
-          return school.change((state) => {
+        return school.change((state) => {
             const row = add(state.instructors, p);
             add(state.audit, {
               date: c.today,
@@ -858,7 +866,7 @@ export async function createApp(path?: string, now = Date.now) {
               service: iso,
             })
             .parse(req.body);
-          return school.change((state) => {
+        return school.change((state) => {
             const row = add(state.vehicles, {
               ...p,
               status: "operational" as const,
@@ -897,7 +905,7 @@ export async function createApp(path?: string, now = Date.now) {
             "Only an owner can create another owner account",
             403,
           );
-          return school.change((state) => {
+        return school.change((state) => {
             requireThat(
               !state.users.some((u) => u.email === p.email),
               "An account with this email already exists",
@@ -950,7 +958,7 @@ export async function createApp(path?: string, now = Date.now) {
           const { password } = z
             .object({ password: z.string().min(8).max(128) })
             .parse(req.body);
-          return school.change((state) => {
+        return school.change((state) => {
             const target = state.users.find((u) => u.id === targetId);
             requireThat(target, "Account not found", 404);
             requireThat(
@@ -967,6 +975,60 @@ export async function createApp(path?: string, now = Date.now) {
               detail: JSON.stringify({ id: target.id }),
             });
             return { ok: true, id: target.id };
+          });
+        }
+        if (route === "/learner/location") {
+          requireThat(
+            actor.role === "learner" || staff(actor),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(actor) && p.learnerId ? p.learnerId : actor.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
+          return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
           });
         }
         return school.change((state) => {
@@ -1004,6 +1066,27 @@ export async function createApp(path?: string, now = Date.now) {
       }
       if (route === "/availability")
         return availability(s, user, ms, req.query);
+      if (route === "/notifications") {
+        const hasDueSoon = s.lessons.some((l) => {
+          if (l.status !== "scheduled" || l.date !== c.today) return false;
+          const diffMin = (utc(l.date, l.time) - ms) / 60000;
+          return diffMin >= 0 && diffMin <= 15;
+        });
+        let latest = s;
+        if (hasDueSoon) {
+          school.change((state) => lessonReminders(state, c, ms));
+          latest = school.read();
+        }
+        const inboxOnly =
+          String((req.query as Record<string, unknown>)?.inbox ?? "") === "1";
+        return {
+          notifications: notificationsFor(latest, user, c, {
+            excludeSelf: inboxOnly,
+          }),
+          today: c.today,
+          now: c.now,
+        };
+      }
       const instGet = handleInstructorGet(s, user, c, route, req.query);
       if (instGet !== null) return instGet;
       const offGet = handleOfficerGet(s, user, c, route, req.query);

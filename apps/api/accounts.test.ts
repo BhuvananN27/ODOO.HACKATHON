@@ -44,11 +44,11 @@ it("exposes public courses and fleet counts without leaking PII", async () => {
   expect(json.school.scooters).toBeGreaterThanOrEqual(1);
   expect(json.school.instructors).toBe(10);
   expect(json.demoMode).toBe(true);
-  expect(json.demoRoles.sort()).toEqual(["instructor","learner","officer","owner"]);
-  for (const role of ["parent","admin"]) {
-    await req("/demo-login", "", {role}, 400);
-    await req("/login", "", {email: role+"@firstgear.test", password:"FirstGear!"}, 401);
-  }
+  expect(json.demoRoles.sort()).toEqual(["admin","instructor","learner","officer","owner"]);
+  const adminDemo = await req("/demo-login", "", { role: "admin" });
+  expect(adminDemo.json.role).toBe("admin");
+  await req("/demo-login", "", { role: "parent" }, 400);
+  await req("/login", "", { email: "parent@firstgear.test", password: "FirstGear!" }, 401);
 });
 
 it("registers a real learner account, gates enquiry behind sign-in, and unlocks full app after owner confirmation", async () => {

@@ -290,8 +290,39 @@ export function mutate(
         }),
       ])
       .parse(body);
-    if ("absent" in p) l.status = "absent";
-    else Object.assign(l, p, { status: "completed" });
+    if ("absent" in p) {
+      l.status = "absent";
+      const learnerName = find(s.learners, l.learnerId).name;
+      const instName = find(s.instructors, l.instructorId).name;
+      notify(
+        s,
+        c,
+        learnerName,
+        `Attendance updated · Marked absent for ${l.date} ${l.time} · ${instName}`,
+      );
+    } else {
+      Object.assign(l, p, { status: "completed" });
+      const learnerName = find(s.learners, l.learnerId).name;
+      const instName = find(s.instructors, l.instructorId).name;
+      const entries = Object.entries(p.scores);
+      const avg =
+        Math.round(
+          (entries.reduce((sum, [, v]) => sum + v, 0) / entries.length) * 10,
+        ) / 10;
+      const summary = entries
+        .slice(0, 3)
+        .map(([k, v]) => `${k} ${v}/5`)
+        .join(", ");
+      notify(
+        s,
+        c,
+        learnerName,
+        `Score published · Avg ${avg}/5 (${summary}) · ${l.date} ${l.time} · ${instName} · ${p.note}`.slice(
+          0,
+          480,
+        ),
+      );
+    }
     return { id: l.id, status: l.status };
   }
   if (resource === "lessons") {

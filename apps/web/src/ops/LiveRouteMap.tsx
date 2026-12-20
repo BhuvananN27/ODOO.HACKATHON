@@ -103,6 +103,8 @@ export function LiveRouteMap({
   subtitle,
   destinationAddress,
   destinationLabel,
+  destinationCoords,
+  destinationLive = false,
   originLabel = "Your location",
   instructorCoords,
   instructorLabel,
@@ -119,6 +121,8 @@ export function LiveRouteMap({
   subtitle?: string;
   destinationAddress?: string;
   destinationLabel?: string;
+  destinationCoords?: Coords | null;
+  destinationLive?: boolean;
   originLabel?: string;
   instructorCoords?: Coords | null;
   instructorLabel?: string;
@@ -136,11 +140,17 @@ export function LiveRouteMap({
 
   const destination = useMemo(() => {
     const resolved = resolvePuneAddress(destinationAddress);
+    if (destinationLive && destinationCoords) {
+      return {
+        coords: destinationCoords,
+        label: `${destinationLabel || resolved.label} · Live`,
+      };
+    }
     return {
       coords: resolved.coords,
       label: destinationLabel || resolved.label,
     };
-  }, [destinationAddress, destinationLabel]);
+  }, [destinationAddress, destinationLabel, destinationCoords, destinationLive]);
 
   const [liveCoords, setLiveCoords] = useState<Coords | null>(null);
   const [gpsState, setGpsState] = useState<

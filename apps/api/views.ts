@@ -15,6 +15,7 @@ import {
   round,
   pay,
   minute,
+  utc,
 } from "../../packages/shared/rules";
 
 export const fleetManager = (u: User) => u.role === "admin" || u.role === "officer";
@@ -120,6 +121,105 @@ export function reminders(s: School, c: Clock) {
         "Follow up with " + e.name + " · " + e.phone,
         e.followUp,
       );
+}
+/**
+ * Creates deduplicated 15-minute pre-lesson reminder notifications in s.outbox
+ * for any scheduled lesson starting within the next 15 minutes.
+ */
+export function lessonReminders(s: School, c: Clock, ms: number): boolean {
+  let added = false;
+  for (const l of s.lessons) {
+    if (l.status !== "scheduled" || l.date !== c.today) continue;
+    const diffMin = (utc(l.date, l.time) - ms) / 60000;
+    if (diffMin < 0 || diffMin > 15) continue;
+    const lrn = s.learners.find((x) => x.id === l.learnerId);
+    if (!lrn) continue;
+    const veh = s.vehicles.find((x) => x.id === l.vehicleId)?.name ?? "Vehicle";
+    const inst =
+      s.instructors.find((x) => x.id === l.instructorId)?.name ?? "Instructor";
+    const msg = `Reminder (15 min) · Lesson starts at ${l.time} · ${veh} · ${inst}`;
+    if (
+      !s.outbox.some(
+        (n) =>
+          n.lessonId === l.id &&
+          n.to === lrn.name &&
+          n.message.startsWith("Reminder (15 min)"),
+      )
+    ) {
+      add(s.outbox, {
+        date: c.today,
+        time: c.now,
+        to: lrn.name,
+        message: msg,
+        sendOn: c.today,
+        lessonId: l.id,
+      });
+      added = true;
+    }
+  }
+  return added;
+}
+/**
+ * Strictly role-scoped notification feed for phone/OS push & sound alerts.
+ */
+export function notificationsFor(
+  s: School,
+  user: User,
+  c: Clock,
+  opts?: { excludeSelf?: boolean },
+) {
+  const isOffice = ["admin", "owner", "officer"].includes(user.role);
+  const learnerName =
+    user.role === "learner" || user.role === "parent"
+      ? s.learners.find((l) => l.id === user.learnerId)?.name
+      : undefined;
+  const instructorName =
+    user.role === "instructor"
+      ? s.instructors.find((i) => i.id === user.instructorId)?.name
+      : undefined;
+  const rows = s.outbox.filter((n) => {
+    if (n.to === "Withdrawn" || n.sendOn > c.today) return false;
+    if (opts?.excludeSelf && n.senderUserId === user.id) return false;
+    if (
+      opts?.excludeSelf &&
+      instructorName &&
+      (n.message.includes(`by ${instructorName}`) ||
+        n.message.includes(`${instructorName} requested leave`))
+    ) {
+      return false;
+    }
+    if (isOffice) return n.to === "Office";
+    if (learnerName) return n.to === learnerName;
+    if (instructorName) return n.to === instructorName;
+    return false;
+  });
+  return rows
+    .slice()
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 40)
+    .map((n) => {
+      const msg = n.message;
+      const urgent = /EMERGENCY|BREAKDOWN|SAFETY INCIDENT/i.test(msg);
+      const category = urgent
+        ? "emergency"
+        : /Reminder \(15 min\)/i.test(msg)
+          ? "reminder"
+          : /Score published|Attendance updated/i.test(msg)
+            ? "score"
+            : /Booked|Moved|Cancelled/i.test(msg)
+              ? "booking"
+              : "general";
+      return {
+        id: n.id,
+        date: n.date,
+        time: n.time,
+        to: n.to,
+        message: msg,
+        urgent,
+        category,
+        lessonId: n.lessonId,
+      };
+    });
 }
 export function view(s: School, user: User, c: Clock) {
   const { users, quizzes, registrationRequests, registrationInvites, institutionProfile, ...safe } = s;

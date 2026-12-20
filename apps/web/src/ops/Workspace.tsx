@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
+  AlertTriangle,
   Search,
   ArrowUpRight,
   LogOut,
@@ -31,7 +32,13 @@ const groups = [
     "overview",
     "home",
     "schedule",
+    "trips",
     "practice",
+    "enquiries",
+    "learners",
+    "inbox",
+    "kyc",
+    "licences",
     "incidents",
     "shift",
   ],
@@ -48,8 +55,8 @@ const quick: Record<string, string[]> = {
   admin: ["overview", "schedule", "fleet", "enquiries"],
   learner: ["home", "schedule", "practice", "billing", "profile"],
   parent: ["home", "schedule", "billing", "profile"],
-  instructor: ["schedule", "learners", "incidents", "shift"],
-  officer: ["overview", "schedule", "enquiries", "fleet"],
+  instructor: ["schedule", "trips", "learners", "inbox", "incidents", "shift"],
+  officer: ["overview", "enquiries", "kyc", "licences"],
 };
 const compact: Record<string, string> = {
   overview: "Today",
@@ -57,6 +64,8 @@ const compact: Record<string, string> = {
   learners: "Learners",
   reports: "Reports",
   schedule: "Lessons",
+  trips: "My trips",
+  inbox: "Inbox",
   enquiries: "Leads",
   fleet: "Fleet",
   practice: "Practice",
@@ -357,6 +366,19 @@ export function Masthead({ links, active, href }: Navigation) {
         <div className="os-today">
           <Sunrise size={18} />
           {day(s.today, true)} · IST
+          {me.role === "instructor" && (
+            <button
+              type="button"
+              className="fg-inst-sos-btn"
+              title="Emergency vehicle breakdown"
+              aria-label="Emergency vehicle breakdown"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("fg:instructor-breakdown"))
+              }
+            >
+              <AlertTriangle size={17} />
+            </button>
+          )}
           <button
             title="Account & appearance"
             aria-label="Account & appearance"

@@ -139,3 +139,25 @@ Chrome via art/check-selector.mjs passed 12 shifts, 4 engraving clicks, assisted
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `11.16s` (`2,360` modules, zero TS errors).
 - Playwright UX check: **PASSED** — default compressed feedback verified, 3D map flip verified (`flipped: true`, `hBefore: 327`, `hAfter: 333`), flip back verified, feedback expand & collapse verified, zero errors.
 - Visually inspected `1-home-compressed.png`, `2-ticket-flipped-map.png`, and `3-feedback-expanded.png`.
+
+## 2026-12-20 Instructor Flip Card, Carbon Surface & Emergency SOS Verification
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `4.76s` (`2,360` modules, zero TS errors).
+- Playwright E2E (`1440` & `390`): **PASSED** — old banner removed (`oldBannerCount: 0`), emergency SOS icon button verified directly left of profile avatar (`sosLeftOfAvatar: true`), zero horizontal overflow, 3D map flip & flip back verified, instant one-click SOS alert sent without filling optional fields and verified visible on Alerts tab.
+- Visually inspected `light-home-1440.png`, `light-flipped-map-1440.png`, `sos-modal-1440.png`, and `light-home-390.png`.
+
+## 2026-12-20 Live Notification System & Permissions Verification
+- `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** (including new `apps/api/notifications.test.ts` verifying unauthenticated `401`, instructor notification on learner booking, 15-min pre-lesson reminder generation & deduplication, emergency breakdown alerting Office/Admin/Owner/Officer + upcoming booked learners, and score-published alerts visible to learner & parent).
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
+- Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.
+
+## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
+- `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
+- `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.
+
+## 2026-12-20 Quick Demo Access & Presentation Seed QA
+- `npm test` (`vitest run`, Node `v24.16.0`): **PASSED** — 9 test files, **77/77 tests** in `5.12s` (`accounts.test.ts` updated to verify `admin` demo login enabled, `parent` still blocked, and `DISABLE_DEMO_BUTTONS=1` still disables all demo roles).
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `9.21s` (`2,370` modules, zero TypeScript errors).
+- Headless Chrome verification (`--disable-webgl`, temp copy of patched `data/school.sqlite` including `-wal`/`-shm`): **PASSED** — Sign-In page rendered all five demo buttons (`Admin`, `Learner`, `Instructor`, `Officer`, `Owner`) with zero horizontal overflow at `1440×900`, `768×1024`, and `390×844`; clicking each button entered the respective dashboard without credentials and with zero `pageerror` or HTTP `>= 400` responses; verified populated `Accounts` (6 accounts + 1 pending registration), `Breakdowns` (`Car 12` incident), `Learner` home & profile (4/4 docs, 690 pts, feedback), `Instructor` home, `Incidents`, & `Inbox`, `Officer` desk, `Enquiries` (CRM notes), `Documents` (pending/rejected/verified + `/api/v1/documents/1` HTTP `200`), and `Licences` (`Booked (2)`, `Due Soon (1)`), plus `Owner`.
+- Visual polish applied after first screenshot pass: added `justify-content: flex-start` to `.op .access-form .demo-btn` so the wide `Owner` button and stacked `390px` mobile buttons left-align cleanly; re-built and re-verified.
+- Pre-existing observations (untouched): floating notification permission banner overlaps the top header title until dismissed, and the static `MORNING DRIVE.` showroom SVG overlaps the `/hero.webp` text when WebGL is disabled.
+- **Merge Conflict Finalization QA:** Moved misplaced `POST /learner/location` from `/api/admin/*` to `/api/v1/*` and fixed `TS2367` unreachable `parent` check. Verified `npm test` (**77/77 passed**, `3.76s`), `npm run build` (**PASSED**, `6.75s`, `2,370` modules), `POST /api/v1/learner/location` (`200` for `learner`, `403` for `instructor`), and zero conflict markers across tracked files.

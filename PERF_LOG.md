@@ -126,3 +126,14 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 ## Mechanical course selector
 
 The gate caches the static plate on an 800×800 canvas and recomputes the 168×168 enamel shading using cached view normals. No extra WebGL context, continuous idle loop or network texture. The existing tour has its own frame loop. A Chrome probe with WebGL disabled observed zero gate clears over 700 ms of idle time. Same-channel samples took 338 and 341 ms, cross-channel samples 572 and 568 ms. The recording used 140 Chrome compositor frames over 4.85 seconds before the closing hold. Capture rate is separate from render performance. Production build took 7.89 s and reported 138.61 kB gzip for entry JS. The existing 936.75 kB minified shared geometry chunk still triggers the Vite size warning. The review media is outside the public distribution.
+
+## 2026-12-20 Quick Demo Access & Presentation Seed Build
+- `npm run build` (`tsc --noEmit && vite build`, Vite `v7.3.8`, Node `v24.16.0`): **9.21s** (`2,370` modules transformed).
+- Bundle outputs (`apps/web/dist/assets/`):
+  - `index.html`: `1.11 kB` (`0.63 kB` gzip)
+  - `index-CZ2FdbfY.css`: `29.29 kB` (`7.87 kB` gzip)
+  - `Ops-l_BS64XF.css`: `196.94 kB` (`40.15 kB` gzip)
+  - `index-BN2QHRro.js`: `410.73 kB` (`140.43 kB` gzip)
+  - `Ops-B8Avcztk.js`: `442.79 kB` (`127.09 kB` gzip)
+  - `BufferGeometryUtils-9Ubp9viD.js` (lazy Three.js/R3F chunk): `936.75 kB` (`254.30 kB` gzip)
+- `npm test` (`vitest run`): **5.12s** (9 test files, **77/77 tests**).

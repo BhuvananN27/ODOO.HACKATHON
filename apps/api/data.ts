@@ -195,6 +195,13 @@ export type InstructorLocation = {
   updatedAt: string;
   sharing: boolean;
 };
+export type LearnerLocation = {
+  learnerId: number;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+  sharing: boolean;
+};
 export type School = {
   config: typeof defaults;
   users: Account[];
@@ -310,6 +317,7 @@ export type School = {
     message: string;
     sendOn: string;
     lessonId?: number;
+    senderUserId?: number;
   }[];
   audit: {
     id: number;
@@ -324,6 +332,7 @@ export type School = {
   incidents?: Incident[];
   leaveRequests?: LeaveRequest[];
   instructorLocations?: InstructorLocation[];
+  learnerLocations?: LearnerLocation[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
@@ -365,6 +374,12 @@ export function emptySchool(): School {
     incidents: [],
     leaveRequests: [],
   };
+}
+export function demoDocumentDataUrl(kind: string, learnerName: string, date: string) {
+  const safe = (v: string) =>
+    v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" fill="#14171c"/><rect x="24" y="24" width="592" height="352" rx="16" fill="#1d222a" stroke="#f5a524" stroke-width="2"/><text x="56" y="88" fill="#f5a524" font-family="system-ui,sans-serif" font-size="18" font-weight="700">FIRSTGEAR · DEMO ${safe(kind.toUpperCase())}</text><text x="56" y="156" fill="#f3f0e8" font-family="system-ui,sans-serif" font-size="34" font-weight="700">${safe(learnerName)}</text><text x="56" y="206" fill="#a7b0be" font-family="system-ui,sans-serif" font-size="19">Sample placeholder for presentation only</text><text x="56" y="244" fill="#a7b0be" font-family="system-ui,sans-serif" font-size="17">Document type: ${safe(kind)} · Uploaded: ${safe(date)}</text><rect x="56" y="294" width="210" height="40" rx="8" fill="#f5a524" opacity="0.18"/><text x="74" y="320" fill="#f5a524" font-family="monospace" font-size="15">DEMO RECORD · NOT ID</text></svg>`;
+  return "data:image/svg+xml;base64," + Buffer.from(svg, "utf8").toString("base64");
 }
 export function seed(today = clock().today): School {
   const ago = (n: number) => days(today, -n);
@@ -600,20 +615,286 @@ export function seed(today = clock().today): School {
     book([1, 2, 3, 4][i], 7, i + 1, ago(-1), at(420 + i * 75), false, i === 0);
   book(8, 1, 5, ago(-1), "07:00", false);
   book(9, 2, 4, ago(-1), "07:00", false);
-  for (const [role, name] of Object.entries({
-    owner: "Vijay Patil",
-    officer: "Pooja Deshmukh",
-    learner: s.learners[0].name,
-    instructor: names[0],
-  }))
+
+  // Realistic presentation records across Admin, Officer, Instructor and Learner views.
+  s.institutionProfile = {
+    name: "FirstGear Driving School",
+    officeName: "Pune Central",
+    address: "42 Karve Road, Kothrud, Pune",
+    district: "Pune",
+    state: "Maharashtra",
+    pinCode: "411038",
+    gstNumber: "27AABCF1234F1Z5",
+    registrationNumber: "MH-12-DS-DEMO-042",
+  };
+  const enquiryNotes = [
+    "Called learner; prefers early morning dual-control car slot.",
+    "Shared fee structure on WhatsApp; awaiting guardian confirmation.",
+    "Interested in Car + Licence package; follow-up booked for today.",
+  ];
+  [63, 64, 65].forEach((idx, n) => {
+    const enq = s.enquiries[idx];
+    if (!enq) return;
+    if (n === 2) enq.followUp = today;
+    enq.notes = [
+      {
+        date: ago(2 - (n % 2)),
+        time: at(600 + n * 45),
+        actor: "Pooja Deshmukh",
+        note: enquiryNotes[n],
+      },
+    ];
+  });
+  const demoDocs: Omit<School["documents"][number], "id">[] = [
+    {
+      learnerId: 1,
+      kind: "ID",
+      date: ago(12),
+      status: "verified",
+      reviewedBy: "Pooja Deshmukh",
+      reviewedAt: ago(11),
+    },
+    {
+      learnerId: 1,
+      kind: "Address",
+      date: ago(12),
+      status: "verified",
+      reviewedBy: "Pooja Deshmukh",
+      reviewedAt: ago(11),
+    },
+    { learnerId: 1, kind: "Photo", date: ago(2), status: "pending" },
+    {
+      learnerId: 1,
+      kind: "Signature",
+      date: ago(12),
+      status: "verified",
+      reviewedBy: "Pooja Deshmukh",
+      reviewedAt: ago(11),
+    },
+    { learnerId: 2, kind: "ID", date: ago(3), status: "pending" },
+    {
+      learnerId: 2,
+      kind: "Address",
+      date: ago(4),
+      status: "rejected",
+      reviewNote: "Corner of bill cropped — please upload a clearer photo.",
+      reviewedBy: "Pooja Deshmukh",
+      reviewedAt: ago(2),
+    },
+    { learnerId: 3, kind: "ID", date: ago(1), status: "pending" },
+    { learnerId: 3, kind: "Photo", date: ago(1), status: "pending" },
+  ];
+  for (const d of demoDocs) add(s.documents, d);
+  for (const [learnerId, note, d] of [
+    [
+      26,
+      "Cleared RTO test on the first try — Meera's hill-start drills really helped.",
+      ago(2),
+    ],
+    [
+      27,
+      "Clean scheduling and patient coaching on reverse parking.",
+      ago(1),
+    ],
+    [
+      28,
+      "Loved being able to track practice scores before the real exam.",
+      ago(1),
+    ],
+  ] as const) {
+    add(s.reviews, { learnerId, note, date: d });
+  }
+  add(s.tests, {
+    learnerId: 17,
+    date: ago(-3),
+    time: "10:30",
+    vehicleId: 13,
+    result: "Booked",
+    attempt: 1,
+  });
+  add(s.tests, {
+    learnerId: 19,
+    date: ago(-4),
+    time: "11:00",
+    vehicleId: 2,
+    result: "Booked",
+    attempt: 1,
+  });
+  add(s.fines, {
+    vehicleId: 3,
+    date: ago(4),
+    time: "10:15",
+    cost: 500,
+    driver: "Unresolved",
+  });
+  add(s.fines, {
+    vehicleId: 8,
+    date: ago(6),
+    time: "14:00",
+    cost: 1000,
+    driver: "Prasad Joshi",
+  });
+  add(s.breakdowns, {
+    vehicleId: 12,
+    reason: "Starter motor fault (resolved service history)",
+    date: ago(10),
+    reportedAt: ago(10) + "T07:15:00.000Z",
+    applied: true,
+    items: [],
+    original: "operational",
+  });
+  for (const [vehicleId, instructorId] of [
+    [1, 1],
+    [2, 2],
+    [13, 3],
+    [4, 4],
+  ] as const) {
+    add(s.vehicleAssignments, {
+      vehicleId,
+      instructorId,
+      assignmentType: "primary",
+      startDate: ago(25),
+      assignedBy: 1,
+      createdAt: ago(25) + "T06:00:00.000Z",
+      updatedAt: ago(25) + "T06:00:00.000Z",
+    });
+  }
+  for (const [vehicleId, d, t, action, detail] of [
+    [1, ago(25), "06:15", "instructor_assigned", "Meera Kulkarni assigned as primary"],
+    [8, ago(3), "11:20", "service_scheduled", "Routine 10,000 km service flagged due"],
+    [12, ago(10), "07:20", "maintenance_hold", "Moved to workshop bay for clutch & starter check"],
+    [14, ago(2), "09:40", "insurance_alert", "Insurance renewal reminder queued (7 days left)"],
+  ] as const) {
+    add(s.vehicleHistory, {
+      vehicleId,
+      date: d,
+      time: t,
+      actorId: 1,
+      action,
+      detail,
+    });
+  }
+  s.incidents ??= [];
+  add(s.incidents, {
+    vehicleId: 12,
+    vehicleName: "Car 12",
+    registrationNumber: "MH 12 FG 4012",
+    instructorId: 5,
+    type: "breakdown",
+    severity: "urgent",
+    urgency: "high",
+    reason: "Clutch pedal sticking on slope",
+    description: "Moved Car 12 to service bay after morning hill-start session.",
+    location: "FC Road, Pune",
+    date: today,
+    time: "08:20",
+    status: "acknowledged",
+  });
+  add(s.incidents, {
+    vehicleId: 1,
+    vehicleName: "Car 1",
+    registrationNumber: "MH 12 FG 4001",
+    instructorId: 1,
+    type: "safety",
+    severity: "normal",
+    urgency: "low",
+    reason: "Left wiper blade squeaking",
+    description: "Checked and replaced at Kothrud garage.",
+    location: "Kothrud, Pune",
+    date: ago(4),
+    time: "09:40",
+    status: "resolved",
+  });
+  s.leaveRequests ??= [];
+  add(s.leaveRequests, {
+    instructorId: 7,
+    from: ago(-9),
+    to: ago(-10),
+    reason: "Family wedding in Satara",
+    date: ago(1),
+    status: "pending",
+    affectedLessonIds: [],
+  });
+  add(s.leaveRequests, {
+    instructorId: 1,
+    from: ago(14),
+    to: ago(14),
+    reason: "Medical check-up",
+    date: ago(18),
+    status: "approved",
+    affectedLessonIds: [],
+  });
+  for (const [to, d, t, message] of [
+    [
+      s.learners[0].name,
+      ago(2),
+      "08:10",
+      "Score published · Avg 3.5/5 (Steering 4, Braking 5, Hill start 2)",
+    ],
+    [
+      s.learners[0].name,
+      ago(1),
+      "18:00",
+      "Booked · Car 1 with Meera Kulkarni at 06:30 (home pick-up)",
+    ],
+    [
+      s.learners[0].name,
+      today,
+      "06:00",
+      "Photo verification pending with front desk. ID & Address verified.",
+    ],
+    [
+      names[0],
+      ago(3),
+      "16:30",
+      "Workshop update · Car 1 wiper blade replaced and cleared for duty.",
+    ],
+    [
+      names[0],
+      ago(1),
+      "18:05",
+      "Schedule confirmed · Asha Gokhale pick-up at 1 Kothrud, Pune (06:30).",
+    ],
+    [
+      names[0],
+      today,
+      "06:00",
+      "Reminder · 20-minute hill start focus recommended for Asha Gokhale.",
+    ],
+  ] as const) {
+    add(s.outbox, { date: d, time: t, to, message, sendOn: d });
+  }
+  for (const [d, t, actor, action, detail] of [
+    [ago(3), "10:12", "Pooja Deshmukh", "/officer/documents/1/review", '{"status":"verified","learner":"Asha Gokhale","kind":"ID"}'],
+    [ago(2), "14:40", "Neha Shah", "/services", '{"vehicle":"Car 8","note":"Routine brake & oil inspection queued"}'],
+    [ago(2), "17:05", "Vijay Patil", "/payments", '{"learner":"Asha Gokhale","method":"UPI","note":"Demo instalment posted"}'],
+    [ago(1), "09:20", "Pooja Deshmukh", "/officer/enquiries/64/note", '{"status":"Contacted","note":"Called learner for morning slot"}'],
+    [ago(1), "15:10", "Neha Shah", "/incidents/1/acknowledge", '{"vehicle":"Car 12","status":"acknowledged"}'],
+  ] as const) {
+    add(s.audit, { date: d, time: t, actor, action, detail });
+  }
+
+  const demoAccounts: { role: Role; name: string; phone: string }[] = [
+    { role: "admin", name: "Neha Shah", phone: "+91 98220 10001" },
+    { role: "owner", name: "Vijay Patil", phone: "+91 98220 10002" },
+    { role: "officer", name: "Pooja Deshmukh", phone: "+91 98220 10003" },
+    { role: "learner", name: s.learners[0].name, phone: s.learners[0].phone },
+    { role: "instructor", name: names[0], phone: "+91 98220 10005" },
+  ];
+  for (const acct of demoAccounts)
     add(s.users, {
-      role: role as Role,
+      role: acct.role,
       demo: true,
-      name,
-      email: role + "@firstgear.test",
+      name: acct.name,
+      email: acct.role + "@firstgear.test",
+      phone: acct.phone,
+      officeName: "Pune Central",
+      accountStatus: "active",
+      approved: true,
+      createdAt: today + "T06:00:00.000Z",
       hash: hash("FirstGear!"),
-      learnerId: role === "learner" ? 1 : undefined,
-      instructorId: role === "instructor" ? 1 : undefined,
+      learnerId: acct.role === "learner" ? 1 : undefined,
+      instructorId: acct.role === "instructor" ? 1 : undefined,
     });
   return s;
 }
