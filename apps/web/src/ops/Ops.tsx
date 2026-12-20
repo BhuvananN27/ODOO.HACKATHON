@@ -889,11 +889,16 @@ export default function Ops() {
     queryKey: ["notifications", me?.id],
     queryFn: () => api("notifications"),
     enabled: !!me && !shared && !isPendingApproval,
-    refetchInterval: 20000,
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   useEffect(() => {
     void registerServiceWorker();
+    const syncPerm = (ev?: Event) => {
+      const detail = (ev as CustomEvent<NotifPermission> | undefined)?.detail;
+      setNotifPerm(detail ?? getNotificationPermission());
+    };
     const unlock = () => {
       unlockNotificationAudio();
       window.removeEventListener("pointerdown", unlock);
@@ -901,20 +906,25 @@ export default function Ops() {
     };
     window.addEventListener("pointerdown", unlock, { passive: true });
     window.addEventListener("keydown", unlock, { passive: true });
+    window.addEventListener("fg:notif-perm", syncPerm);
+    window.addEventListener("focus", syncPerm);
     return () => {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
+      window.removeEventListener("fg:notif-perm", syncPerm);
+      window.removeEventListener("focus", syncPerm);
     };
   }, []);
   useEffect(() => {
-    if (!me?.id || !notifs.data?.notifications) return;
+    if (!me?.id || !notifs.data || !Array.isArray(notifs.data.notifications)) {
+      return;
+    }
     const rows = notifs.data.notifications as Array<{
       id: number;
       message: string;
       urgent?: boolean;
       category?: string;
     }>;
-    if (!rows.length) return;
     const initialized = hasSeenStore(me.id);
     if (!initialized) {
       markNotificationIdsSeen(
@@ -923,6 +933,7 @@ export default function Ops() {
       );
       return;
     }
+    if (!rows.length) return;
     const seen = getSeenNotificationIds(me.id);
     const fresh = rows.filter((r) => !seen.has(String(r.id)));
     if (!fresh.length) return;
@@ -1233,15 +1244,19 @@ export default function Ops() {
                 <>
                   <Masthead {...workspace}/>
                   {notifPerm === "default" && !bannerDismissed && (
-                    <div className="fg-notif-banner" role="region" aria-label="Enable notifications">
+                    <div
+                      className="fg-notif-banner fg-notif-float"
+                      role="dialog"
+                      aria-label="Enable notifications and sound"
+                    >
                       <div className="fg-notif-banner-body">
                         <span className="fg-notif-banner-ico" aria-hidden="true">
-                          <Bell size={18} />
+                          <Bell size={20} />
                         </span>
                         <div>
-                          <strong>Turn on live notifications &amp; sound</strong>
+                          <strong>Allow notifications &amp; sound</strong>
                           <small>
-                            Get 15-min lesson reminders, score updates, booking changes &amp; emergency alerts on this device.
+                            Get 15-min lesson reminders, score updates, booking alerts &amp; emergency breakdowns right on this device.
                           </small>
                         </div>
                       </div>
@@ -1262,11 +1277,13 @@ export default function Ops() {
                                   body: "You will receive reminders, scores, bookings & emergency alerts here.",
                                   url: "/#/app",
                                 });
+                              } else if (next === "denied") {
+                                notify("Blocked in browser settings. Enable via the site icon next to the address bar.");
                               }
                             });
                           }}
                         >
-                          Enable
+                          Allow
                         </button>
                         <button
                           type="button"
