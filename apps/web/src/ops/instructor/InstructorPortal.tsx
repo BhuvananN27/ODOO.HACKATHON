@@ -15,6 +15,7 @@ import {
   LocateFixed,
   LogOut,
   Moon,
+  Phone,
   Plus,
   ShieldAlert,
   Sparkles,
@@ -60,6 +61,24 @@ function initialsOf(name: string) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? ""))
     .toUpperCase()
     .slice(0, 2);
+}
+
+const INCIDENT_STEPS = [
+  "open",
+  "acknowledged",
+  "recovery_assigned",
+  "under_repair",
+  "resolved",
+] as const;
+
+function monthLabel(ym: string) {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return ym;
+  const dt = new Date(`${ym}-01T00:00:00Z`);
+  return dt.toLocaleDateString("en-IN", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function greetingOf(nowHHMM: string) {
@@ -194,10 +213,16 @@ function InstructorLessonDrawer({
   const [incidentType, setIncidentType] = useState<
     "breakdown" | "safety" | "delay"
   >("breakdown");
+  const [incidentUrgency, setIncidentUrgency] = useState<
+    "critical" | "high" | "medium" | "low"
+  >("high");
   const [incidentReason, setIncidentReason] = useState("");
   const [incidentLocation, setIncidentLocation] = useState(
     lesson.pickup && learner?.address ? learner.address : "FirstGear Campus",
   );
+  const contactPhone = insight?.phone || learner?.phone || "";
+  const contactAddress = insight?.address || learner?.address || "";
+  const weakSkillSet = new Set<string>(insight?.weakSkills ?? []);
 
   const delta =
     (Date.parse(lesson.date + "T" + lesson.time + "Z") -
@@ -269,7 +294,11 @@ function InstructorLessonDrawer({
       {
         lessonId: lesson.id,
         type: incidentType,
-        severity: incidentType === "delay" ? "normal" : "urgent",
+        severity:
+          incidentType === "delay" && !["critical", "high"].includes(incidentUrgency)
+            ? "normal"
+            : "urgent",
+        urgency: incidentUrgency,
         reason: incidentReason.trim(),
         location: incidentLocation.trim(),
       },
@@ -318,17 +347,37 @@ function InstructorLessonDrawer({
                 <AlertTriangle size={12} /> {words(vehicle.status)}
               </span>
             )}
-            {lesson.pickup && learner?.address && (
+            {lesson.pickup && contactAddress && (
               <button
                 type="button"
                 className="fg-inst-pill"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(learner.address);
+                  void navigator.clipboard?.writeText(contactAddress);
                   notify("Pick-up address copied");
                 }}
               >
                 <Copy size={12} /> Copy address
               </button>
+            )}
+            {contactPhone && (
+              <>
+                <a
+                  className="fg-inst-contact-link"
+                  href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`}
+                >
+                  <Phone size={12} /> Call {contactPhone}
+                </a>
+                <button
+                  type="button"
+                  className="fg-inst-pill"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(contactPhone);
+                    notify("Phone number copied");
+                  }}
+                >
+                  <Copy size={12} /> Copy phone
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -383,6 +432,9 @@ function InstructorLessonDrawer({
                           <span className="fg-inst-prev">
                             Prev {previousScores[skill]}/5
                           </span>
+                        )}
+                        {weakSkillSet.has(skill) && (
+                          <span className="fg-inst-drill">Drill</span>
                         )}
                       </span>
                       <div>
@@ -516,12 +568,34 @@ function InstructorLessonDrawer({
                       type="button"
                       key={t}
                       aria-pressed={incidentType === t}
-                      onClick={() => setIncidentType(t)}
+                      onClick={() => {
+                        setIncidentType(t);
+                        setIncidentUrgency(t === "delay" ? "medium" : "high");
+                      }}
                     >
                       {words(t)}
                     </button>
                   ))}
                 </div>
+                <label>
+                  Urgency
+                  <select
+                    value={incidentUrgency}
+                    onChange={(e) =>
+                      setIncidentUrgency(
+                        e.target.value as "critical" | "high" | "medium" | "low",
+                      )
+                    }
+                  >
+                    {(["critical", "high", "medium", "low"] as const).map(
+                      (u) => (
+                        <option key={u} value={u}>
+                          {words(u)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
                 <div className="fg-inst-chips">
                   {INCIDENT_CHIPS.map((chip) => (
                     <button
@@ -567,14 +641,20 @@ function InstructorLessonDrawer({
 function HandoverSheet({
   learner,
   insight,
+  nextLesson,
+  onOpenLesson,
   onClose,
 }: {
   learner: Row;
   insight?: Row;
+  nextLesson?: Row;
+  onOpenLesson?: (lessonId: number) => void;
   onClose: () => void;
 }) {
-  const { s } = useDesk();
+  const { s, notify } = useDesk();
   const course = find(s.courses, learner.courseId);
+  const contactPhone = insight?.phone || learner.phone || "";
+  const contactAddress = insight?.address || learner.address || "";
   const history = s.lessons
     .filter((l: Row) => l.learnerId === learner.id && l.note)
     .sort((a: Row, b: Row) =>
@@ -587,6 +667,8 @@ function HandoverSheet({
         Math.min(STAGE_GROUPS.length - 1, (insight?.estimatedStage ?? 1) - 1),
       )
     ];
+  const att = insight?.attendance;
+  const testReady = !!learner.ready && !(insight?.weakSkills?.length ?? 0);
 
   return (
     <Sheet
@@ -601,7 +683,7 @@ function HandoverSheet({
           </span>
           {learner.ready && (
             <span className="fg-inst-pill" data-tone="green">
-              <CheckCircle2 size={12} /> Practice ready
+              <CheckCircle2 size={12} /> {testReady ? "Test ready" : "Quiz ready"}
             </span>
           )}
           {(insight?.totalCount ?? 0) > 0 && (
@@ -610,6 +692,65 @@ function HandoverSheet({
             </span>
           )}
         </div>
+
+        {(contactPhone || contactAddress || nextLesson) && (
+          <div className="fg-inst-badges">
+            {contactPhone && (
+              <a
+                className="fg-inst-contact-link"
+                href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`}
+              >
+                <Phone size={12} /> Call {contactPhone}
+              </a>
+            )}
+            {contactAddress && (
+              <button
+                type="button"
+                className="fg-inst-pill"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(contactAddress);
+                  notify("Address copied");
+                }}
+              >
+                <Copy size={12} /> Copy address
+              </button>
+            )}
+            {nextLesson && onOpenLesson && (
+              <button
+                type="button"
+                className="fg-inst-pill"
+                data-tone="amber"
+                onClick={() => {
+                  onClose();
+                  onOpenLesson(nextLesson.id);
+                }}
+              >
+                Open next ({day(nextLesson.date)} {nextLesson.time})
+              </button>
+            )}
+          </div>
+        )}
+
+        {att && (
+          <div className="fg-inst-daystats" aria-label="Attendance summary">
+            <div className="fg-inst-daystat">
+              <strong>{att.completed}</strong>
+              <span>Completed</span>
+            </div>
+            <div className="fg-inst-daystat">
+              <strong>{att.absent}</strong>
+              <span>Absent</span>
+            </div>
+            <div className="fg-inst-daystat">
+              <strong>{att.late}</strong>
+              <span>Late</span>
+            </div>
+            <div className="fg-inst-daystat">
+              <strong>{att.cancelled}</strong>
+              <span>Cancelled</span>
+            </div>
+          </div>
+        )}
 
         {(insight?.weakSkills?.length ?? 0) > 0 && (
           <Warning>
@@ -679,8 +820,16 @@ export function InstructorPortal({ view }: { view: string }) {
   const [breakdownPhoto, setBreakdownPhoto] = useState("");
   const [breakdownPhotoError, setBreakdownPhotoError] = useState("");
   const [breakdownPhotoLoading, setBreakdownPhotoLoading] = useState(false);
+  const [breakdownConfirm, setBreakdownConfirm] = useState(false);
+  const [breakdownSubmittingState, setBreakdownSubmittingState] =
+    useState(false);
   const breakdownSubmitting = useRef(false);
   const [leaveExpanded, setLeaveExpanded] = useState(false);
+  const [payExpanded, setPayExpanded] = useState(false);
+  const [confirmCancelLeaveId, setConfirmCancelLeaveId] = useState<
+    number | null
+  >(null);
+  const [incStatusFilter, setIncStatusFilter] = useState("all");
   const [selectedLesson, setSelectedLesson] = useState<{
     id: number;
     incident?: boolean;
@@ -697,7 +846,11 @@ export function InstructorPortal({ view }: { view: string }) {
   const [incType, setIncType] = useState<"breakdown" | "safety" | "delay">(
     "breakdown",
   );
+  const [incUrgency, setIncUrgency] = useState<
+    "critical" | "high" | "medium" | "low"
+  >("high");
   const [incReason, setIncReason] = useState("");
+  const [incDescription, setIncDescription] = useState("");
   const [incLocation, setIncLocation] = useState("");
 
   // Leave request state
@@ -707,8 +860,35 @@ export function InstructorPortal({ view }: { view: string }) {
 
   // Optional live GPS sharing for lesson-day learner map tracking
   const [sharingGps, setSharingGps] = useState(false);
+  const [gpsLastSync, setGpsLastSync] = useState<string>("");
+  const [gpsError, setGpsError] = useState<string>("");
   const watchRef = useRef<number | null>(null);
   const lastPingRef = useRef<number>(0);
+
+  // Keep incVehicleId aligned with scoped instructor vehicles
+  useEffect(() => {
+    if (!s.vehicles.length) {
+      if (incVehicleId) setIncVehicleId("");
+      return;
+    }
+    if (!s.vehicles.some((v: Row) => String(v.id) === incVehicleId)) {
+      setIncVehicleId(String(s.vehicles[0].id));
+    }
+  }, [s.vehicles, incVehicleId]);
+
+  // Allow closing breakdown dialog with Escape when idle
+  useEffect(() => {
+    if (!breakdownReportOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy && !breakdownSubmittingState) {
+        setBreakdownReportOpen(false);
+        setBreakdownConfirm(false);
+        setBreakdownPhotoError("");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [breakdownReportOpen, busy, breakdownSubmittingState]);
 
   const stopGpsShare = (notifyUser = false) => {
     if (watchRef.current !== null && typeof navigator !== "undefined") {
@@ -716,6 +896,7 @@ export function InstructorPortal({ view }: { view: string }) {
       watchRef.current = null;
     }
     setSharingGps(false);
+    setGpsLastSync("");
     void api("instructor/location", { sharing: false }).catch(() => null);
     if (notifyUser) notify("Live GPS sharing stopped");
   };
@@ -726,9 +907,11 @@ export function InstructorPortal({ view }: { view: string }) {
       return;
     }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsError("Browser GPS is unavailable on this device");
       notify("Browser GPS is unavailable on this device");
       return;
     }
+    setGpsError("");
     setSharingGps(true);
     lastPingRef.current = 0;
     const sendPos = (pos: GeolocationPosition) => {
@@ -739,7 +922,17 @@ export function InstructorPortal({ view }: { view: string }) {
         sharing: true,
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
-      }).catch(() => null);
+      })
+        .then(() => {
+          setGpsError("");
+          const t = new Date();
+          setGpsLastSync(
+            `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`,
+          );
+        })
+        .catch(() => {
+          setGpsError("Could not sync GPS — retrying on next move");
+        });
     };
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -748,14 +941,21 @@ export function InstructorPortal({ view }: { view: string }) {
       },
       () => {
         stopGpsShare(false);
+        setGpsError("Location permission denied");
         notify("Location permission denied");
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
-    watchRef.current = navigator.geolocation.watchPosition(sendPos, () => {}, {
-      enableHighAccuracy: true,
-      maximumAge: 10000,
-    });
+    watchRef.current = navigator.geolocation.watchPosition(
+      sendPos,
+      () => {
+        setGpsError("GPS signal unavailable");
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 10000,
+      },
+    );
   };
 
   useEffect(() => {
@@ -904,10 +1104,19 @@ export function InstructorPortal({ view }: { view: string }) {
   const submitStandaloneIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!incReason.trim()) return;
+    if (!incLessonId && !incVehicleId) {
+      notify("Select a lesson or assigned vehicle first");
+      return;
+    }
     const payload: Row = {
       type: incType,
-      severity: incType === "delay" ? "normal" : "urgent",
+      severity:
+        incType === "delay" && !["critical", "high"].includes(incUrgency)
+          ? "normal"
+          : "urgent",
+      urgency: incUrgency,
       reason: incReason.trim(),
+      description: incDescription.trim(),
       location: incLocation.trim(),
     };
     if (incLessonId) payload.lessonId = +incLessonId;
@@ -920,24 +1129,37 @@ export function InstructorPortal({ view }: { view: string }) {
     );
     if (res) {
       setIncReason("");
+      setIncDescription("");
       setIncLocation("");
       refreshAll();
     }
   };
 
-  const submitBreakdownReport = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const closeBreakdownModal = () => {
+    setBreakdownReportOpen(false);
+    setBreakdownConfirm(false);
+    setBreakdownPhotoError("");
+  };
+
+  const executeBreakdownSubmit = async () => {
     if (busy || breakdownSubmitting.current) return;
-    if (!breakdownVehicleId || !breakdownKind || breakdownDescription.trim().length < 5) return;
-    if (!window.confirm("Submit this vehicle breakdown report to Admin now?")) return;
+    if (
+      !breakdownVehicleId ||
+      !breakdownKind ||
+      breakdownDescription.trim().length < 5
+    )
+      return;
     breakdownSubmitting.current = true;
+    setBreakdownSubmittingState(true);
     try {
       const result = await post(
         "instructor/incidents",
         {
           type: "breakdown",
           vehicleId: Number(breakdownVehicleId),
-          severity: ["critical", "high"].includes(breakdownUrgency) ? "urgent" : "normal",
+          severity: ["critical", "high"].includes(breakdownUrgency)
+            ? "urgent"
+            : "normal",
           urgency: breakdownUrgency,
           reason: breakdownKind,
           description: breakdownDescription.trim(),
@@ -948,6 +1170,7 @@ export function InstructorPortal({ view }: { view: string }) {
       );
       if (!result) return;
       setBreakdownReportOpen(false);
+      setBreakdownConfirm(false);
       setBreakdownKind("");
       setBreakdownDescription("");
       setBreakdownLocation("");
@@ -958,7 +1181,24 @@ export function InstructorPortal({ view }: { view: string }) {
       refreshAll();
     } finally {
       breakdownSubmitting.current = false;
+      setBreakdownSubmittingState(false);
     }
+  };
+
+  const submitBreakdownReport = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy || breakdownSubmitting.current) return;
+    if (
+      !breakdownVehicleId ||
+      !breakdownKind ||
+      breakdownDescription.trim().length < 5
+    )
+      return;
+    if (!breakdownConfirm) {
+      setBreakdownConfirm(true);
+      return;
+    }
+    await executeBreakdownSubmit();
   };
 
   const submitLeaveRequest = async (e: React.FormEvent) => {
@@ -974,6 +1214,30 @@ export function InstructorPortal({ view }: { view: string }) {
       setLeaveExpanded(false);
       refreshAll();
     }
+  };
+
+  const cancelLeaveRequest = async (id: number) => {
+    const res = await post(
+      `instructor/leave-request/${id}/cancel`,
+      {},
+      "Leave request withdrawn",
+    );
+    if (res) {
+      setConfirmCancelLeaveId(null);
+      refreshAll();
+    }
+  };
+
+  const copyPayStatement = () => {
+    const lines = [
+      `FirstGear Pay Statement · ${myProfile.name} · ${monthLabel(month)}`,
+      `Rate: ${rupee(myProfile.rate)}/hr`,
+      `Lessons done: ${dash?.monthSummary?.completedCount ?? 0} | Late paid: ${dash?.monthSummary?.lateCount ?? 0} | Absent: ${dash?.monthSummary?.absentCount ?? 0}`,
+      `Hours taught: ${monthlyHours} h`,
+      `Total est. pay: ${rupee(dash?.monthSummary?.pay ?? 0)}`,
+    ];
+    void navigator.clipboard?.writeText(lines.join("\n"));
+    notify("Pay statement copied");
   };
 
   const shiftStartPct = ((mins(myProfile.start) - 360) / 840) * 100;
@@ -999,6 +1263,44 @@ export function InstructorPortal({ view }: { view: string }) {
     100,
     Math.round((monthlyHours / monthlyTargetHours) * 100),
   );
+
+  const nextLessonByLearner = useMemo(() => {
+    const map = new Map<number, Row>();
+    for (const l of myLessons) {
+      if (l.status === "scheduled" && !map.has(l.learnerId)) {
+        map.set(l.learnerId, l);
+      }
+    }
+    return map;
+  }, [myLessons]);
+
+  const learnerCounts = useMemo(() => {
+    const all = s.learners as Row[];
+    return {
+      all: all.length,
+      mine: all.filter((l) => !!insightsByLearner.get(l.id)?.assignedToMe)
+        .length,
+      focus: all.filter(
+        (l) => (insightsByLearner.get(l.id)?.weakSkills?.length ?? 0) > 0,
+      ).length,
+      ready: all.filter((l) => !!l.ready).length,
+    };
+  }, [s.learners, insightsByLearner]);
+
+  const filteredIncidents = useMemo(() => {
+    const list = (dash?.incidents ?? []) as Row[];
+    if (incStatusFilter === "open")
+      return list.filter((i) => i.status === "open");
+    if (incStatusFilter === "active")
+      return list.filter((i) =>
+        ["acknowledged", "recovery_assigned", "under_repair"].includes(
+          i.status,
+        ),
+      );
+    if (incStatusFilter === "resolved")
+      return list.filter((i) => i.status === "resolved");
+    return list;
+  }, [dash?.incidents, incStatusFilter]);
 
   const learnerRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1072,6 +1374,16 @@ export function InstructorPortal({ view }: { view: string }) {
                       <LocateFixed size={12} />
                       {sharingGps ? "Live GPS on" : "Share GPS"}
                     </button>
+                    {gpsLastSync && sharingGps && (
+                      <span className="fg-inst-gps-note">
+                        Synced {gpsLastSync}
+                      </span>
+                    )}
+                    {gpsError && (
+                      <span className="fg-inst-gps-note" data-error="true">
+                        {gpsError}
+                      </span>
+                    )}
                     <small>
                       {spotlightLesson
                         ? day(spotlightLesson.date)
@@ -1192,10 +1504,12 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
                 <div className="fg-inst-kpi" data-dark="true">
                   <strong>
-                    <Star size={19} fill="#ff8a34" color="#ff8a34" />
+                    <Star size={19} fill="currentColor" color="currentColor" />
                     {rupee(dash?.monthSummary?.pay ?? 0)}
                   </strong>
-                  <span>{monthlyHours} h · Month pay</span>
+                  <span>
+                    {monthlyHours} h · {monthLabel(month)} pay
+                  </span>
                 </div>
               </div>
             </div>
@@ -1265,18 +1579,65 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
               </section>
 
+              <div className="fg-inst-daystats" aria-label="Selected day summary">
+                <div className="fg-inst-daystat">
+                  <strong>
+                    {dash?.daySummary?.scheduledCount ??
+                      dayLessons.filter((l) => l.status === "scheduled").length}
+                  </strong>
+                  <span>Scheduled</span>
+                </div>
+                <div className="fg-inst-daystat">
+                  <strong>
+                    {dash?.daySummary?.completedCount ??
+                      dayLessons.filter((l) => l.status === "completed").length}
+                  </strong>
+                  <span>Completed</span>
+                </div>
+                <div className="fg-inst-daystat">
+                  <strong>
+                    {dash?.daySummary?.pickupCount ??
+                      dayLessons.filter((l) => l.pickup).length}
+                  </strong>
+                  <span>Pick-ups</span>
+                </div>
+                <div className="fg-inst-daystat">
+                  <strong>
+                    {Math.round(
+                      ((dash?.daySummary?.totalMinutes ??
+                        dayLessons.reduce((a, l) => a + l.minutes, 0)) /
+                        60) *
+                        10,
+                    ) / 10}
+                    h
+                  </strong>
+                  <span>Planned hrs</span>
+                </div>
+              </div>
+
               <div className="op-bar">
                 <Tabs
                   list={["all", "due", "upcoming", "done"]}
                   value={dayFilter}
                   set={setDayFilter}
                 />
-                <input
-                  aria-label="View date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value || s.today)}
-                />
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {date !== s.today && (
+                    <button
+                      type="button"
+                      className="fg-inst-today-btn"
+                      onClick={() => setDate(s.today)}
+                    >
+                      Today
+                    </button>
+                  )}
+                  <input
+                    aria-label="View date"
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value || s.today)}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -1397,6 +1758,15 @@ export function InstructorPortal({ view }: { view: string }) {
                             ? "View / manage"
                             : "View summary"}
                       </button>
+                      {l.status === "scheduled" &&
+                        (insight?.phone || learner?.phone) && (
+                          <a
+                            className="fg-inst-contact-link"
+                            href={`tel:${String(insight?.phone || learner?.phone).replace(/[^\d+]/g, "")}`}
+                          >
+                            <Phone size={12} /> Call
+                          </a>
+                        )}
                       {l.status === "scheduled" && (
                         <button
                           type="button"
@@ -1469,11 +1839,25 @@ export function InstructorPortal({ view }: { view: string }) {
           </header>
 
           <div className="op-bar">
-            <Tabs
-              list={["all", "mine", "focus", "ready"]}
-              value={learnerFilter}
-              set={setLearnerFilter}
-            />
+            <div className="op-tabs" role="group" aria-label="Filter learners">
+              {(
+                [
+                  ["all", `All (${learnerCounts.all})`],
+                  ["mine", `Mine (${learnerCounts.mine})`],
+                  ["focus", `Focus (${learnerCounts.focus})`],
+                  ["ready", `Ready (${learnerCounts.ready})`],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  aria-pressed={learnerFilter === val}
+                  onClick={() => setLearnerFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <input
               type="search"
               aria-label="Search learners"
@@ -1488,6 +1872,13 @@ export function InstructorPortal({ view }: { view: string }) {
               {learnerRows.map(({ learner, insight }) => {
                 const course = find(s.courses, learner.courseId);
                 const avg = insight?.averageScore;
+                const nextLes = nextLessonByLearner.get(learner.id);
+                const hasWeak = (insight?.weakSkills?.length ?? 0) > 0;
+                const readyLabel = learner.ready
+                  ? hasWeak
+                    ? "Quiz ready"
+                    : "Test ready"
+                  : null;
                 const stageTitle =
                   STAGE_GROUPS[
                     Math.max(
@@ -1504,9 +1895,9 @@ export function InstructorPortal({ view }: { view: string }) {
                       <div>
                         <span
                           className="fg-inst-cat"
-                          data-tone={learner.ready ? "green" : undefined}
+                          data-tone={readyLabel ? "green" : undefined}
                         >
-                          {course?.name} · {learner.ready ? "RTO ready" : stageTitle}
+                          {course?.name} · {readyLabel ?? stageTitle}
                         </span>
                         <h3 style={{ margin: "4px 0 2px" }}>{learner.name}</h3>
                         <small style={{ margin: 0 }}>
@@ -1519,6 +1910,19 @@ export function InstructorPortal({ view }: { view: string }) {
                         {avg !== null && avg !== undefined ? `${avg}/5` : "—"}
                       </span>
                     </div>
+
+                    {nextLes && (
+                      <div className="fg-inst-badges">
+                        <button
+                          type="button"
+                          className="fg-inst-pill"
+                          data-tone="amber"
+                          onClick={() => setSelectedLesson({ id: nextLes.id })}
+                        >
+                          Next: {day(nextLes.date)} {nextLes.time}
+                        </button>
+                      </div>
+                    )}
 
                     <div className="fg-inst-skillbars">
                       {CORE_MATRIX_SKILLS.filter(
@@ -1650,12 +2054,35 @@ export function InstructorPortal({ view }: { view: string }) {
                       type="button"
                       key={t}
                       aria-pressed={incType === t}
-                      onClick={() => setIncType(t)}
+                      onClick={() => {
+                        setIncType(t);
+                        setIncUrgency(t === "delay" ? "medium" : "high");
+                      }}
                     >
                       {words(t)}
                     </button>
                   ))}
                 </div>
+
+                <label>
+                  Urgency
+                  <select
+                    value={incUrgency}
+                    onChange={(e) =>
+                      setIncUrgency(
+                        e.target.value as "critical" | "high" | "medium" | "low",
+                      )
+                    }
+                  >
+                    {(["critical", "high", "medium", "low"] as const).map(
+                      (u) => (
+                        <option key={u} value={u}>
+                          {words(u)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
 
                 <div className="fg-inst-chips">
                   {INCIDENT_CHIPS.map((chip) => (
@@ -1670,12 +2097,23 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
 
                 <label>
-                  Issue description
-                  <textarea
+                  Issue summary
+                  <input
                     required
+                    minLength={2}
                     value={incReason}
                     onChange={(e) => setIncReason(e.target.value)}
-                    placeholder="Describe the fault or delay clearly..."
+                    placeholder="e.g. Battery dead / brake pedal soft"
+                  />
+                </label>
+
+                <label>
+                  Additional details (optional)
+                  <textarea
+                    maxLength={1200}
+                    value={incDescription}
+                    onChange={(e) => setIncDescription(e.target.value)}
+                    placeholder="Describe any safety concern or traffic impact..."
                   />
                 </label>
 
@@ -1688,42 +2126,104 @@ export function InstructorPortal({ view }: { view: string }) {
                   />
                 </label>
 
-                <Action>Send alert to Admin rescue queue</Action>
+                {!incLessonId && !s.vehicles.length && (
+                  <Warning>
+                    No vehicles are currently assigned to you or linked to your
+                    scheduled rides.
+                  </Warning>
+                )}
+
+                <Action disabled={!incLessonId && !incVehicleId}>
+                  Send alert to Admin rescue queue
+                </Action>
               </form>
             </section>
 
             <section className="fg-inst-panel">
-              <h3>Submitted alerts ({dash?.incidents?.length ?? 0})</h3>
-              {dash?.incidents?.length ? (
-                dash.incidents.map((inc: Row) => (
-                  <article className="op-log" key={inc.id}>
-                    <div className="fg-inst-badges">
-                      <span
-                        className="fg-inst-pill"
-                        data-tone={inc.status === "resolved" ? "green" : inc.status === "open" ? "ember" : "amber"}
-                      >
-                        {words(inc.status)} · Admin notified
-                      </span>
-                      <span className="fg-inst-pill">{words(inc.type)}</span>
-                      {inc.urgency && <span className="fg-inst-pill" data-tone={inc.urgency === "critical" || inc.urgency === "high" ? "ember" : "amber"}>{words(inc.urgency)} priority</span>}
-                    </div>
-                    <strong>
-                      <Car size={14} style={{ display: "inline" }} />{" "}
-                      {inc.vehicleName} · {inc.registrationNumber} — {inc.reason}
-                    </strong>
-                    <small>
-                      {day(inc.date, true)} · {inc.time}
-                      {inc.learnerName ? ` · ${inc.learnerName}` : ""}
-                      {inc.location ? ` · ${inc.location}` : ""}
-                    </small>
-                    {inc.description && <p>{inc.description}</p>}
-                    {inc.attachment && <a href={inc.attachment} target="_blank" rel="noreferrer"><img src={inc.attachment} alt={`Reported damage on ${inc.vehicleName}`} /></a>}
-                  </article>
-                ))
+              <div className="fg-inst-card-top">
+                <h3>Submitted alerts ({filteredIncidents.length})</h3>
+              </div>
+              <Tabs
+                list={["all", "open", "active", "resolved"]}
+                value={incStatusFilter}
+                set={setIncStatusFilter}
+              />
+              {filteredIncidents.length ? (
+                filteredIncidents.map((inc: Row) => {
+                  const stepIdx = INCIDENT_STEPS.indexOf(inc.status);
+                  return (
+                    <article className="op-log" key={inc.id}>
+                      <div className="fg-inst-badges">
+                        <span
+                          className="fg-inst-pill"
+                          data-tone={
+                            inc.status === "resolved"
+                              ? "green"
+                              : inc.status === "open"
+                                ? "ember"
+                                : "amber"
+                          }
+                        >
+                          {words(inc.status)} · Admin notified
+                        </span>
+                        <span className="fg-inst-pill">{words(inc.type)}</span>
+                        {inc.urgency && (
+                          <span
+                            className="fg-inst-pill"
+                            data-tone={
+                              inc.urgency === "critical" ||
+                              inc.urgency === "high"
+                                ? "ember"
+                                : "amber"
+                            }
+                          >
+                            {words(inc.urgency)} priority
+                          </span>
+                        )}
+                      </div>
+                      <strong>
+                        <Car size={14} style={{ display: "inline" }} />{" "}
+                        {inc.vehicleName} · {inc.registrationNumber} —{" "}
+                        {inc.reason}
+                      </strong>
+                      <small>
+                        {day(inc.date, true)} · {inc.time}
+                        {inc.learnerName ? ` · ${inc.learnerName}` : ""}
+                        {inc.location ? ` · ${inc.location}` : ""}
+                      </small>
+                      {inc.description && <p>{inc.description}</p>}
+                      <div className="fg-inst-lifecycle" aria-label="Rescue status">
+                        {INCIDENT_STEPS.map((st, idx) => (
+                          <span
+                            key={st}
+                            className="fg-inst-step"
+                            data-done={stepIdx > idx || inc.status === "resolved"}
+                            data-active={stepIdx === idx && inc.status !== "resolved"}
+                          >
+                            {words(st)}
+                          </span>
+                        ))}
+                      </div>
+                      {inc.attachment && (
+                        <a
+                          href={inc.attachment}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <img
+                            src={inc.attachment}
+                            alt={`Reported damage on ${inc.vehicleName}`}
+                          />
+                        </a>
+                      )}
+                    </article>
+                  );
+                })
               ) : (
                 <Empty>
-                  No vehicle incidents reported. Use the form if a car won't
-                  start or is delayed.
+                  {incStatusFilter === "all"
+                    ? "No vehicle incidents reported. Use the form if a car won't start or is delayed."
+                    : "No alerts match this status filter."}
                 </Empty>
               )}
             </section>
@@ -1755,7 +2255,7 @@ export function InstructorPortal({ view }: { view: string }) {
 
           <div className="fg-inst-profile-pills">
             <span className="fg-inst-pill-solid">
-              <Star size={14} fill="#ffffff" /> Active Instructor
+              <Star size={14} fill="currentColor" /> Active Instructor
             </span>
             <button
               type="button"
@@ -1790,19 +2290,11 @@ export function InstructorPortal({ view }: { view: string }) {
               <input
                 type="month"
                 aria-label="Select payroll month"
+                className="fg-inst-month-input"
                 value={month}
                 onChange={(e) =>
                   setMonth(e.target.value || String(s.today).slice(0, 7))
                 }
-                style={{
-                  minHeight: 30,
-                  padding: "3px 8px",
-                  fontSize: 12,
-                  background: "#262626",
-                  color: "#ffffff",
-                  border: "1px solid #3c3c3c",
-                  borderRadius: 10,
-                }}
               />
             </div>
           </section>
@@ -1821,8 +2313,14 @@ export function InstructorPortal({ view }: { view: string }) {
                     <input
                       type="date"
                       min={s.today}
+                      max={plus(s.today, 180)}
                       value={leaveFrom}
-                      onChange={(e) => setLeaveFrom(e.target.value)}
+                      onChange={(e) => {
+                        const nextFrom = e.target.value;
+                        setLeaveFrom(nextFrom);
+                        if (nextFrom && nextFrom > leaveTo)
+                          setLeaveTo(nextFrom);
+                      }}
                       required
                     />
                   </label>
@@ -1831,6 +2329,7 @@ export function InstructorPortal({ view }: { view: string }) {
                     <input
                       type="date"
                       min={leaveFrom || s.today}
+                      max={plus(s.today, 180)}
                       value={leaveTo}
                       onChange={(e) => setLeaveTo(e.target.value)}
                       required
@@ -1859,21 +2358,93 @@ export function InstructorPortal({ view }: { view: string }) {
 
           {/* Settings-style Rows */}
           <div className="fg-inst-settings">
-            <div className="fg-inst-setting-row">
-              <div className="fg-inst-setting-left">
+            <button
+              type="button"
+              className="fg-inst-setting-row"
+              aria-expanded={payExpanded}
+              onClick={() => setPayExpanded((v) => !v)}
+            >
+              <span className="fg-inst-setting-left">
                 <span className="fg-inst-setting-ico">
                   <Wallet size={18} />
                 </span>
-                <div>
+                <span>
                   <strong>Shift & hourly rate</strong>
                   <small>
                     {myProfile.start} – {myProfile.end} · {rupee(myProfile.rate)}
                     /hr · Late paid: {dash?.monthSummary?.lateCount ?? 0}
                   </small>
+                </span>
+              </span>
+              <ChevronRight
+                size={17}
+                style={{
+                  color: "var(--t-subtle)",
+                  transform: payExpanded ? "rotate(90deg)" : undefined,
+                  transition: "transform .16s",
+                }}
+              />
+            </button>
+
+            {payExpanded && (
+              <section
+                className="fg-inst-panel"
+                aria-label="Monthly pay statement"
+              >
+                <div className="fg-inst-card-top">
+                  <h3>{monthLabel(month)} statement</h3>
+                  <button
+                    type="button"
+                    className="fg-inst-pill"
+                    onClick={copyPayStatement}
+                  >
+                    <Copy size={12} /> Copy summary
+                  </button>
                 </div>
-              </div>
-              <ChevronRight size={17} color="#8a8883" />
-            </div>
+                {(dash?.monthLessons ?? []).length > 0 ? (
+                  <div className="fg-inst-paytable-wrap">
+                    <table className="fg-inst-paytable">
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Learner</th>
+                          <th>Duration</th>
+                          <th>Status</th>
+                          <th>Earned</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(dash.monthLessons as Row[]).map((row) => (
+                          <tr key={row.id}>
+                            <td>
+                              {day(row.date)} {row.time}
+                            </td>
+                            <td>{row.learnerName}</td>
+                            <td>{row.minutes}m</td>
+                            <td>{words(row.status)}</td>
+                            <td>{rupee(row.earned)}</td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td colSpan={4}>
+                            <strong>
+                              Authoritative total ({monthlyHours} h)
+                            </strong>
+                          </td>
+                          <td>
+                            <strong>
+                              {rupee(dash?.monthSummary?.pay ?? 0)}
+                            </strong>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <Empty>No lessons recorded for {monthLabel(month)}.</Empty>
+                )}
+              </section>
+            )}
 
             <div className="fg-inst-setting-row">
               <div className="fg-inst-setting-left">
@@ -1911,7 +2482,7 @@ export function InstructorPortal({ view }: { view: string }) {
                   <small>{openIncidentsCount} open alert(s)</small>
                 </span>
               </span>
-              <ChevronRight size={17} color="#8a8883" />
+              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
             </button>
 
             <div className="fg-inst-setting-row fg-inst-appearance">
@@ -1921,9 +2492,7 @@ export function InstructorPortal({ view }: { view: string }) {
                 </span>
                 <div>
                   <strong>Appearance</strong>
-                  <small>
-                    {theme === "dark" ? "Dark mode (default)" : "Light mode"}
-                  </small>
+                  <small>{theme === "dark" ? "Dark mode" : "Light mode"}</small>
                 </div>
               </div>
               <div
@@ -1962,7 +2531,7 @@ export function InstructorPortal({ view }: { view: string }) {
                   <small>End session on this device</small>
                 </span>
               </span>
-              <ChevronRight size={17} color="#8a8883" />
+              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
             </button>
           </div>
 
@@ -1988,7 +2557,8 @@ export function InstructorPortal({ view }: { view: string }) {
                       data-tone={
                         req.status === "approved"
                           ? "green"
-                          : req.status === "declined"
+                          : req.status === "declined" ||
+                              req.status === "cancelled"
                             ? "ember"
                             : "amber"
                       }
@@ -2000,11 +2570,40 @@ export function InstructorPortal({ view }: { view: string }) {
                         {req.affectedLessonIds.length} conflict(s)
                       </span>
                     )}
+                    {req.status === "pending" &&
+                      confirmCancelLeaveId !== req.id && (
+                        <button
+                          type="button"
+                          className="fg-inst-pill"
+                          onClick={() => setConfirmCancelLeaveId(req.id)}
+                        >
+                          Withdraw
+                        </button>
+                      )}
                   </div>
                   <strong>
                     {day(req.from, true)} – {day(req.to, true)}
                   </strong>
                   <small>{req.reason}</small>
+                  {req.status === "pending" &&
+                    confirmCancelLeaveId === req.id && (
+                      <div className="fg-inst-row">
+                        <button
+                          type="button"
+                          className="op-danger"
+                          disabled={busy}
+                          onClick={() => void cancelLeaveRequest(req.id)}
+                        >
+                          Confirm withdraw
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelLeaveId(null)}
+                        >
+                          Keep request
+                        </button>
+                      </div>
+                    )}
                 </article>
               ))}
             </section>
@@ -2113,22 +2712,29 @@ export function InstructorPortal({ view }: { view: string }) {
       )}
 
       {breakdownReportOpen && (
-        <div className="fg-inst-report-mask" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setBreakdownReportOpen(false); }}>
+        <div
+          className="fg-inst-report-mask"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !busy && !breakdownSubmittingState)
+              closeBreakdownModal();
+          }}
+        >
           <section className="fg-inst-report-dialog" role="dialog" aria-modal="true" aria-labelledby="fg-breakdown-title">
             <header className="fg-inst-report-head">
               <div><div className="op-kicker">Admin Rescue</div><h2 id="fg-breakdown-title">Report Vehicle Breakdown</h2><p>Admin will be notified as soon as this report is submitted.</p></div>
-              <button type="button" aria-label="Close report form" disabled={busy} onClick={() => setBreakdownReportOpen(false)}>×</button>
+              <button type="button" aria-label="Close report form" disabled={busy || breakdownSubmittingState} onClick={closeBreakdownModal}>×</button>
             </header>
             {error && <Warning>{error}</Warning>}
             <form className="fg-inst-report-form" onSubmit={(e) => void submitBreakdownReport(e)}>
               {!breakdownVehicles.length ? <Warning>No vehicles assigned to you or linked to your scheduled rides.</Warning> : <>
-                <label>Vehicle<select required value={breakdownVehicleId} onChange={(e) => setBreakdownVehicleId(e.target.value)}><option value="">Select a vehicle</option>{breakdownVehicles.map((vehicle) => <option value={vehicle.id} key={vehicle.id}>{vehicle.name}</option>)}</select></label>
+                <label>Vehicle<select required value={breakdownVehicleId} onChange={(e) => { setBreakdownVehicleId(e.target.value); setBreakdownConfirm(false); }}><option value="">Select a vehicle</option>{breakdownVehicles.map((vehicle) => <option value={vehicle.id} key={vehicle.id}>{vehicle.name}</option>)}</select></label>
                 <label>Registration number<input readOnly value={breakdownVehicles.find((vehicle) => String(vehicle.id) === breakdownVehicleId)?.plate ?? "Select a vehicle"} /></label>
                 <div className="fg-inst-report-pair">
-                  <label>Breakdown reason<select required value={breakdownKind} onChange={(e) => setBreakdownKind(e.target.value)}><option value="">Select a reason</option>{["Won't start", "Engine problem", "Brake failure", "Tyre puncture", "Battery problem", "Clutch / Gear problem", "Accident damage", "Electrical problem", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></label>
+                  <label>Breakdown reason<select required value={breakdownKind} onChange={(e) => { setBreakdownKind(e.target.value); setBreakdownConfirm(false); }}><option value="">Select a reason</option>{["Won't start", "Engine problem", "Brake failure", "Tyre puncture", "Battery problem", "Clutch / Gear problem", "Accident damage", "Electrical problem", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></label>
                   <label>Urgency<select value={breakdownUrgency} onChange={(e) => setBreakdownUrgency(e.target.value)}>{["critical", "high", "medium", "low"].map((urgency) => <option key={urgency} value={urgency}>{words(urgency)}</option>)}</select></label>
                 </div>
-                <label>Description<textarea required minLength={5} maxLength={1200} value={breakdownDescription} onChange={(e) => setBreakdownDescription(e.target.value)} placeholder="Describe the fault and any immediate safety concern." /></label>
+                <label>Description<textarea required minLength={5} maxLength={1200} value={breakdownDescription} onChange={(e) => { setBreakdownDescription(e.target.value); setBreakdownConfirm(false); }} placeholder="Describe the fault and any immediate safety concern." /></label>
                 <label>Breakdown location<input maxLength={240} value={breakdownLocation} onChange={(e) => setBreakdownLocation(e.target.value)} placeholder="Enter the current location" /></label>
                 <label>Report date and time<input readOnly value={`${day(s.today, true)} · ${s.now} IST`} /></label>
                 <label>Damage photo (optional)<input type="file" accept="image/jpeg,image/png" onChange={(e) => {
@@ -2143,8 +2749,36 @@ export function InstructorPortal({ view }: { view: string }) {
                   reader.onload = () => { if (typeof reader.result === "string") setBreakdownPhoto(reader.result); else setBreakdownPhotoError("The selected image could not be read."); setBreakdownPhotoLoading(false); };
                   reader.onerror = () => { setBreakdownPhotoError("The selected image could not be read."); setBreakdownPhotoLoading(false); };
                   reader.readAsDataURL(file);
-                }} />{breakdownPhotoError && <small role="alert">{breakdownPhotoError}</small>}{breakdownPhoto && <small>Photo ready to upload.</small>}</label>
-                <div className="fg-inst-report-actions"><button type="button" disabled={busy} onClick={() => setBreakdownReportOpen(false)}>Cancel</button><button type="submit" className="op-hot" disabled={busy || breakdownPhotoLoading || breakdownSubmitting.current || !breakdownVehicles.length}>{busy ? "Submitting…" : breakdownPhotoLoading ? "Reading photo…" : "Submit Breakdown Report"}</button></div>
+                }} />{breakdownPhotoError && <small role="alert">{breakdownPhotoError}</small>}{breakdownPhoto && <img className="fg-inst-photo-preview" src={breakdownPhoto} alt="Selected damage preview" />}</label>
+                {breakdownConfirm && (
+                  <div className="fg-inst-confirm">
+                    <span>
+                      Send this <strong>{words(breakdownUrgency)}</strong>{" "}
+                      breakdown alert to Admin Rescue right now?
+                    </span>
+                    <div className="fg-inst-row">
+                      <button
+                        type="submit"
+                        className="op-hot"
+                        disabled={busy || breakdownSubmittingState}
+                      >
+                        {busy || breakdownSubmittingState
+                          ? "Submitting…"
+                          : "Confirm & notify Admin"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || breakdownSubmittingState}
+                        onClick={() => setBreakdownConfirm(false)}
+                      >
+                        Edit details
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {!breakdownConfirm && (
+                  <div className="fg-inst-report-actions"><button type="button" disabled={busy || breakdownSubmittingState} onClick={closeBreakdownModal}>Cancel</button><button type="submit" className="op-hot" disabled={busy || breakdownPhotoLoading || breakdownSubmittingState || !breakdownVehicles.length}>{busy || breakdownSubmittingState ? "Submitting…" : breakdownPhotoLoading ? "Reading photo…" : "Submit Breakdown Report"}</button></div>
+                )}
               </>}
             </form>
           </section>
@@ -2153,6 +2787,7 @@ export function InstructorPortal({ view }: { view: string }) {
 
       {activeLessonObj && (
         <InstructorLessonDrawer
+          key={activeLessonObj.id}
           lesson={activeLessonObj}
           insight={insightsByLearner.get(activeLessonObj.learnerId)}
           openIncidentByDefault={selectedLesson?.incident}
@@ -2163,8 +2798,11 @@ export function InstructorPortal({ view }: { view: string }) {
 
       {activeLearnerObj && (
         <HandoverSheet
+          key={activeLearnerObj.id}
           learner={activeLearnerObj}
           insight={insightsByLearner.get(activeLearnerObj.id)}
+          nextLesson={nextLessonByLearner.get(activeLearnerObj.id)}
+          onOpenLesson={(lessonId) => setSelectedLesson({ id: lessonId })}
           onClose={() => setSelectedLearnerId(null)}
         />
       )}

@@ -74,6 +74,14 @@ it("returns scoped dashboard metrics matching owner payroll and protecting unrel
   expect(dash.profile.id).toBe(1);
   expect(dash.curriculum).toHaveLength(5);
   expect(dash.daySummary.scheduledCount).toBeGreaterThanOrEqual(1);
+  expect(Array.isArray(dash.monthLessons)).toBe(true);
+  const sumEarned =
+    Math.round(
+      dash.monthLessons.reduce((acc: number, row: any) => acc + row.earned, 0) *
+        100,
+    ) / 100;
+  expect(sumEarned).toBe(dash.monthSummary.pay);
+  expect(dash.learnerInsights[0].attendance).toBeTruthy();
 
   const payroll = await req("/payroll?month=2028-02", owner);
   expect(dash.monthSummary.pay).toBe(payroll[0].pay);
@@ -201,6 +209,36 @@ it("handles leave requests with conflict detection and rejects invalid date rang
   });
   expect(res.status).toBe("pending");
   expect(res.affectedCount).toBeGreaterThanOrEqual(1);
+
+  // Overlapping duplicate pending leave request is rejected
+  await req(
+    "/instructor/leave-request",
+    teacher,
+    { from: today, to: tomorrow, reason: "Duplicate overlapping leave" },
+    409,
+  );
+
+  // Instructor can withdraw their own pending leave request
+  await req(
+    `/instructor/leave-request/${res.id}/cancel`,
+    learner,
+    {},
+    403,
+  );
+  const withdrawn = await req(
+    `/instructor/leave-request/${res.id}/cancel`,
+    teacher,
+    {},
+  );
+  expect(withdrawn.status).toBe("cancelled");
+
+  // Withdrawing an already cancelled request is rejected
+  await req(
+    `/instructor/leave-request/${res.id}/cancel`,
+    teacher,
+    {},
+    409,
+  );
 
   const adminState = await req("/state", admin);
   expect(
