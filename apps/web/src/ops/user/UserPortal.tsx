@@ -781,7 +781,11 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       </div>
 
       {walletModal === "licence" && (
-        <Sheet title="Licence & RTO status" sub="School wallet" onDismiss={() => setWalletModal(null)}>
+        <Sheet
+          title="Licence & RTO status"
+          sub={p.name || "School wallet"}
+          onDismiss={() => setWalletModal(null)}
+        >
           <div className="op-stack">
             <p>
               <strong>Stage:</strong> {p.stage || "Enrolled"}
@@ -807,7 +811,11 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       )}
 
       {walletModal === "documents" && (
-        <Sheet title="School documents" sub="School wallet" onDismiss={() => setWalletModal(null)}>
+        <Sheet
+          title="School documents"
+          sub={p.name || "School wallet"}
+          onDismiss={() => setWalletModal(null)}
+        >
           <div className="op-stack">
             <p>{documentCount(s)} of 4 records on file.</p>
             {s.documents?.length ? (
@@ -833,7 +841,11 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       )}
 
       {walletModal === "invoices" && (
-        <Sheet title="Invoices & dues" sub="School wallet" onDismiss={() => setWalletModal(null)}>
+        <Sheet
+          title="Invoices & dues"
+          sub={p.name || "School wallet"}
+          onDismiss={() => setWalletModal(null)}
+        >
           <div className="op-stack">
             <p>
               <strong>Balance due:</strong>{" "}
@@ -866,7 +878,11 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       )}
 
       {walletModal === "practice" && (
-        <Sheet title="Practice tests" sub="School wallet" onDismiss={() => setWalletModal(null)}>
+        <Sheet
+          title="Practice tests"
+          sub={p.name || "School wallet"}
+          onDismiss={() => setWalletModal(null)}
+        >
           <div className="op-stack">
             <p>
               <strong>Readiness:</strong>{" "}

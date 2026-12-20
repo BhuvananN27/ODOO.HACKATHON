@@ -174,3 +174,13 @@ Node 24.24.0 passed all 69 tests across nine suites and the production build. Le
 ## 2026-12-20 Instructor and wallet merge c1fb776
 
 After the integration fixes, Node 24.24.0 passed all 69 tests and the production build. The first browser run logged three HTTP 401 responses. The final run passed at 1440, 768 and 390 px with no reported errors. In-memory API checks verified learner location sharing and clearing (200), missing coordinates (400) and instructor rejection (403).
+
+## 2026-12-20 Railway Build Fix (`tsc --noEmit`)
+- Identified and fixed TypeScript errors that blocked `Dockerfile`'s `RUN npm run build` on Railway:
+  1. Removed 5 unintended duplicate `if (route === "/learner/location")` blocks in `apps/api/app.ts` (leaving only the valid handler inside `app.all`).
+  2. Updated the 4 `<Sheet>` popups in `apps/web/src/ops/user/UserPortal.tsx` (`WalletLinks`) to pass `sub` and `onDismiss` instead of `close`.
+- Re-ran `npx tsc --noEmit`: 0 errors in `apps/api/app.ts` and `apps/web/src/ops/user/UserPortal.tsx` (only local `TS2307` for missing local `node_modules/leaflet`, which Railway installs via `npm ci --include=dev`).
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Local Node 24.24.0 build passed with Leaflet installed. All 69 tests and Chrome role workflows passed. Opened and dismissed each of the four learner wallet dialogs at 1440, 768 and 390 px, alternating the Close button and Escape. All 12 checks passed.

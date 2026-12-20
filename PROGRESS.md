@@ -140,3 +140,7 @@ Merged the instructor profile and SOS spacing changes with the notification bann
 ## 2026-12-20 Instructor and wallet merge c1fb776
 
 Kept the updated trips, inbox, location and wallet notes alongside the earlier verification record. Removed five duplicate location handlers and connected all four wallet dialogs to the Sheet dismissal callback.
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Merged both QA histories. All four school wallet dialogs use onDismiss and show the learner name with a School wallet fallback.

@@ -134,3 +134,7 @@ Vite built 2,361 modules in 13.65 s. The operations stylesheet measured 183.35 k
 ## 2026-12-20 Instructor and wallet merge c1fb776
 
 Vite built 2,361 modules in 13.60 s. Operations JS measured 440.83 kB (125.86 kB gzip). The existing geometry chunk warning remained at 936.75 kB.
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Vite built 2,361 modules in 21.75 s. Operations JS measured 440.86 kB (125.86 kB gzip). The 936.75 kB geometry chunk still triggered the size warning.
