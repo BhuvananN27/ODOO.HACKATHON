@@ -195,6 +195,57 @@ export function handleInstructorGet(
     return row ?? { instructorId: targetId ?? null, sharing: false, lat: null, lng: null, updatedAt: null };
   }
 
+  if (route === "/instructor/learner-location") {
+    requireThat(
+      user.role === "instructor" || staff(user),
+      "Instructor access required",
+      403,
+    );
+    const q = z.object({ lessonId: id.optional() }).parse(query ?? {});
+    const targetInstructorId =
+      user.role === "instructor" ? user.instructorId : undefined;
+    const lesson = q.lessonId
+      ? s.lessons.find((l) => l.id === q.lessonId)
+      : s.lessons
+          .filter(
+            (l) =>
+              (!targetInstructorId || l.instructorId === targetInstructorId) &&
+              l.status === "scheduled" &&
+              l.date === c.today,
+          )
+          .sort((a, b) => a.time.localeCompare(b.time))[0];
+    if (!lesson && !q.lessonId) {
+      return { lessonId: null, trackingAllowed: false, live: null };
+    }
+    requireThat(lesson, "Lesson not found", 404);
+    requireThat(
+      staff(user) || lesson.instructorId === user.instructorId,
+      "You cannot track another instructor's learner",
+      403,
+    );
+    const trackingAllowed =
+      lesson.date === c.today && lesson.status === "scheduled";
+    const learner = s.learners.find((l) => l.id === lesson.learnerId);
+    const loc = trackingAllowed
+      ? (s.learnerLocations ?? []).find(
+          (x) =>
+            x.learnerId === lesson.learnerId &&
+            x.sharing &&
+            x.lat !== null &&
+            x.lng !== null,
+        )
+      : undefined;
+    return {
+      lessonId: lesson.id,
+      learnerId: lesson.learnerId,
+      learnerName: learner?.name ?? "Learner",
+      trackingAllowed,
+      live: loc
+        ? { lat: loc.lat, lng: loc.lng, updatedAt: loc.updatedAt }
+        : null,
+    };
+  }
+
   if (route === "/instructor/dashboard") {
     const q = z
       .object({

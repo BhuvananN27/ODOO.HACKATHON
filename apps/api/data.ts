@@ -195,6 +195,13 @@ export type InstructorLocation = {
   updatedAt: string;
   sharing: boolean;
 };
+export type LearnerLocation = {
+  learnerId: number;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+  sharing: boolean;
+};
 export type School = {
   config: typeof defaults;
   users: Account[];
@@ -310,6 +317,7 @@ export type School = {
     message: string;
     sendOn: string;
     lessonId?: number;
+    senderUserId?: number;
   }[];
   audit: {
     id: number;
@@ -324,6 +332,7 @@ export type School = {
   incidents?: Incident[];
   leaveRequests?: LeaveRequest[];
   instructorLocations?: InstructorLocation[];
+  learnerLocations?: LearnerLocation[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;

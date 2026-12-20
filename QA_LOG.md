@@ -170,3 +170,7 @@ npm.cmd audit
 ## 2026-12-20 Instructor merge verification
 
 Node 24.24.0 passed all 69 tests across nine suites and the production build. Leaflet was available locally. Chrome role checks passed at 1440, 768 and 390 px using in-memory SQLite.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+After the integration fixes, Node 24.24.0 passed all 69 tests and the production build. The first browser run logged three HTTP 401 responses. The final run passed at 1440, 768 and 390 px with no reported errors. In-memory API checks verified learner location sharing and clearing (200), missing coordinates (400) and instructor rejection (403).

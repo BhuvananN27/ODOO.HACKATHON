@@ -130,3 +130,7 @@ Chrome public tour, single run per viewport. Widths 390, 768, 1366, 1440 and 192
 ## 2026-12-20 Instructor merge verification
 
 Vite built 2,361 modules in 13.65 s. The operations stylesheet measured 183.35 kB (37.72 kB gzip). The existing 936.75 kB BufferGeometryUtils chunk still triggered the size warning.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+Vite built 2,361 modules in 13.60 s. Operations JS measured 440.83 kB (125.86 kB gzip). The existing geometry chunk warning remained at 936.75 kB.

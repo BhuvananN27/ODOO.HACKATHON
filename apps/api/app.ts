@@ -977,6 +977,60 @@ export async function createApp(path?: string, now = Date.now) {
             return { ok: true, id: target.id };
           });
         }
+        if (route === "/learner/location") {
+          requireThat(
+            user.role === "learner" || user.role === "parent" || staff(user),
+            "Learner access required",
+            403,
+          );
+          const p = z
+            .object({
+              sharing: z.boolean().default(true),
+              lat: z.number().finite().min(-90).max(90).optional(),
+              lng: z.number().finite().min(-180).max(180).optional(),
+              learnerId: id.optional(),
+            })
+            .parse(req.body);
+          const targetId =
+            staff(user) && p.learnerId ? p.learnerId : user.learnerId;
+          requireThat(
+            targetId && s.learners.some((l) => l.id === targetId),
+            "Learner profile required",
+            400,
+          );
+          if (p.sharing) {
+            requireThat(
+              p.lat !== undefined && p.lng !== undefined,
+              "Valid latitude and longitude are required when sharing location",
+              400,
+            );
+          }
+          return school.change((state) => {
+            state.learnerLocations ??= [];
+            const updatedAt = new Date(ms).toISOString();
+            const record = p.sharing
+              ? {
+                  learnerId: targetId,
+                  lat: p.lat!,
+                  lng: p.lng!,
+                  updatedAt,
+                  sharing: true,
+                }
+              : {
+                  learnerId: targetId,
+                  lat: null,
+                  lng: null,
+                  updatedAt,
+                  sharing: false,
+                };
+            const idx = state.learnerLocations.findIndex(
+              (x) => x.learnerId === targetId,
+            );
+            if (idx >= 0) state.learnerLocations[idx] = record;
+            else state.learnerLocations.push(record);
+            return record;
+          });
+        }
         return school.change((state) => {
           const inst = handleInstructorPost(state, actor, c, ms, route, req.body);
           const off = inst
@@ -1017,8 +1071,12 @@ export async function createApp(path?: string, now = Date.now) {
           school.change((state) => lessonReminders(state, c, ms));
           latest = school.read();
         }
+        const inboxOnly =
+          String((req.query as Record<string, unknown>)?.inbox ?? "") === "1";
         return {
-          notifications: notificationsFor(latest, user, c),
+          notifications: notificationsFor(latest, user, c, {
+            excludeSelf: inboxOnly,
+          }),
           today: c.today,
           now: c.now,
         };

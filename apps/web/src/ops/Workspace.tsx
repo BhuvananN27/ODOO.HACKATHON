@@ -30,6 +30,7 @@ const groups = [
     "practice",
     "enquiries",
     "learners",
+    "inbox",
     "kyc",
     "licences",
     "incidents",
@@ -47,13 +48,14 @@ const quick: Record<string, string[]> = {
   admin: ["overview", "schedule", "fleet", "enquiries"],
   learner: ["home", "schedule", "practice", "billing", "profile"],
   parent: ["home", "schedule", "billing", "profile"],
-  instructor: ["schedule", "trips", "learners", "incidents", "shift"],
+  instructor: ["schedule", "trips", "learners", "inbox", "incidents", "shift"],
   officer: ["overview", "enquiries", "kyc", "licences"],
 };
 const compact: Record<string, string> = {
   overview: "Today",
   schedule: "Lessons",
   trips: "My trips",
+  inbox: "Inbox",
   enquiries: "Leads",
   fleet: "Garage",
   practice: "Practice",
