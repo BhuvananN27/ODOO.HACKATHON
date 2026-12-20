@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
+  AlertTriangle,
   Search,
   ArrowUpRight,
   LogOut,
@@ -339,6 +340,19 @@ export function Masthead({ links, active, href }: Navigation) {
         <div className="os-today">
           <Sunrise size={18} />
           {day(s.today, true)} · IST
+          {me.role === "instructor" && (
+            <button
+              type="button"
+              className="fg-inst-sos-btn"
+              title="Emergency vehicle breakdown"
+              aria-label="Emergency vehicle breakdown"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("fg:instructor-breakdown"))
+              }
+            >
+              <AlertTriangle size={17} />
+            </button>
+          )}
           <button
             title="Account & appearance"
             aria-label="Account & appearance"

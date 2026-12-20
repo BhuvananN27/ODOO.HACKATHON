@@ -153,6 +153,7 @@
  .op-main{margin:0;padding:22px 4vw 105px;width:100%}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head)>.op-header{top:22px;right:4vw}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.j-hero-head){padding-right:56px}
+ .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero){padding-right:104px}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) .os-sections{padding-right:0}
  .os-quick{display:flex;position:fixed;inset:auto 0 0;background:var(--panel);border-top:var(--line);margin:0;padding:3px 6px max(5px,env(safe-area-inset-bottom));z-index:8}
  .os-quick a{flex:1;flex-direction:column;gap:3px;min-width:0;justify-content:center;font-size:12px;color:var(--low);min-height:54px;padding:6px 1px}

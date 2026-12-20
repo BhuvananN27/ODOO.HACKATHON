@@ -133,3 +133,8 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `11.16s` (`2,360` modules, zero TS errors).
 - Playwright UX check: **PASSED** — default compressed feedback verified, 3D map flip verified (`flipped: true`, `hBefore: 327`, `hAfter: 333`), flip back verified, feedback expand & collapse verified, zero errors.
 - Visually inspected `1-home-compressed.png`, `2-ticket-flipped-map.png`, and `3-feedback-expanded.png`.
+
+## 2026-12-20 Instructor Flip Card, Carbon Surface & Emergency SOS Verification
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `4.76s` (`2,360` modules, zero TS errors).
+- Playwright E2E (`1440` & `390`): **PASSED** — old banner removed (`oldBannerCount: 0`), emergency SOS icon button verified directly left of profile avatar (`sosLeftOfAvatar: true`), zero horizontal overflow, 3D map flip & flip back verified, instant one-click SOS alert sent without filling optional fields and verified visible on Alerts tab.
+- Visually inspected `light-home-1440.png`, `light-flipped-map-1440.png`, `sos-modal-1440.png`, and `light-home-390.png`.
