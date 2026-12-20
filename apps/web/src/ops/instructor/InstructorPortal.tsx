@@ -1812,6 +1812,8 @@ export function InstructorPortal({ view }: { view: string }) {
             </div>
 
             <div style={{ display: "grid", gap: 14 }}>
+              <DateStrip date={date} set={setDate} />
+
               <section className="fg-inst-shiftbar" aria-label="Shift timeline">
                 <div className="fg-inst-shiftbar-head">
                   <span>
@@ -1820,7 +1822,7 @@ export function InstructorPortal({ view }: { view: string }) {
                       {myProfile.start} – {myProfile.end}
                     </strong>
                   </span>
-                  <span>{todayLessonsAll.length} slot(s) today</span>
+                  <span>{dayLessons.length} slot(s)</span>
                 </div>
                 <div className="fg-inst-track">
                   <div
@@ -1830,12 +1832,14 @@ export function InstructorPortal({ view }: { view: string }) {
                       width: `${shiftWidthPct}%`,
                     }}
                   />
-                  <div
-                    className="fg-inst-now"
-                    style={{ left: `${nowPct}%` }}
-                    title={`Current IST time: ${s.now}`}
-                  />
-                  {todayLessonsAll.map((l) => {
+                  {date === s.today && (
+                    <div
+                      className="fg-inst-now"
+                      style={{ left: `${nowPct}%` }}
+                      title={`Current IST time: ${s.now}`}
+                    />
+                  )}
+                  {dayLessons.map((l) => {
                     const startM =
                       mins(l.time) - (l.pickup ? s.config.buffer : 0);
                     const durM = l.minutes + (l.pickup ? s.config.buffer : 0);
@@ -1888,7 +1892,31 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
                 {homeBookings.length ? (
                   <div className="fg-inst-cardlist">
-                    {homeBookings.map((l) => renderLessonCard(l, true))}
+                    {homeBookings.map((l) => {
+                      const learner = find(s.learners, l.learnerId);
+                      const vehicle = find(s.vehicles, l.vehicleId);
+                      const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
+                      const isDue =
+                        l.status === "scheduled" &&
+                        l.kind !== "test" &&
+                        lessonMs <= nowMs;
+                      return (
+                        <article
+                          className="fg-inst-card is-compact"
+                          data-status={l.status}
+                          data-urgent={isDue}
+                          key={l.id}
+                        >
+                          <LinkRow
+                            onClick={() => setSelectedLesson({ id: l.id })}
+                            sub={`${day(l.date)} · ${l.time} – ${clockStr(mins(l.time) + l.minutes)} · ${vehicle?.name ?? "Vehicle"}`}
+                            extra={isDue ? "Due" : words(l.status)}
+                          >
+                            {learner?.name}
+                          </LinkRow>
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : (
                   <Empty>No upcoming bookings right now.</Empty>

@@ -418,15 +418,25 @@
   border-radius: 22px;
   background: var(--t-surface);
   border: 1px solid var(--t-border-soft);
-  padding: 16px;
+  padding: 14px;
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .fg-inst-upcoming-box h3 {
   margin: 0;
-  font: 700 16px/1.2 var(--display);
+  font: 700 15px/1.2 var(--display);
   color: var(--t-ink);
+}
+
+.fg-inst-upcoming-box .fg-inst-cardlist {
+  gap: 8px;
+}
+
+.fg-inst-card.is-compact {
+  padding: 8px 12px;
+  border-radius: 14px;
+  gap: 4px;
 }
 
 .fg-inst-detail-meta {
