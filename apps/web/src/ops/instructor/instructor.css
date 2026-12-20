@@ -4,9 +4,22 @@
    pins instructor pages to the Owner portal's dark palette.
    ===================================================================== */
 
-/* Instructor workspace follows the Owner portal's shared dark palette in dark mode
-   and inherits the shared tactile light palette when data-theme="light". */
-.op.op-instructor.op-tactile:not([data-theme="light"]) {
+/* Instructor workspace follows the shared dark palette in dark mode and the
+   tactile light palette when data-theme="light", while harmonising cleanly
+   with the `.os` sidebar & masthead shell. */
+.op.op-instructor.op-tactile:not([data-theme="light"]),
+.op.os.op-instructor.op-tactile:not([data-theme="light"]) {
+  --ink: #f5f3ef;
+  --navy: #f5f3ef;
+  --low: #aeb5bd;
+  --bg: #0b0d0f;
+  --panel: #14171c;
+  --edge: #30343a;
+  --soft: #191d23;
+  --tone: #f5a623;
+  --accent-wash: rgb(245 166 35 / 0.14);
+  --on-action: #0b0d0f;
+  --ring: #f5a623;
   --t-bg: #0b0d0f;
   --t-aside: #14171c;
   --t-surface: #14171c;
@@ -44,6 +57,110 @@
   --t-map-bg: #14171c;
   --t-map-cta-bg: #f5f3ef;
   --t-map-cta-ink: #0b0d0f;
+}
+
+.op.os.op-instructor.op-tactile[data-theme="light"] {
+  --ink: #111111;
+  --navy: #111111;
+  --low: #6d6b66;
+  --bg: #ffffff;
+  --panel: #faf9f7;
+  --edge: #e7e5df;
+  --soft: #f2f0eb;
+  --tone: #ff6b00;
+  --accent-wash: #fff2e8;
+  --on-action: #111111;
+  --ring: #ff6b00;
+  --t-bg: #ffffff;
+  --t-aside: #faf9f7;
+  --t-surface: #f6f5f2;
+  --t-surface-2: #ffffff;
+  --t-surface-hover: #eceae3;
+  --t-border: #e7e5df;
+  --t-border-soft: #eceae4;
+  --t-ink: #111111;
+  --t-muted: #6d6b66;
+  --t-subtle: #8a8883;
+  --t-accent: #ff6b00;
+  --t-accent-hi: #ff8a34;
+  --t-accent-soft: #fff2e8;
+  --t-accent-ink: #111111;
+  --t-accent-pill-ink: #ffffff;
+  --t-cta-shadow: 0 12px 26px rgb(255 107 0 / 0.26);
+  --t-accent-circle-bg: #141414;
+  --t-accent-circle-ink: #ffffff;
+  --t-dark-card: #141414;
+  --t-dark-card-hover: #222222;
+  --t-dark-card-border: #141414;
+  --t-dark-card-ink: #ffffff;
+  --t-dark-card-muted: #a8a6a1;
+  --t-active-pill-bg: #141414;
+  --t-active-pill-ink: #ffffff;
+  --t-ico-bg: #ffffff;
+  --t-bar-track: #2f2f2f;
+  --t-profile-active-bg: #ff6b00;
+  --t-profile-active-ink: #ffffff;
+  --t-sheet-bg: #ffffff;
+  --t-toast-bg: #141414;
+  --t-input-bg: #ffffff;
+  --t-switch-track: #e4e1d9;
+  --t-month-scheme: light;
+  --t-map-bg: #141414;
+  --t-map-cta-bg: #ffffff;
+  --t-map-cta-ink: #111111;
+}
+
+/* Keep the instructor shell clean: no duplicate horizontal sub-tab strip
+   above the hero, and preserve the mobile quick-action (+) bottom bar. */
+.op.os.op-instructor.op-tactile .os-sections {
+  display: none;
+}
+
+.op.os.op-instructor.op-tactile .op-header {
+  margin-bottom: 12px;
+}
+
+.op.os.op-instructor.op-tactile .op-header > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.op.os.op-instructor.op-tactile .op-header .os-today {
+  margin-left: auto;
+}
+
+.op.os.op-instructor.op-tactile .os-today button {
+  background: var(--t-accent-soft);
+  color: var(--t-accent);
+  border: 1px solid var(--t-border);
+}
+
+.op.os.op-instructor.op-tactile .os-side .op-account button span {
+  background: var(--t-accent);
+  color: var(--t-accent-ink);
+}
+
+/* Masthead already provides the top-right account/appearance avatar on every
+   instructor tab, so hide the duplicate inline hero avatar button. */
+.op.os.op-instructor.op-tactile .fg-inst-hero .fg-inst-avatar-btn {
+  display: none;
+}
+
+.op.os.op-instructor.op-tactile dialog {
+  background: var(--t-sheet-bg);
+  color: var(--t-ink);
+  border: 1px solid var(--t-border);
+}
+
+.op.os.op-instructor.op-tactile .op-sheet-head {
+  background: var(--t-sheet-bg);
 }
 
 .op.op-instructor:not([data-theme="light"]) {
@@ -174,7 +291,7 @@
 .fg-inst-cta-copy small {
   margin: 0 !important;
   font-size: 12px;
-  color: rgb(11 12 14 / 0.78) !important;
+  color: color-mix(in srgb, var(--t-accent-ink) 78%, transparent) !important;
   font-weight: 500;
 }
 
@@ -189,28 +306,44 @@
   flex-shrink: 0;
 }
 
+/* Distinct urgent alert card so Breakdown never visually competes with Manage ride */
 .fg-inst-breakdown-banner {
   width: 100%;
-  min-height: 76px;
-  padding: 14px 16px !important;
+  min-height: 70px;
+  padding: 13px 16px !important;
   border-radius: 18px !important;
-  border: 1px solid rgb(245 166 35 / 0.5) !important;
-  background: var(--t-accent) !important;
-  color: var(--t-accent-ink) !important;
+  border: 1px solid var(--t-danger-border) !important;
+  background: var(--t-danger-bg) !important;
+  color: var(--t-ink) !important;
   display: flex !important;
   align-items: center !important;
   gap: 14px;
   text-align: left;
-  box-shadow: 0 10px 24px rgb(245 166 35 / 0.16);
+  box-shadow: none;
+}
+
+.fg-inst-breakdown-banner .fg-inst-cta-copy strong {
+  color: var(--t-danger-ink);
+}
+
+.fg-inst-breakdown-banner .fg-inst-cta-copy small {
+  color: var(--t-muted) !important;
+}
+
+.fg-inst-breakdown-banner .fg-inst-cta-circle {
+  width: 36px;
+  height: 36px;
+  background: var(--t-danger-ink);
+  color: #ffffff;
 }
 
 .fg-inst-breakdown-banner:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(0.98);
   transform: translateY(-1px);
 }
 
 .fg-inst-breakdown-banner:focus-visible {
-  outline: 3px solid var(--t-ink);
+  outline: 3px solid var(--t-danger-ink);
   outline-offset: 3px;
 }
 
@@ -223,13 +356,14 @@
 }
 
 .fg-inst-breakdown-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  background: rgb(11 13 15 / 0.12);
+  background: color-mix(in srgb, var(--t-danger-ink) 14%, transparent);
+  color: var(--t-danger-ink);
 }
 
 .fg-inst-report-mask {
@@ -964,6 +1098,169 @@
   color-scheme: var(--t-month-scheme);
 }
 
+.fg-inst-month-input {
+  min-height: 32px !important;
+  padding: 3px 9px !important;
+  font-size: 12px !important;
+  background: rgb(255 255 255 / 0.1) !important;
+  color: var(--t-dark-card-ink) !important;
+  border: 1px solid rgb(255 255 255 / 0.22) !important;
+  border-radius: 10px !important;
+  color-scheme: dark !important;
+}
+
+.fg-inst-daystats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fg-inst-daystat {
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 2px;
+}
+
+.fg-inst-daystat strong {
+  font: 800 18px/1.1 var(--display);
+  color: var(--t-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-inst-daystat span {
+  font-size: 11px;
+  color: var(--t-muted);
+}
+
+.fg-inst-today-btn {
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--t-amber-pill-border) !important;
+  background: var(--t-amber-pill-bg) !important;
+  color: var(--t-amber-pill-ink) !important;
+}
+
+.fg-inst-drill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font: 700 10px/1.1 var(--mono);
+  text-transform: uppercase;
+  background: var(--t-danger-bg);
+  color: var(--t-danger-ink);
+  border: 1px solid var(--t-danger-border);
+}
+
+.fg-inst-contact-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--t-ok-border);
+  color: var(--t-ok-ink);
+  background: var(--t-ok-bg);
+  text-decoration: none;
+}
+
+.fg-inst-photo-preview {
+  display: block;
+  width: min(260px, 100%);
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--t-border);
+  margin-top: 4px;
+}
+
+.fg-inst-paytable-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--t-border-soft);
+  border-radius: 14px;
+}
+
+.fg-inst-paytable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.fg-inst-paytable th,
+.fg-inst-paytable td {
+  padding: 9px 11px;
+  text-align: left;
+  border-bottom: 1px solid var(--t-border-soft);
+  white-space: nowrap;
+}
+
+.fg-inst-paytable th {
+  font: 600 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  color: var(--t-muted);
+  background: var(--t-surface-2);
+}
+
+.fg-inst-paytable td:last-child,
+.fg-inst-paytable th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-inst-paytable tr:last-child td {
+  border-bottom: 0;
+}
+
+.fg-inst-gps-note {
+  font-size: 11px;
+  color: var(--t-muted);
+}
+
+.fg-inst-gps-note[data-error="true"] {
+  color: var(--t-danger-ink);
+}
+
+.fg-inst-lifecycle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.fg-inst-step {
+  font: 600 10px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--t-surface-2);
+  color: var(--t-subtle);
+  border: 1px solid var(--t-border-soft);
+}
+
+.fg-inst-step[data-done="true"] {
+  color: var(--t-ok-ink);
+  border-color: var(--t-ok-border);
+  background: var(--t-ok-bg);
+}
+
+.fg-inst-step[data-active="true"] {
+  color: var(--t-accent-ink);
+  border-color: var(--t-accent);
+  background: var(--t-accent);
+}
+
 .fg-inst-settings {
   display: grid;
   gap: 10px;
@@ -1062,8 +1359,17 @@
 }
 
 @media (max-width: 1100px) {
-  .op.op-instructor .op-main {
-    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  .op.os.op-instructor.op-tactile .os-quick {
+    display: none !important;
+  }
+
+  .op.os.op-instructor.op-tactile .fg-inst-bnav {
+    display: grid !important;
+  }
+
+  .op.op-instructor .op-main,
+  .op.os.op-instructor.op-tactile .op-main {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
   }
 
   .fg-inst-bnav {
@@ -1140,6 +1446,9 @@
 }
 
 @media (max-width: 560px) {
+  .fg-inst-daystats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .fg-inst-skillrow {
     grid-template-columns: 108px 1fr 30px;
     font-size: 12px;

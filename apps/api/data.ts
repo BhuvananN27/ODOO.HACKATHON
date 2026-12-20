@@ -185,7 +185,7 @@ export type LeaveRequest = {
   to: string;
   reason: string;
   date: string;
-  status: "pending" | "approved" | "declined";
+  status: "pending" | "approved" | "declined" | "cancelled";
   affectedLessonIds: number[];
 };
 export type InstructorLocation = {

@@ -121,12 +121,18 @@ function skillSummary(s: School, learnerId: number, courseId: number) {
     ? Math.round((ratedValues.reduce((a, b) => a + b, 0) / ratedValues.length) * 10) / 10
     : null;
 
-  const doneCount = s.lessons.filter(
+  const learnerLessons = s.lessons.filter((l) => l.learnerId === learnerId);
+  const doneCount = learnerLessons.filter(
     (l) =>
-      l.learnerId === learnerId &&
       l.kind === "course" &&
       ["completed", "absent", "late"].includes(l.status),
   ).length;
+  const attendance = {
+    completed: learnerLessons.filter((l) => l.status === "completed").length,
+    absent: learnerLessons.filter((l) => l.status === "absent").length,
+    late: learnerLessons.filter((l) => l.status === "late").length,
+    cancelled: learnerLessons.filter((l) => l.status === "cancelled").length,
+  };
   const totalCount = courses.find((c) => c.id === courseId)?.count ?? 0;
 
   let estimatedStage = 1;
@@ -154,6 +160,7 @@ function skillSummary(s: School, learnerId: number, courseId: number) {
     latestNote,
     doneCount,
     totalCount,
+    attendance,
     estimatedStage,
   };
 }
@@ -297,6 +304,32 @@ export function handleInstructorGet(
         cancelledCount: monthLessons.filter((l) => l.status === "cancelled")
           .length,
       },
+      monthLessons: monthLessons
+        .slice()
+        .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+        .map((l) => {
+          const isPaid =
+            l.status === "completed" ||
+            (l.status === "late" && s.config.payLate);
+          const earned = isPaid
+            ? Math.round(((l.minutes * profile.rate) / 60) * 100) / 100
+            : 0;
+          return {
+            id: l.id,
+            date: l.date,
+            time: l.time,
+            minutes: l.minutes,
+            kind: l.kind,
+            status: l.status,
+            learnerName:
+              s.learners.find((lrn) => lrn.id === l.learnerId)?.name ??
+              "Learner",
+            vehicleName:
+              s.vehicles.find((veh) => veh.id === l.vehicleId)?.name ??
+              `Vehicle #${l.vehicleId}`,
+            earned,
+          };
+        }),
       daySummary: {
         date: activeDate,
         scheduledCount: dayLessons.filter((l) => l.status === "scheduled")
@@ -490,21 +523,23 @@ export function handleInstructorPost(
       .parse(body ?? {});
 
     const isLate = late(l, ms);
+    const inv =
+      !isLate && l.invoiceId
+        ? s.invoices.find((x) => x.id === l.invoiceId)
+        : undefined;
+    if (inv) {
+      requireThat(
+        !inv.paid,
+        "Paid lesson needs rebooking. Contact the office.",
+      );
+    }
+
     l.status = isLate ? "late" : "cancelled";
     l.note = l.note
       ? `${l.note}\n[Cancelled] ${p.reason}`
       : `[Cancelled · ${isLate ? "<3h late, counts toward balance" : ">=3h notice, balance preserved"}] ${p.reason}`;
 
-    if (!isLate && l.invoiceId) {
-      const inv = s.invoices.find((x) => x.id === l.invoiceId);
-      if (inv) {
-        requireThat(
-          !inv.paid,
-          "Paid lesson needs rebooking. Contact the office.",
-        );
-        inv.void = true;
-      }
-    }
+    if (inv) inv.void = true;
 
     for (const n of s.outbox)
       if (n.lessonId === l.id && n.sendOn >= c.today) n.to = "Withdrawn";
@@ -556,6 +591,17 @@ export function handleInstructorPost(
       "Leave request cannot exceed 180 days ahead",
       400,
     );
+    requireThat(
+      !leaveRequests.some(
+        (x) =>
+          x.instructorId === instructorId &&
+          x.status === "pending" &&
+          x.from <= p.to &&
+          x.to >= p.from,
+      ),
+      "You already have a pending leave request overlapping these dates",
+      409,
+    );
 
     const affectedLessons = s.lessons.filter(
       (l) =>
@@ -593,6 +639,33 @@ export function handleInstructorPost(
         affectedCount: affectedLessons.length,
       },
     };
+  }
+
+  // Withdraw a pending leave request submitted by the instructor
+  if (resource === "leave-request" && key && verb === "cancel") {
+    const reqRecord = leaveRequests.find((x) => x.id === id.parse(key));
+    requireThat(reqRecord, "Leave request not found", 404);
+    requireThat(
+      staff(user) || reqRecord.instructorId === user.instructorId,
+      "You can only withdraw your own leave requests",
+      403,
+    );
+    requireThat(
+      reqRecord.status === "pending",
+      "Only pending leave requests can be cancelled",
+      409,
+    );
+    reqRecord.status = "cancelled";
+    const name =
+      s.instructors.find((i) => i.id === reqRecord.instructorId)?.name ??
+      user.name;
+    notify(
+      s,
+      c,
+      "Office",
+      `Leave request cancelled · ${name} · ${reqRecord.from} to ${reqRecord.to}`,
+    );
+    return { handled: true, result: reqRecord };
   }
 
   // 4. Instructor live GPS location broadcast (scoped to lesson-day learner view)

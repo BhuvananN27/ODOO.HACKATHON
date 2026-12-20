@@ -1,688 +1,1386 @@
-/* The canvas is local to this role. Ink, surfaces, and alerts follow the shell theme. */
+/* =====================================================================
+   FirstGear Learner & Parent Portal — Bento Style
+   Uses the exact Instructor Dark & Light palette (`#0b0d0f / #14171c / #f5a623`
+   and `#ffffff / #f6f5f2 / #141414 / #ff6b00`).
+   ===================================================================== */
+
+.op.os.op-learner.op-tactile:not([data-theme="light"]) {
+  --ink: #f5f3ef;
+  --navy: #f5f3ef;
+  --low: #aeb5bd;
+  --bg: #0b0d0f;
+  --panel: #14171c;
+  --edge: #30343a;
+  --soft: #191d23;
+  --tone: #f5a623;
+  --success: #4dd091;
+  --danger: #ff7b61;
+  --accent-wash: rgb(245 166 35 / 0.14);
+  --on-action: #0b0d0f;
+  --ring: #f5a623;
+  --t-bg: #0b0d0f;
+  --t-aside: #14171c;
+  --t-surface: #14171c;
+  --t-surface-2: #191d23;
+  --t-surface-hover: #232830;
+  --t-border: #30343a;
+  --t-border-soft: #262b31;
+  --t-ink: #f5f3ef;
+  --t-muted: #aeb5bd;
+  --t-subtle: #858d96;
+  --t-accent: #f5a623;
+  --t-accent-hi: #ffb84d;
+  --t-accent-soft: rgb(245 166 35 / 0.14);
+  --t-accent-ink: #0b0d0f;
+  --t-accent-pill-ink: #0b0d0f;
+  --t-cta-shadow: 0 12px 28px rgb(245 166 35 / 0.2);
+  --t-accent-circle-bg: #0b0d0f;
+  --t-accent-circle-ink: #f5a623;
+  --t-dark-card: #191d23;
+  --t-dark-card-hover: #232830;
+  --t-dark-card-border: #30343a;
+  --t-dark-card-ink: #f5f3ef;
+  --t-dark-card-muted: #aeb5bd;
+  --t-active-pill-bg: #f5a623;
+  --t-active-pill-ink: #0b0d0f;
+  --t-ico-bg: #191d23;
+  --t-bar-track: #30343a;
+  --t-profile-active-bg: #f5a623;
+  --t-profile-active-ink: #0b0d0f;
+  --t-sheet-bg: #14171c;
+  --t-toast-bg: #191d23;
+  --t-input-bg: #191d23;
+  --t-switch-track: #232830;
+  --t-month-scheme: dark;
+  --t-bnav-bg: rgb(20 23 28 / 0.96);
+  --t-bnav-shadow: 0 -8px 28px rgb(0 0 0 / 0.35);
+  --t-plus-bg: #f5a623;
+  --t-plus-ink: #0b0d0f;
+  color-scheme: dark;
+  scrollbar-color: #454b53 #14171c;
+}
+
+.op.os.op-learner.op-tactile[data-theme="light"] {
+  --ink: #111111;
+  --navy: #111111;
+  --low: #6d6b66;
+  --bg: #ffffff;
+  --panel: #faf9f7;
+  --edge: #e7e5df;
+  --soft: #f2f0eb;
+  --tone: #ff6b00;
+  --success: #179b68;
+  --danger: #d94626;
+  --accent-wash: #fff2e8;
+  --on-action: #111111;
+  --ring: #ff6b00;
+  --t-bg: #ffffff;
+  --t-aside: #faf9f7;
+  --t-surface: #f6f5f2;
+  --t-surface-2: #ffffff;
+  --t-surface-hover: #eceae3;
+  --t-border: #e7e5df;
+  --t-border-soft: #eceae4;
+  --t-ink: #111111;
+  --t-muted: #6d6b66;
+  --t-subtle: #8a8883;
+  --t-accent: #ff6b00;
+  --t-accent-hi: #ff8a34;
+  --t-accent-soft: #fff2e8;
+  --t-accent-ink: #111111;
+  --t-accent-pill-ink: #ffffff;
+  --t-cta-shadow: 0 12px 26px rgb(255 107 0 / 0.26);
+  --t-accent-circle-bg: #141414;
+  --t-accent-circle-ink: #ffffff;
+  --t-dark-card: #141414;
+  --t-dark-card-hover: #222222;
+  --t-dark-card-border: #141414;
+  --t-dark-card-ink: #ffffff;
+  --t-dark-card-muted: #a8a6a1;
+  --t-active-pill-bg: #141414;
+  --t-active-pill-ink: #ffffff;
+  --t-ico-bg: #ffffff;
+  --t-bar-track: #2f2f2f;
+  --t-profile-active-bg: #ff6b00;
+  --t-profile-active-ink: #ffffff;
+  --t-sheet-bg: #ffffff;
+  --t-toast-bg: #141414;
+  --t-input-bg: #ffffff;
+  --t-switch-track: #e4e1d9;
+  --t-month-scheme: light;
+  --t-bnav-bg: rgb(255 255 255 / 0.96);
+  --t-bnav-shadow: 0 -8px 28px rgb(0 0 0 / 0.06);
+  --t-plus-bg: #141414;
+  --t-plus-ink: #ffffff;
+  color-scheme: light;
+  scrollbar-color: #c8c4bc #f6f5f2;
+}
+
+.op.os.op-learner.op-tactile .os-sections {
+  display: none;
+}
+
+.op.os.op-learner.op-tactile .op-header {
+  margin-bottom: 12px;
+}
+
+.op.os.op-learner.op-tactile[data-view="home"] .op-header > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.op.os.op-learner.op-tactile[data-view="home"] .op-header .os-today {
+  margin-left: auto;
+}
+
+.op.os.op-learner.op-tactile .os-today button {
+  background: var(--t-accent-soft);
+  color: var(--t-accent);
+  border: 1px solid var(--t-border);
+}
+
+.op.os.op-learner.op-tactile .os-side .op-account button span {
+  background: var(--t-accent);
+  color: var(--t-accent-ink);
+}
+
+.op.os.op-learner.op-tactile dialog {
+  background: var(--t-sheet-bg);
+  color: var(--t-ink);
+  border: 1px solid var(--t-border);
+}
+
+.op.os.op-learner.op-tactile .op-sheet-head {
+  background: var(--t-sheet-bg);
+}
+
+/* =====================================================================
+   Bento Learner & Parent Grid & Primitives
+   ===================================================================== */
+
 .op.os .journey {
-  --j-gap: clamp(20px, 2vw, 36px);
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--j-gap);
+  gap: 18px;
+  color: var(--t-ink);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   container: journey / inline-size;
+}
 
-  .j-overview,
-  .j-split,
-  .j-column {
+.op.os .journey .j-stack,
+.op.os .journey .j-left-stack,
+.op.os .journey .j-column {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+
+.op.os .journey .j-overview {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.94fr) minmax(0, 1.16fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.op.os .journey .j-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.op.os .journey .j-between,
+.op.os .journey .j-date,
+.op.os .journey .j-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.op.os .journey .j-between,
+.op.os .journey .j-actions {
+  justify-content: space-between;
+}
+
+.op.os .journey .j-hero-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.op.os .journey .j-hero-head h1 {
+  font: 800 clamp(30px, 4.2vw, 44px) / 1.04 var(--display);
+  letter-spacing: -0.04em;
+  color: var(--t-ink);
+  margin: 0;
+}
+
+.op.os .journey .j-hero-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.op.os .journey button.j-identity {
+  color: var(--t-muted);
+  font-weight: 600;
+  font-size: 14px;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 0;
+  margin-top: 6px;
+}
+
+.op.os .journey button.j-identity span {
+  padding-left: 8px;
+  border-left: 1px solid var(--t-border);
+  color: var(--t-subtle);
+  font-weight: 500;
+}
+
+.op.os .journey button.j-link {
+  min-height: 36px;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  color: var(--t-accent);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.op.os .journey button.j-link:hover:not(:disabled) {
+  color: var(--t-ink);
+  background: transparent;
+}
+
+.op.os .journey .j-brow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 11px/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--t-accent-hi);
+}
+
+.op.os .journey .j-brow-plain {
+  font: 600 11px/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--t-muted);
+}
+
+/* Bento Soft Card */
+.op.os .journey .j-bento-card {
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+  border-radius: 22px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.op.os .journey :is(.j-bento-card, .j-lesson-list, .j-charges) h2 {
+  margin: 0;
+  font: 800 clamp(19px, 1.5vw, 22px) / 1.15 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-empty-copy,
+.op.os .journey .j-hint {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
+/* Dark Hero Bento Lesson Ticket (matches uploaded glowing dark card) */
+.op.os .journey .journey-ticket {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      ellipse at 72% 28%,
+      rgb(245 166 35 / 0.22),
+      transparent 58%
+    ),
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    var(--t-dark-card);
+  background-size:
+    100% 100%,
+    28px 28px,
+    28px 28px,
+    100% 100%;
+  border: 1px solid var(--t-dark-card-border);
+  color: var(--t-dark-card-ink);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.op.os .journey .journey-ticket .j-main {
+  padding: 20px 20px 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.op.os .journey .journey-ticket h2 {
+  margin: 0;
+  font: 800 clamp(22px, 2.2vw, 28px) / 1.1 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--t-dark-card-ink);
+}
+
+.op.os .journey .journey-ticket h2 span {
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .journey-ticket p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .j-status {
+  font: 700 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgb(23 155 104 / 0.22);
+  color: #6ee7b7;
+  border: 1px solid rgb(23 155 104 / 0.4);
+}
+
+.op.os .journey .j-ticket-pin {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgb(245 166 35 / 0.16);
+  color: var(--t-accent-hi);
+  border: 1px solid rgb(245 166 35 / 0.35);
+}
+
+.op.os .journey .journey-ticket .j-hours {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  font: 800 clamp(28px, 2.8vw, 38px) / 1.08 var(--display);
+  letter-spacing: -0.04em;
+  color: var(--t-dark-card-ink);
+}
+
+.op.os .journey .journey-ticket .j-hours small {
+  font: 600 13px/1 var(--mono);
+  color: var(--t-accent-hi);
+  margin: 0;
+}
+
+.op.os .journey .journey-ticket .j-info {
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .journey-ticket .j-info span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.op.os .journey .journey-ticket .j-info svg {
+  color: var(--t-accent-hi);
+  flex-shrink: 0;
+}
+
+/* Signature dashed amber route rail inside hero ticket */
+.op.os .journey .j-route-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.op.os .journey .j-route-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.op.os .journey .j-route-dot.start {
+  background: #ffffff;
+}
+
+.op.os .journey .j-route-dot.end {
+  background: var(--t-accent);
+  box-shadow: 0 0 0 4px rgb(245 166 35 / 0.25);
+}
+
+.op.os .journey .j-route-line {
+  flex: 1;
+  border-top: 2.5px dashed var(--t-accent);
+  opacity: 0.9;
+}
+
+.op.os .journey .journey-ticket .j-actions {
+  padding: 12px 20px 18px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.op.os .journey .j-ticket-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 0;
+  background: #ffffff;
+  color: #111111;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.op.os .journey .j-ticket-cta:hover:not(:disabled) {
+  background: var(--t-accent);
+  color: var(--t-accent-ink);
+}
+
+.op.os .journey .journey-ticket .j-link {
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .journey-ticket .j-link:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.op.os .journey .j-map {
+  margin: 0 14px 16px;
+  display: grid;
+  gap: 6px;
+}
+
+.op.os .journey .j-map small {
+  color: var(--t-dark-card-muted);
+  font-size: 12px;
+}
+
+/* Primary Vibrant Orange Bento CTA Banner */
+.op.os .journey .j-bento-cta {
+  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px;
+  padding: 14px 16px 14px 20px !important;
+  border-radius: 20px !important;
+  border: 0 !important;
+  background: var(--t-accent) !important;
+  color: var(--t-accent-ink) !important;
+  text-align: left;
+  box-shadow: var(--t-cta-shadow);
+}
+
+.op.os .journey .j-bento-cta:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.op.os .journey .j-cta-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.op.os .journey .j-cta-copy strong {
+  font: 700 16px/1.2 var(--display);
+  color: var(--t-accent-ink);
+}
+
+.op.os .journey .j-cta-copy small {
+  margin: 0;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--t-accent-ink) 78%, transparent);
+  font-weight: 500;
+}
+
+.op.os .journey .j-cta-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--t-accent-circle-bg);
+  color: var(--t-accent-circle-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Split Light / Matte-Black Bento KPIs */
+.op.os .journey .j-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.op.os .journey .j-kpi {
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+  border-radius: 20px;
+  padding: 18px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.op.os .journey .j-kpi strong {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font: 800 clamp(22px, 2.5vw, 30px) / 1.08 var(--display);
+  color: var(--t-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.op.os .journey .j-kpi strong small {
+  font-size: 16px;
+  color: var(--t-muted);
+  margin: 0;
+}
+
+.op.os .journey .j-kpi span {
+  font: 600 11px/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--t-muted);
+}
+
+.op.os .journey .j-kpi > small {
+  margin: 0;
+  font-size: 12px;
+  color: var(--t-subtle);
+}
+
+.op.os .journey .j-kpi[data-dark="true"] {
+  background: var(--t-dark-card);
+  border-color: var(--t-dark-card-border);
+}
+
+.op.os .journey .j-kpi[data-dark="true"] strong {
+  color: var(--t-accent-hi);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.op.os .journey .j-kpi[data-dark="true"] span {
+  color: var(--t-dark-card-muted);
+}
+
+/* Interactive Course Road Bento Card */
+.op.os .journey .journey-road {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 24px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+}
+
+.op.os .journey .journey-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.op.os .journey .journey-car {
+  transition: transform 0.6s cubic-bezier(0.18, 0.72, 0.3, 1);
+}
+
+.op.os .journey .j-stops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--t-border-soft);
+  background: var(--t-surface-2);
+}
+
+.op.os .journey .j-stops button {
+  position: relative;
+  background: transparent;
+  color: var(--t-muted);
+  border: 0;
+  border-radius: 0;
+  font-size: 13px;
+  padding: 6px 4px;
+  min-height: 50px;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.op.os .journey .j-stops button span {
+  font: 600 11px var(--mono);
+  opacity: 0.75;
+}
+
+.op.os .journey .j-stops button::after {
+  position: absolute;
+  inset: auto 14% -1px;
+  content: "";
+  height: 3px;
+  border-radius: 999px;
+  background: var(--t-accent);
+  transform: scaleX(0);
+  transition: transform 0.18s ease-out;
+}
+
+.op.os .journey .j-stops button[aria-pressed="true"] {
+  color: var(--t-accent);
+  font-weight: 700;
+}
+
+.op.os .journey .j-stops button[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+
+.op.os .journey .j-stage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  gap: 10px 16px;
+}
+
+.op.os .journey .j-stage h3 {
+  font: 800 20px/1.15 var(--display);
+  color: var(--t-ink);
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+
+.op.os .journey .j-stage small {
+  display: block;
+  margin-top: 3px;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
+/* Skills Bento Card */
+.op.os .journey .j-quote-card {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--t-surface-2);
+  border: 1px solid var(--t-border-soft);
+  border-left: 3px solid var(--t-accent);
+}
+
+.op.os .journey .j-quote-card p {
+  margin: 0 0 6px;
+  color: var(--t-ink);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.op.os .journey .j-quote-card cite {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--t-muted);
+}
+
+.op.os .journey .j-skill-list {
+  display: grid;
+  gap: 8px;
+}
+
+.op.os .journey .j-skill-row {
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--t-border-soft);
+  border-radius: 14px;
+  background: var(--t-surface-2);
+}
+
+.op.os .journey .j-skill-row summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+  color: var(--t-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.op.os .journey .j-skill-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.op.os .journey .j-skill-row summary b {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.op.os .journey .j-skill-row summary em {
+  font: 700 10px/1 var(--mono);
+  text-transform: uppercase;
+  font-style: normal;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--t-danger-bg);
+  color: var(--t-danger-ink);
+  border: 1px solid var(--t-danger-border);
+}
+
+.op.os .journey .j-score-pill {
+  font: 700 12px/1 var(--mono);
+  font-style: normal;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--t-amber-pill-bg);
+  color: var(--t-amber-pill-ink);
+  border: 1px solid var(--t-amber-pill-border);
+}
+
+.op.os .journey .j-score-pill[data-level="high"] {
+  background: var(--t-ok-bg);
+  color: var(--t-ok-ink);
+  border-color: var(--t-ok-border);
+}
+
+.op.os .journey .j-score-pill[data-level="low"] {
+  background: var(--t-danger-bg);
+  color: var(--t-danger-ink);
+  border-color: var(--t-danger-border);
+}
+
+.op.os .journey .j-skill-row[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.op.os .journey button.j-history {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--t-border-soft);
+  background: var(--t-surface);
+  color: var(--t-ink);
+  font-size: 13px;
+}
+
+.op.os .journey button.j-history small {
+  display: block;
+  color: var(--t-muted);
+  margin-top: 2px;
+}
+
+/* 2x2 Bento School Wallet Grid */
+.op.os .journey .j-wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.op.os .journey .j-wallet-tile,
+.op.os .journey .j-alert-tile {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 13px;
+  border-radius: 16px;
+  border: 1px solid var(--t-border-soft);
+  background: var(--t-surface-2);
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-wallet-tile:hover:not(:disabled),
+.op.os .journey .j-alert-tile:hover:not(:disabled) {
+  background: var(--t-surface-hover);
+  border-color: var(--t-border);
+}
+
+.op.os .journey .j-tile-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--t-ico-bg);
+  border: 1px solid var(--t-border-soft);
+  color: var(--t-ink);
+  flex-shrink: 0;
+}
+
+.op.os .journey .j-tile-ico[data-tone="amber"] {
+  background: var(--t-amber-pill-bg);
+  border-color: var(--t-amber-pill-border);
+  color: var(--t-amber-pill-ink);
+}
+
+.op.os .journey .j-tile-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.op.os .journey .j-tile-copy strong {
+  font-size: 13.5px;
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-tile-copy small {
+  font-size: 11.5px;
+  color: var(--t-muted);
+  margin: 0;
+}
+
+.op.os .journey .j-tile-arrow {
+  color: var(--t-subtle);
+  flex-shrink: 0;
+}
+
+/* Lessons Schedule View (Bento Week Strip + Filter Pills + Cards) */
+.op.os .journey .j-week {
+  display: grid;
+  grid-template-columns: 36px repeat(7, minmax(0, 1fr)) 36px;
+  gap: 6px;
+  align-items: center;
+}
+
+.op.os .journey .j-week button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 6px 4px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: var(--t-surface-2);
+  color: var(--t-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  position: relative;
+}
+
+.op.os .journey .j-week button b {
+  font: 800 18px/1.1 var(--display);
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-week button[data-occupied="true"]::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--t-accent);
+  position: absolute;
+  bottom: 5px;
+}
+
+.op.os .journey .j-week button[aria-pressed="true"] {
+  background: var(--t-accent);
+  color: var(--t-accent-ink);
+  border-color: var(--t-accent);
+}
+
+.op.os .journey .j-week button[aria-pressed="true"] b {
+  color: var(--t-accent-ink);
+}
+
+.op.os .journey .j-week button[aria-pressed="true"]::after {
+  background: var(--t-accent-ink);
+}
+
+.op.os .journey .j-pill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.op.os .journey .j-pill-tabs button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--t-border);
+  background: var(--t-surface-2);
+  color: var(--t-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.op.os .journey .j-pill-tabs button[aria-pressed="true"] {
+  background: var(--t-active-pill-bg);
+  color: var(--t-active-pill-ink);
+  border-color: var(--t-active-pill-bg);
+}
+
+.op.os .journey .j-lesson-list {
+  display: grid;
+  gap: 10px;
+}
+
+.op.os .journey .j-lesson-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.op.os .journey .j-lesson {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--t-border-soft);
+  background: var(--t-surface);
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-lesson:hover:not(:disabled) {
+  background: var(--t-surface-hover);
+}
+
+.op.os .journey .j-lesson-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.op.os .journey .j-lesson-cat {
+  font: 700 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--t-accent);
+}
+
+.op.os .journey .j-lesson-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.op.os .journey .j-lesson-body strong {
+  display: block;
+  font-size: 14.5px;
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-lesson-body small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--t-muted);
+  margin-top: 2px;
+}
+
+.op.os .journey .j-note {
+  font-size: 12.5px;
+  color: var(--t-muted);
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--t-surface-2);
+  border: 1px solid var(--t-border-soft);
+}
+
+/* Status Pill */
+.op.os .journey .j-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--t-border);
+  background: var(--t-surface-2);
+  color: var(--t-muted);
+}
+
+.op.os .journey .j-status-pill[data-tone="amber"] {
+  background: var(--t-amber-pill-bg);
+  border-color: var(--t-amber-pill-border);
+  color: var(--t-amber-pill-ink);
+}
+
+.op.os .journey .j-status-pill[data-tone="green"] {
+  background: var(--t-ok-bg);
+  border-color: var(--t-ok-border);
+  color: var(--t-ok-ink);
+}
+
+.op.os .journey .j-status-pill[data-tone="ember"] {
+  background: var(--t-danger-bg);
+  border-color: var(--t-danger-border);
+  color: var(--t-danger-ink);
+}
+
+/* Profile Bento View */
+.op.os .journey .j-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.op.os .journey .j-profile-top h2 {
+  margin: 4px 0 2px;
+  font-size: clamp(22px, 2.4vw, 28px);
+}
+
+.op.os .journey .j-profile-top p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--t-muted);
+}
+
+.op.os .journey .j-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: var(--t-accent);
+  color: var(--t-accent-ink);
+  display: grid;
+  place-items: center;
+  font: 800 22px/1 var(--display);
+  border: 2px solid var(--t-bg);
+  box-shadow: 0 0 0 3px var(--t-accent);
+  flex-shrink: 0;
+}
+
+.op.os .journey .j-profile-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.op.os .journey .j-pill-solid {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--t-accent) !important;
+  color: var(--t-accent-pill-ink) !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  padding: 8px 16px !important;
+  min-height: 36px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.op.os .journey .j-dark-summary {
+  background: var(--t-dark-card);
+  border: 1px solid var(--t-dark-card-border);
+  color: var(--t-dark-card-ink);
+  border-radius: 22px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.op.os .journey .j-summary-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.op.os .journey .j-summary-cols strong {
+  display: block;
+  font: 800 clamp(20px, 2.2vw, 26px) / 1.1 var(--display);
+  color: var(--t-dark-card-ink);
+}
+
+.op.os .journey .j-summary-cols div:last-child strong {
+  color: var(--t-accent-hi);
+}
+
+.op.os .journey .j-summary-cols span {
+  font-size: 12px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .j-dark-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--t-bar-track);
+  overflow: hidden;
+}
+
+.op.os .journey .j-dark-bar i {
+  display: block;
+  height: 100%;
+  background: var(--t-accent);
+  border-radius: 999px;
+}
+
+.op.os .journey .j-pts-detail summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .j-pts-detail p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--t-dark-card-muted);
+}
+
+.op.os .journey .j-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--t-border-soft);
+  font-size: 14px;
+}
+
+.op.os .journey .j-doc-row:last-child {
+  border-bottom: 0;
+}
+
+.op.os .journey .j-settings {
+  display: grid;
+  gap: 10px;
+}
+
+.op.os .journey .j-setting-row {
+  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px;
+  background: var(--t-surface) !important;
+  border: 1px solid var(--t-border-soft) !important;
+  border-radius: 18px !important;
+  padding: 14px 16px !important;
+  text-align: left;
+  color: var(--t-ink) !important;
+}
+
+.op.os .journey .j-setting-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.op.os .journey .j-setting-left strong {
+  display: block;
+  font-size: 14px;
+  color: var(--t-ink);
+}
+
+.op.os .journey .j-setting-left small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--t-muted);
+}
+
+.op.os .journey .j-charges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.op.os .journey .j-charges h2 {
+  color: var(--t-dark-card-ink);
+  margin: 4px 0 0;
+}
+
+.op.os .journey .j-charges > strong {
+  font: 800 clamp(22px, 2.5vw, 30px) / 1.1 var(--display);
+  color: var(--t-accent-hi);
+}
+
+.op.os .journey .j-review-form {
+  max-width: 680px;
+}
+
+/* =====================================================================
+   Mobile-Only Floating Bento Bottom Nav
+   ===================================================================== */
+
+.fg-lrn-bnav {
+  display: none;
+}
+
+.fg-lrn-quick-mask {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+  z-index: 25;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+.fg-lrn-quick-sheet {
+  width: min(440px, 100%);
+  background: var(--t-sheet-bg);
+  border: 1px solid var(--t-border);
+  border-radius: 24px;
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
+}
+
+.fg-lrn-quick-sheet h3 {
+  margin: 0 0 4px;
+  font: 700 18px/1.2 var(--display);
+  color: var(--t-ink);
+}
+
+.fg-lrn-quick-sheet button {
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-border-soft);
+  color: var(--t-ink);
+}
+
+@media (max-width: 1100px) {
+  .op.os.op-learner.op-tactile .os-quick {
+    display: none !important;
+  }
+
+  .op.os.op-learner.op-tactile .op-main {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+
+  .op.os.op-learner.op-tactile .fg-lrn-bnav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+    background: var(--t-bnav-bg);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--t-border-soft);
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
     display: grid;
-    gap: var(--j-gap);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    box-shadow: var(--t-bnav-shadow);
+  }
+
+  .fg-lrn-bnav a,
+  .fg-lrn-bnav button {
+    min-height: 48px !important;
+    padding: 6px 4px !important;
+    border: 0 !important;
+    background: transparent !important;
+    border-radius: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    font: 600 11px/1.1 var(--sans, "Inter Tight", sans-serif) !important;
+    color: var(--t-muted) !important;
+  }
+
+  .fg-lrn-bnav a[aria-current="page"] {
+    color: var(--t-accent) !important;
+    background: var(--t-accent-soft) !important;
+  }
+
+  .fg-lrn-bnav a[data-profile="true"][aria-current="page"] {
+    background: var(--t-profile-active-bg) !important;
+    color: var(--t-profile-active-ink) !important;
+  }
+
+  .fg-lrn-bnav .fg-lrn-plus {
+    width: 50px;
+    height: 50px;
+    margin: -14px auto 0;
+    border-radius: 999px !important;
+    background: var(--t-plus-bg) !important;
+    color: var(--t-plus-ink) !important;
+    box-shadow: 0 10px 22px rgb(0 0 0 / 0.25);
+  }
+}
+
+@container journey (max-width: 920px) {
+  .op.os .journey .j-overview,
+  .op.os .journey .j-split {
     grid-template-columns: minmax(0, 1fr);
-    min-width: 0;
-    align-items: start;
   }
-  .j-overview {
-    grid-template-columns: minmax(334px, 0.84fr) minmax(0, 1.28fr);
-    align-items: stretch;
+}
+
+@container journey (max-width: 620px) {
+  .op.os .journey .j-wallet-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .j-split {
-    grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.88fr);
-    column-gap: clamp(30px, 4vw, 68px);
+
+  .op.os .journey .j-lesson-body {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .j-column {
-    gap: 20px;
+
+  .op.os .journey .j-lesson-body > span:nth-child(2) {
+    grid-column: 1 / -1;
   }
-  .j-between,
-  .j-date,
-  .j-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
+
+  .op.os .journey .j-week {
+    grid-template-columns: 28px repeat(7, minmax(0, 1fr)) 28px;
+    gap: 3px;
   }
-  .j-between,
-  .j-actions {
-    justify-content: space-between;
+
+  .op.os .journey .j-week button {
+    min-height: 56px;
+    padding: 4px 2px;
+    font-size: 10px;
   }
-  :is(.j-skills, .j-wallet, .j-paper, .j-docs, .j-lesson-list, .journey-ticket)
-    h2,
-  .j-column > .j-between h2 {
-    margin: 0;
-    font-family: var(--display);
-    letter-spacing: -0.035em;
-    line-height: 1.18;
-    font-size: clamp(21px, 1.55vw, 26px);
-    font-weight: 730;
-  }
-  p {
-    margin: 6px 0;
-    color: var(--low);
-    line-height: 1.5;
-  }
-  small {
-    color: var(--low);
-    font:
-      450 14px/1.45 "Inter Tight",
-      sans-serif;
-    margin-top: 3px;
-  }
-  button.j-link {
-    min-height: 44px;
-    gap: 7px;
-    padding: 4px 0;
-    border: 0;
-    color: var(--tone);
-    background: transparent;
+
+  .op.os .journey .j-week button b {
     font-size: 15px;
-    font-weight: 640;
-    letter-spacing: 0;
-    &:hover:not(:disabled) {
-      color: var(--ink);
-      background: none;
-    }
-    svg {
-      transition: transform 0.18s;
-    }
-    &:hover:not(:disabled) svg:last-child {
-      transform: translateX(2px);
-    }
   }
-  .j-lead {
-    margin-bottom: calc(12px - var(--j-gap));
-  }
-  button.j-identity {
-    color: var(--ink);
-    font-weight: 700;
-    font-size: 17px;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    min-height: 28px;
-    text-align: left;
-    span {
-      padding-left: 12px;
-      border-left: var(--line);
-      color: var(--low);
-      font-size: 15px;
-      font-weight: 480;
-    }
-    svg {
-      color: var(--low);
-    }
-  }
-  .j-brow {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    font: 600 12px/1.4 var(--mono);
-    color: var(--tone);
-    letter-spacing: 0.025em;
-    &::before {
-      content: "";
-      width: 18px;
-      height: 10px;
-      transform: skewX(-22deg);
-      background: repeating-linear-gradient(
-        to right,
-        currentColor 0 4px,
-        transparent 4px 7px
-      );
-    }
-  }
-  .journey-ticket,
-  .j-paper {
-    background: var(--panel);
-    border: var(--line);
-    border-radius: 12px;
-  }
-  .j-paper {
-    padding: 24px;
-  }
-  .j-paper .j-brow {
-    margin-bottom: 16px;
-  }
-  .journey-ticket {
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    min-width: 0;
-    overflow: hidden;
-    --pad: clamp(18px, 2vw, 30px);
-    .j-main {
-      padding: 18px var(--pad);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      flex: 1;
-    }
-    .j-status {
-      font-size: 14px;
-      color: var(--success);
-      font-weight: 600;
-    }
-    h2 {
-      font:
-        650 18px/1.2 "Inter Tight",
-        sans-serif;
-      letter-spacing: -0.02em;
-      margin-top: 18px;
-    }
-    h2 span {
-      font-weight: 450;
-      color: var(--low);
-    }
-    .j-hours {
-      display: flex;
-      align-items: baseline;
-      flex-wrap: wrap;
-      column-gap: 12px;
-      margin: 3px 0 15px;
-      font: 720 clamp(30px, 3vw, 46px)/1.12 var(--display);
-      letter-spacing: -0.045em;
-      small {
-        letter-spacing: 0;
-      }
-    }
-    .j-info {
-      display: grid;
-      gap: 8px;
-      font-size: 15px;
-      span {
-        display: flex;
-        gap: 10px;
-        align-items: baseline;
-      }
-      svg {
-        align-self: flex-start;
-        margin-top: 3px;
-        color: var(--low);
-      }
-    }
-    .j-actions {
-      margin: 0 var(--pad);
-      padding: 13px 0;
-      border-top: 1px dashed var(--edge);
-      position: relative;
-      &::before,
-      &::after {
-        position: absolute;
-        top: -10px;
-        content: "";
-        width: 19px;
-        height: 19px;
-        border: var(--line);
-        background: var(--bg);
-        border-radius: 50%;
-      }
-      &::before {
-        left: calc(-1 * var(--pad) - 10px);
-      }
-      &::after {
-        right: calc(-1 * var(--pad) - 10px);
-      }
-    }
-  }
-  .j-map {
-    margin: 0 12px 16px;
-    small {
-      padding: 4px 6px;
-      font-size: 13px;
-    }
-  }
-  .journey-road {
-    overflow: hidden;
-    min-width: 0;
-    align-self: start;
-    border-radius: 12px;
-    background: var(--panel);
-    border: var(--line);
-  }
-  .journey-art {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .journey-car {
-    transition: transform 0.6s cubic-bezier(0.18, 0.72, 0.3, 1);
-  }
-  .j-stops {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-bottom: var(--line);
-    button {
-      position: relative;
-      background: transparent;
-      color: var(--low);
-      border: 0;
-      border-radius: 0;
-      font-size: 15px;
-      padding: 5px 2px;
-      min-height: 54px;
-      gap: 8px;
-      font-weight: 570;
-      span {
-        font: 550 11px var(--mono);
-        letter-spacing: 0.025em;
-      }
-      &::after {
-        position: absolute;
-        inset: auto 11% -1px;
-        content: "";
-        height: 3px;
-        background: var(--tone);
-        transform: scaleX(0);
-        transition: transform 0.2s ease-out;
-      }
-      &[aria-pressed="true"] {
-        color: var(--tone);
-        font-weight: 700;
-        background: transparent;
-      }
-      &[aria-pressed="true"]::after {
-        transform: scaleX(1);
-      }
-      &:hover:not(:disabled) {
-        background: var(--soft);
-        color: var(--ink);
-      }
-      &:focus-visible {
-        outline-offset: -3px;
-      }
-    }
-  }
-  .j-stage {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 17px 24px;
-    gap: 8px 16px;
-    h3 {
-      font: 720 23px/1.15 var(--display);
-      margin: 0;
-      letter-spacing: -0.035em;
-    }
-    div {
-      animation: journey-step 0.23s ease-out both;
-    }
-    button {
-      flex-shrink: 0;
-    }
-  }
-  .j-skills,
-  .j-wallet {
-    min-width: 0;
-    :is(.j-between, h2) {
-      min-height: 44px;
-    }
-    h2 {
-      display: flex;
-      align-items: center;
-    }
-  }
-  .j-skills blockquote {
-    margin: 10px 0 18px;
-    padding: 2px 0 2px 17px;
-    border-left: 3px solid #c5a56e;
-    p {
-      color: var(--ink);
-      font-size: 17px;
-      margin: 0 0 6px;
-      line-height: 1.4;
-    }
-    cite {
-      font:
-        480 14px/1.4 "Inter Tight",
-        sans-serif;
-      color: var(--low);
-    }
-  }
-  .j-hint {
-    font-size: 14px;
-    margin: 14px 0 10px;
-  }
-  .j-skills details {
-    margin: 0;
-    padding: 0;
-    border: none;
-    border-top: var(--line);
-    background: transparent;
-    border-radius: 0;
-    &:last-child {
-      border-bottom: var(--line);
-    }
-    summary {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      min-height: 48px;
-      padding: 6px 0;
-      color: var(--ink);
-      font-size: 15px;
-      font-weight: 570;
-      &::marker,
-      &::after {
-        content: "";
-      }
-      &::-webkit-details-marker {
-        display: none;
-      }
-      b {
-        margin-left: auto;
-        font-size: 15px;
-      }
-      em {
-        font:
-          560 13px/1.3 "Inter Tight",
-          sans-serif;
-        color: var(--tone);
-        margin-right: 12px;
-      }
-      svg {
-        transition: transform 0.2s ease;
-        color: var(--low);
-      }
-      &:hover {
-        color: var(--tone);
-      }
-    }
-    &[open] summary svg {
-      transform: rotate(90deg);
-    }
-    &[open] .j-history {
-      animation: journey-step 0.2s ease-out both;
-    }
-  }
-  button.j-history,
-  button.j-record,
-  button.j-lesson {
-    display: grid;
-    align-items: center;
-    justify-items: start;
-    justify-content: normal;
-    gap: 12px;
-    width: 100%;
-    text-align: left;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    padding: 14px 0;
-    color: var(--ink);
-    font-weight: 600;
-    font-size: 16px;
-    small {
-      font-size: 14px;
-    }
-    svg {
-      color: var(--low);
-    }
-    &:hover:not(:disabled) {
-      background: var(--soft);
-      color: var(--tone);
-    }
-  }
-  button.j-history {
-    grid-template-columns: auto 1fr;
-    background: var(--soft);
-    align-items: start;
-    padding: 14px;
-    margin-bottom: 6px;
-    border-radius: 7px;
-    font-size: 14px;
-  }
-  button.j-record {
-    grid-template-columns: auto 1fr auto;
-    padding: 15px 4px;
-    border-bottom: var(--line);
-    svg:first-child {
-      color: var(--navy);
-    }
-  }
-  .j-docs .j-between {
-    min-height: 48px;
-    border-bottom: var(--line);
-    font-size: 15px;
-    b {
-      color: var(--success);
-      display: inline-flex;
-      gap: 5px;
-      align-items: center;
-    }
-  }
-  .j-charges {
-    padding-bottom: 16px;
-    border-bottom: var(--line);
-    font-size: 17px;
-    strong {
-      font: 700 25px/1.1 var(--display);
-      letter-spacing: -0.025em;
-    }
-  }
-  .j-date label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .j-week {
-    display: grid;
-    grid-template-columns: repeat(9, minmax(0, 1fr));
-    border-bottom: var(--line);
-    button {
-      display: flex;
-      flex-direction: column;
-      min-height: 76px;
-      padding: 0 0 5px;
-      border: 0;
-      font-size: 14px;
-      font-weight: 450;
-      background: transparent;
-      position: relative;
-      gap: 3px;
-      color: var(--low);
-      &:hover:not(:disabled) {
-        background: var(--soft);
-        color: var(--ink);
-      }
-      b {
-        font: 650 21px/1.1 var(--display);
-      }
-      &[data-occupied="true"]::after {
-        content: "";
-        display: block;
-        position: absolute;
-        bottom: 6px;
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: var(--tone);
-      }
-      &[aria-pressed="true"] {
-        background: #12354e;
-        color: white;
-      }
-      &[aria-pressed="true"]::after {
-        background: #ffefae;
-      }
-    }
-  }
-  .j-lesson-list {
-    h2 {
-      display: flex;
-      gap: 10px;
-      align-items: baseline;
-      margin-bottom: 8px;
-    }
-    .j-lesson {
-      grid-template-columns: 1fr 1.5fr 0.8fr auto;
-      gap: 10px;
-      border-top: var(--line);
-      padding: 18px 3px;
-    }
-    .j-note {
-      color: var(--low);
-      grid-column: 2/-1;
-      font-size: 14px;
-      font-weight: 480;
-    }
-  }
-}
-@keyframes journey-step {
-  from {
-    opacity: 0.35;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@container journey (max-width: 970px) {
-  .op.os .journey {
-    .j-stage {
-      padding: 16px;
-      gap: 8px;
-    }
-    .j-stops button {
-      gap: 4px;
-      font-size: 14px;
-    }
-    .j-stops button span {
-      display: none;
-    }
-    .j-split {
-      column-gap: 24px;
-    }
-    .journey-ticket .j-main {
-      padding-block: 16px;
-    }
-    .journey-ticket .j-info {
-      gap: 5px;
-    }
-    .j-stage h3 {
-      font-size: 20px;
-    }
-  }
-}
-@container journey (max-width: 730px) {
-  .op.os .journey {
-    .j-overview,
-    .j-split {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .j-overview {
-      gap: 16px;
-    }
-    .j-split {
-      row-gap: 20px;
-    }
-    .j-skills summary span {
-      font-size: 14px;
-    }
-    .j-lesson-list .j-lesson {
-      grid-template-columns: 1fr auto 18px;
-      gap: 9px;
-      align-items: start;
-    }
-    .j-lesson span:nth-child(2) {
-      grid-area: 2/1/3/-1;
-      font-size: 15px;
-    }
-    .j-lesson span:nth-child(3) {
-      text-align: right;
-      justify-self: end;
-    }
-    .j-lesson .j-note {
-      grid-column: 1/-1;
-    }
-    .journey-ticket .j-hours {
-      margin-bottom: 10px;
-    }
-    .journey-ticket h2 {
-      margin-top: 11px;
-    }
-    .j-stops button {
-      font-size: 14px;
-      min-height: 48px;
-    }
-    .j-stage {
-      padding: 13px;
-    }
-    .j-stage .j-link {
-      font-size: 14px;
-      gap: 3px;
-    }
-    .j-stage h3 {
-      font-size: 18px;
-    }
-    .j-week {
-      grid-template-columns: 30px repeat(7, minmax(0, 1fr)) 30px;
-    }
-    .j-week button {
-      font-size: 12px;
-    }
-    .j-week button b {
-      font-size: 18px;
-    }
-  }
-}
-@container journey (max-width: 440px) {
-  .op.os .journey {
-    .j-lead .j-identity {
-      font-size: 15px;
-      gap: 7px;
-      flex-direction: column;
-      align-items: start;
-    }
-    .j-lead .j-identity span {
-      font-size: 14px;
-      padding: 0;
-      border: 0;
-    }
-    .j-lead .j-identity svg {
-      display: none;
-    }
-    .journey-ticket .j-brow {
-      font-size: 11px;
-    }
-    .journey-ticket .j-actions {
-      gap: 7px;
-    }
-    .j-actions :is(button.j-link, button.op-hot) {
-      font-size: 14px;
-      gap: 5px;
-    }
-    .j-skills .j-between h2 {
-      font-size: 20px;
-    }
-    .j-stage small {
-      font-size: 13px;
-    }
-    .j-stops button {
-      font-size: 13px;
-    }
-    .j-date label {
-      width: 100%;
-      display: grid;
-      grid-template-columns: auto 1fr;
-    }
-  }
-}
-@container journey (max-width: 320px) {
-  .op.os .journey {
-    .journey-ticket {
-      --pad: 13px;
-    }
-    .j-stops button {
-      font-size: 12px;
-    }
-    .j-stage {
-      flex-wrap: wrap;
-    }
-    .j-actions :is(button.j-link, button.op-hot) {
-      font-size: 13px;
-    }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .op.os .journey * {
-    animation: none !important;
-    transition: none !important;
+
+  .op.os .journey .j-stops button span {
+    display: none;
   }
 }

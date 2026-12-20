@@ -871,20 +871,6 @@ export default function Ops() {
         account: AccountSheet,
       } as Record<string, any>
     )[modal?.kind];
-  const isHeroPage =
-    me?.role === "instructor" ||
-    me?.role === "learner" ||
-    me?.role === "parent" ||
-    ((me?.role === "owner" || me?.role === "admin") && key === "overview") ||
-    (me?.role === "officer" &&
-      ["overview", "enquiries", "kyc", "licences"].includes(key));
-  const isTactileRole =
-    me?.role === "instructor" ||
-    me?.role === "learner" ||
-    me?.role === "parent" ||
-    me?.role === "owner" ||
-    me?.role === "admin" ||
-    me?.role === "officer";
   const interior=!!me&&!isPendingApproval&&!shared
   const href=(id:string)=>me?.role==="owner" ? "#/admin"+(adminPaths[id]?"/"+adminPaths[id]:"") : "#/"+id
   const workspace={links,active:key,href}
@@ -906,12 +892,16 @@ export default function Ops() {
       }}
     >
       <div
-        data-theme={theme}
+        data-theme={interior ? theme : !me ? undefined : "dark"}
+        data-view={interior ? key : undefined}
         className={
-          "op" +
-          (me?.role === "instructor" ? " op-instructor" : "") +
-          (isTactileRole ? " op-tactile" : "") +
-          (isHeroPage ? " op-hero-page" : "")
+          interior
+            ? "op os op-tactile" +
+              (me.role === "instructor" ? " op-instructor" : "") +
+              (me.role === "learner" || me.role === "parent"
+                ? " op-learner"
+                : "")
+            : "op" + (me ? " op-tactile" : "")
         }
       >
         {shared ? (
