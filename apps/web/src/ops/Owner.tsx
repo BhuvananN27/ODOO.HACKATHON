@@ -103,7 +103,7 @@ export function OwnerOverview() {
   const { s, me, go, open } = useDesk();
   const [range, setRange] = useState("month");
   const [heroMode, setHeroMode] = useState<"pulse" | "map">("pulse");
-
+  const [mapOpen, setMapOpen] = useState(false);
   const [custom, setCustom] = useState({
     from: s.today.slice(0, 8) + "01",
     to: s.today,
@@ -252,104 +252,112 @@ export function OwnerOverview() {
       {/* Primary 2-Column Tactile Bento Grid */}
       <div className="fg-t-home-grid">
         <div style={{ display: "grid", gap: 14 }}>
-          <div>
-            <div className="fg-t-section-label">
-              <span>
-                {heroMode === "map"
-                  ? "Campus"
-                  : isOwner
-                    ? "Collections"
-                    : "Day board"}
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {isOwner ? (
+            <>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   type="button"
                   className="fg-t-mode-pill"
-                  aria-pressed={heroMode === "map"}
-                  onClick={() =>
-                    setHeroMode(heroMode === "map" ? "pulse" : "map")
-                  }
+                  aria-expanded={mapOpen}
+                  onClick={() => setMapOpen((value) => !value)}
                 >
                   <Navigation size={11} />
-                  {heroMode === "map" ? "Summary" : "Live map"}
+                  {mapOpen ? "Hide live map" : "Live Map"}
                 </button>
-                <small>{!isOwner || range === "day" ? "Today" : range}</small>
               </div>
-            </div>
+              {mapOpen && (
+                <LiveRouteMap
+                  kicker="FirstGear Academy"
+                  title="Kothrud Academy, Pune"
+                  subtitle={
+                    operationalCount +
+                    " of " +
+                    (s.fleetSummary?.total ?? s.vehicles.length) +
+                    " vehicles operational"
+                  }
+                  destinationAddress="Kothrud, Pune"
+                  destinationLabel="FirstGear Academy"
+                  originLabel="Your location"
+                  metaText={`${s.instructors.length} instructors · ${s.learners.length} learners`}
+                  ctaLabel="Reports"
+                  onCta={() => go("reports")}
+                  ariaLabel="FirstGear campus hub map"
+                />
+              )}
+            </>
+          ) : (
+            <div>
+              <div className="fg-t-section-label">
+                <span>{heroMode === "map" ? "Campus" : "Day board"}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="fg-t-mode-pill"
+                    aria-pressed={heroMode === "map"}
+                    onClick={() =>
+                      setHeroMode(heroMode === "map" ? "pulse" : "map")
+                    }
+                  >
+                    <Navigation size={11} />
+                    {heroMode === "map" ? "Summary" : "Live map"}
+                  </button>
+                  <small>Today</small>
+                </div>
+              </div>
 
-            {heroMode === "map" ? (
-              <LiveRouteMap
-                kicker="FirstGear Academy"
-                title="Kothrud Academy, Pune"
-                subtitle={
-                  operationalCount +
-                  " of " +
-                  (s.fleetSummary?.total ?? s.vehicles.length) +
-                  " vehicles operational"
-                }
-                destinationAddress="Kothrud, Pune"
-                destinationLabel="FirstGear Academy"
-                originLabel="Your location"
-                metaText={`${s.instructors.length} instructors · ${s.learners.length} learners`}
-                ctaLabel={isOwner ? "Reports" : "Fleet"}
-                onCta={() => go(isOwner ? "reports" : "fleet")}
-                ariaLabel="FirstGear campus hub map"
-              />
-            ) : !isOwner ? (
-              <OwnerPulseCard
-                kicker={
-                  next ? "Next start · " + next.time + " IST" : "Day board"
-                }
-                title={
-                  next
-                    ? (find(s.learners, next.learnerId)?.name ?? "Lesson")
-                    : "Schedule clear"
-                }
-                subtitle={
-                  next
-                    ? [
-                        find(s.instructors, next.instructorId)?.name,
-                        find(s.vehicles, next.vehicleId)?.name,
-                        next.pickup ? "Pick-up" : "At school",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "Check the schedule for future lessons."
-                }
-                meta={
-                  upcoming.length +
-                  " upcoming · " +
-                  repairs +
-                  " awaiting recovery"
-                }
-                ctaLabel={next ? "View lesson" : "Schedule"}
-                onCta={() => (next ? open("lesson", next.id) : go("schedule"))}
-              />
-            ) : (
-              <OwnerPulseCard
-                kicker={
-                  current
-                    ? `Collected · ${day(current.from)} – ${day(current.to)}`
-                    : "School pulse · Live"
-                }
-                title={current ? rupee(current.income) : "Loading…"}
-                subtitle={
-                  current
-                    ? `${current.enrollments} new enrollments · ${pct(current.passed, current.firstAttempts)} first-try pass rate`
-                    : error
-                      ? "Live owner figures are unavailable."
-                      : "Loading live school figures…"
-                }
-                meta={
-                  current
-                    ? `${current.enquiries}→${current.enrolled} conv · ${rupee(fleetCost)} fleet`
-                    : "Syncing SQLite ledger…"
-                }
-                ctaLabel={primaryCtaLabel}
-                onCta={() => go(primaryRoute)}
-              />
-            )}
-          </div>
+              {heroMode === "map" ? (
+                <LiveRouteMap
+                  kicker="FirstGear Academy"
+                  title="Kothrud Academy, Pune"
+                  subtitle={
+                    operationalCount +
+                    " of " +
+                    (s.fleetSummary?.total ?? s.vehicles.length) +
+                    " vehicles operational"
+                  }
+                  destinationAddress="Kothrud, Pune"
+                  destinationLabel="FirstGear Academy"
+                  originLabel="Your location"
+                  metaText={`${s.instructors.length} instructors · ${s.learners.length} learners`}
+                  ctaLabel="Fleet"
+                  onCta={() => go("fleet")}
+                  ariaLabel="FirstGear campus hub map"
+                />
+              ) : (
+                <OwnerPulseCard
+                  kicker={
+                    next ? "Next start · " + next.time + " IST" : "Day board"
+                  }
+                  title={
+                    next
+                      ? (find(s.learners, next.learnerId)?.name ?? "Lesson")
+                      : "Schedule clear"
+                  }
+                  subtitle={
+                    next
+                      ? [
+                          find(s.instructors, next.instructorId)?.name,
+                          find(s.vehicles, next.vehicleId)?.name,
+                          next.pickup ? "Pick-up" : "At school",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : "Check the schedule for future lessons."
+                  }
+                  meta={
+                    upcoming.length +
+                    " upcoming · " +
+                    repairs +
+                    " awaiting recovery"
+                  }
+                  ctaLabel={next ? "View lesson" : "Schedule"}
+                  onCta={() =>
+                    next ? open("lesson", next.id) : go("schedule")
+                  }
+                />
+              )}
+            </div>
+          )}
 
           {!isOwner && (
             <button className="desk-income" onClick={() => go(primaryRoute)}>

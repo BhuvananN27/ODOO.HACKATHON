@@ -744,6 +744,15 @@ export function Booking() {
   const [period, setPeriod] = useState(-1);
   const p = find(s.learners, id),
     course = find(s.courses, p?.courseId);
+  const existingTrial =
+    !l && p && !p.enrolled
+      ? (s.lessons as Row[]).find(
+          (x) =>
+            x.learnerId === p.id &&
+            x.kind === "trial" &&
+            x.status !== "cancelled",
+        )
+      : undefined;
   const path =
     "availability?learnerId=" +
     id +
@@ -757,7 +766,7 @@ export function Booking() {
   const q = useQuery({
     queryKey: ["opslots", path],
     queryFn: () => api(path),
-    enabled: !!p && !!date,
+    enabled: !!p && !!date && !existingTrial,
     retry: false,
   });
   const slots: Row[] = q.data ?? [];
@@ -994,7 +1003,52 @@ export function Booking() {
                     </label>
                   )}
                 </div>
-                {q.isError ? (
+                {existingTrial ? (
+                  <div className="op-panel" style={{ display: "grid", gap: 10 }}>
+                    <Warning>
+                      {existingTrial.status === "scheduled"
+                        ? `Your trial lesson is already scheduled for ${day(existingTrial.date, true)} at ${existingTrial.time}.`
+                        : existingTrial.status === "completed"
+                          ? `Trial complete! Enrol in ${course?.name ?? "your course"} (${rupee(course?.price ?? 0)} + GST) to unlock lesson booking immediately without re-filling your details.`
+                          : "Your trial lesson was missed or marked late. Enrol with the office or contact them to continue."}
+                    </Warning>
+                    <div className="op-bar">
+                      {existingTrial.status === "completed" ? (
+                        <button
+                          type="button"
+                          className="op-hot"
+                          onClick={async () => {
+                            const ok = await post(
+                              `learners/${p.id}/enrol`,
+                              { fullLicence: p.fullLicence || p.courseId === 4 },
+                              `Enrolled in ${course?.name ?? "course"} — choose your next slot!`,
+                            );
+                            if (ok) void q.refetch();
+                          }}
+                        >
+                          Enrol &amp; book next lesson
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="op-hot"
+                          onClick={() => open("lesson", existingTrial.id)}
+                        >
+                          Manage trial lesson
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => open("lesson", existingTrial.id)}
+                      >
+                        View trial details
+                      </button>
+                      <button type="button" onClick={close}>
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                ) : q.isError ? (
                   <Warning>
                     {q.error.message}{" "}
                     <button type="button" onClick={() => void q.refetch()}>

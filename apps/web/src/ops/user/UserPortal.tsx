@@ -83,7 +83,37 @@ function greetingOf(nowHHMM: string) {
 
 function Book({ date }: { date?: string }) {
   const { me, s, open } = useDesk();
-  return me.role === "learner" ? (
+  if (me.role !== "learner") return null;
+  const p = find(s.learners, me.learnerId);
+  const existingTrial =
+    p && !p.enrolled
+      ? (s.lessons as Row[]).find(
+          (x) =>
+            x.learnerId === p.id &&
+            x.kind === "trial" &&
+            x.status !== "cancelled",
+        )
+      : undefined;
+  if (existingTrial) {
+    if (existingTrial.status === "completed") {
+      return (
+        <Action
+          click={() => open("book", undefined, { date: date && date > s.today ? date : s.today })}
+        >
+          <CalendarPlus size={17} /> Book next session
+        </Action>
+      );
+    }
+    return (
+      <Action click={() => open("lesson", existingTrial.id)}>
+        <CalendarPlus size={17} />{" "}
+        {existingTrial.status === "scheduled"
+          ? "Manage trial"
+          : "View trial"}
+      </Action>
+    );
+  }
+  return (
     <Action
       click={() =>
         open("book", undefined, {
@@ -93,7 +123,7 @@ function Book({ date }: { date?: string }) {
     >
       <CalendarPlus size={17} /> Book a lesson
     </Action>
-  ) : null;
+  );
 }
 
 function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
@@ -157,111 +187,135 @@ function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
   const meeting = place(lesson, learner);
 
   return (
-    <section className="journey-ticket" aria-label="Lesson ticket">
-      <div className="j-main">
-        <div className="j-between">
-          <span className="j-brow">
-            {current
-              ? "Current slot"
-              : today
-                ? "Today’s next slot"
-                : "Next scheduled slot"}{" "}
-            · {words(lesson.kind)}
-          </span>
-          <span className="j-status">{statusOf(lesson)}</span>
+    <section
+      className="journey-ticket-flip"
+      data-flipped={map}
+      aria-label="Lesson ticket"
+    >
+      <div className="j-flip-inner">
+        {/* Front Face: Lesson Details */}
+        <div className="journey-ticket j-flip-face j-flip-front" aria-hidden={map}>
+          <div className="j-main">
+            <div className="j-between">
+              <span className="j-brow">
+                {current
+                  ? "Current slot"
+                  : today
+                    ? "Today’s next slot"
+                    : "Next scheduled slot"}{" "}
+                · {words(lesson.kind)}
+              </span>
+              <span className="j-status">{statusOf(lesson)}</span>
+            </div>
+            <h2>
+              {today
+                ? "Today"
+                : lesson.date === plus(s.today, 1)
+                  ? "Tomorrow"
+                  : day(lesson.date)}
+              {(today || lesson.date === plus(s.today, 1)) && (
+                <span> · {day(lesson.date)}</span>
+              )}
+            </h2>
+            <div className="j-hours">
+              {lesson.time} – {end(lesson)} <small>{lesson.minutes} min</small>
+            </div>
+            <div className="j-info">
+              <span>
+                <UserRound size={15} aria-hidden /> {instructor}
+              </span>
+              <span>
+                <Car size={15} aria-hidden />{" "}
+                {[vehicle?.name || "Training vehicle", vehicle?.plate]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span>
+                <MapPin size={15} aria-hidden /> {meeting}
+              </span>
+            </div>
+            <div className="j-route-rail" aria-hidden="true">
+              <i className="j-route-dot start" />
+              <span className="j-route-line" />
+              <i className="j-route-dot end" />
+            </div>
+          </div>
+          <div className="j-actions">
+            <button
+              type="button"
+              className="j-ticket-cta"
+              tabIndex={map ? -1 : 0}
+              onClick={() => open("lesson", lesson.id)}
+            >
+              {own && lesson.kind !== "test" && !current
+                ? "Manage lesson"
+                : "Lesson details"}{" "}
+              <ArrowRight size={15} />
+            </button>
+            <button
+              type="button"
+              className="j-link"
+              aria-expanded={map}
+              tabIndex={map ? -1 : 0}
+              onClick={() => setMap(true)}
+            >
+              <Navigation size={15} />
+              View map
+            </button>
+          </div>
         </div>
-        <h2>
-          {today
-            ? "Today"
-            : lesson.date === plus(s.today, 1)
-              ? "Tomorrow"
-              : day(lesson.date)}
-          {(today || lesson.date === plus(s.today, 1)) && (
-            <span> · {day(lesson.date)}</span>
-          )}
-        </h2>
-        <div className="j-hours">
-          {lesson.time} – {end(lesson)} <small>{lesson.minutes} min</small>
-        </div>
-        <div className="j-info">
-          <span>
-            <UserRound size={15} aria-hidden /> {instructor}
-          </span>
-          <span>
-            <Car size={15} aria-hidden />{" "}
-            {[vehicle?.name || "Training vehicle", vehicle?.plate]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <span>
-            <MapPin size={15} aria-hidden /> {meeting}
-          </span>
-        </div>
-        <div className="j-route-rail" aria-hidden="true">
-          <i className="j-route-dot start" />
-          <span className="j-route-line" />
-          <i className="j-route-dot end" />
+
+        {/* Back Face: Flipped Live Map View (same card footprint) */}
+        <div className="journey-ticket j-flip-face j-flip-back" aria-hidden={!map}>
+          <div className="j-flip-map-body">
+            {map && (
+              <LiveRouteMap
+                kicker={coords ? "Instructor location" : "Area preview"}
+                title={instructor}
+                subtitle={meeting}
+                destinationAddress={
+                  lesson.kind === "test"
+                    ? "RTO Pune"
+                    : lesson.pickup
+                      ? learner.address
+                      : "Kothrud, Pune"
+                }
+                destinationLabel={
+                  lesson.kind === "test"
+                    ? "Pune RTO"
+                    : lesson.pickup
+                      ? "Pick-up area"
+                      : "FirstGear Academy"
+                }
+                instructorMode={!!coords}
+                instructorLive={!!coords}
+                instructorCoords={coords}
+                instructorLabel={instructor}
+                instructorUpdatedAt={live?.updatedAt ?? null}
+                metaText={lesson.time + " · " + lesson.minutes + " min"}
+                ariaLabel="Lesson area map"
+              />
+            )}
+          </div>
+          <div className="j-actions">
+            <button
+              type="button"
+              className="j-ticket-cta"
+              tabIndex={map ? 0 : -1}
+              onClick={() => setMap(false)}
+            >
+              Back to details
+            </button>
+            <small className="j-flip-note">
+              {coords
+                ? "Live instructor GPS shared."
+                : tracking.isFetching
+                  ? "Checking GPS updates…"
+                  : "Approximate area preview."}
+            </small>
+          </div>
         </div>
       </div>
-      <div className="j-actions">
-        <button
-          type="button"
-          className="j-ticket-cta"
-          onClick={() => open("lesson", lesson.id)}
-        >
-          {own && lesson.kind !== "test" && !current
-            ? "Manage lesson"
-            : "Lesson details"}{" "}
-          <ArrowRight size={15} />
-        </button>
-        <button
-          type="button"
-          className="j-link"
-          aria-expanded={map}
-          onClick={() => setMap(!map)}
-        >
-          <Navigation size={15} />
-          {map ? "Hide map" : "View map"}
-        </button>
-      </div>
-      {map && (
-        <div className="j-map">
-          <LiveRouteMap
-            kicker={coords ? "Instructor location" : "Area preview"}
-            title={instructor}
-            subtitle={meeting}
-            destinationAddress={
-              lesson.kind === "test"
-                ? "RTO Pune"
-                : lesson.pickup
-                  ? learner.address
-                  : "Kothrud, Pune"
-            }
-            destinationLabel={
-              lesson.kind === "test"
-                ? "Pune RTO"
-                : lesson.pickup
-                  ? "Pick-up area"
-                  : "FirstGear Academy"
-            }
-            instructorMode={!!coords}
-            instructorLive={!!coords}
-            instructorCoords={coords}
-            instructorLabel={instructor}
-            instructorUpdatedAt={live?.updatedAt ?? null}
-            metaText={lesson.time + " · " + lesson.minutes + " min"}
-            ariaLabel="Lesson area map"
-          />
-          <small>
-            {coords
-              ? "Instructor location shared for today’s lesson."
-              : tracking.isFetching
-                ? "Checking for location updates…"
-                : "Instructor location unavailable. The map shows approximate areas."}{" "}
-            The line is illustrative.
-          </small>
-        </div>
-      )}
     </section>
   );
 }
@@ -387,7 +441,11 @@ function JourneyRoad({
 
 function Skills({ lessons, learner: p }: { lessons: Row[]; learner: Row }) {
   const { s, open } = useDesk();
-  const feedback = lessons.filter((l) => l.status === "completed").reverse();
+  const [expanded, setExpanded] = useState(false);
+  const feedback = lessons
+    .filter((l) => l.status === "completed")
+    .slice()
+    .sort((a, b) => when(b).localeCompare(when(a)));
   const note = feedback.find((l) => l.note);
   const skills = (s.skills as string[])
     .map((skill) => ({
@@ -395,82 +453,177 @@ function Skills({ lessons, learner: p }: { lessons: Row[]; learner: Row }) {
       rated: feedback.filter((l) => typeof l.scores?.[skill] === "number"),
     }))
     .filter((x) => x.rated.length)
-    .sort((a, b) => a.rated[0].scores[a.skill] - b.rated[0].scores[b.skill]);
+    .sort((a, b) => {
+      const dateDiff = when(b.rated[0]).localeCompare(when(a.rated[0]));
+      return dateDiff !== 0
+        ? dateDiff
+        : a.rated[0].scores[a.skill] - b.rated[0].scores[b.skill];
+    });
+  const weakSkills = skills.filter((x) => x.rated[0].scores[x.skill] <= 2);
+  const avgScore = skills.length
+    ? Math.round(
+        (skills.reduce((acc, x) => acc + x.rated[0].scores[x.skill], 0) /
+          skills.length) *
+          10,
+      ) / 10
+    : null;
 
   return (
-    <section className="j-skills j-bento-card">
+    <section
+      className="j-skills j-bento-card j-skills-collapsible"
+      data-expanded={expanded}
+    >
       <div className="j-between">
-        <h2>Instructor feedback</h2>
+        <button
+          type="button"
+          className="j-skills-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <h2>Instructor feedback</h2>
+          <span className="j-status-pill" data-tone={weakSkills.length ? "amber" : undefined}>
+            {skills.length ? `${skills.length} skills` : "No ratings"}
+          </span>
+          <ChevronRight
+            size={17}
+            className="j-skills-chevron"
+            style={{
+              transform: expanded ? "rotate(90deg)" : undefined,
+            }}
+          />
+        </button>
         <button
           type="button"
           className="j-link"
           aria-label="Progress"
-          onClick={() => open("person", p.id, { tab: "progress" })}
+          onClick={(e) => {
+            e.stopPropagation();
+            open("person", p.id, { tab: "progress" });
+          }}
         >
           Progress <ArrowRight size={16} />
         </button>
       </div>
-      {note && (
-        <blockquote className="j-quote-card">
-          <p>{note.note}</p>
-          <cite>
-            {find(s.instructors, note.instructorId)?.name ?? "Instructor"} ·{" "}
-            {day(note.date, true)}
-          </cite>
-        </blockquote>
+
+      {/* Compressed summary view (click to expand full latest ratings) */}
+      {!expanded && (
+        <button
+          type="button"
+          className="j-skills-summary"
+          onClick={() => setExpanded(true)}
+          aria-label="Expand instructor feedback"
+        >
+          {note ? (
+            <span className="j-skills-quote-preview">
+              “{note.note}”
+              <small>
+                {find(s.instructors, note.instructorId)?.name ?? "Instructor"}{" "}
+                · {day(note.date, true)}
+              </small>
+            </span>
+          ) : (
+            <span className="j-skills-quote-preview">
+              Skills appear after the instructor records a rating.
+            </span>
+          )}
+          <span className="j-skills-meta-row">
+            {avgScore !== null && (
+              <span className="j-score-pill" data-level={avgScore >= 4 ? "high" : avgScore <= 2 ? "low" : "mid"}>
+                Avg {avgScore}/5
+              </span>
+            )}
+            {weakSkills.length > 0 && (
+              <span className="j-status-pill" data-tone="ember">
+                Focus: {weakSkills.map((w) => w.skill).slice(0, 2).join(", ")}
+              </span>
+            )}
+            <span className="j-expand-hint">
+              {skills.length ? "Tap to view latest list" : ""}
+            </span>
+          </span>
+        </button>
       )}
-      {skills.length ? (
-        <>
-          <p className="j-hint">Latest ratings · 1 needs help, 5 independent</p>
-          <div className="j-skill-list">
-            {skills.map(({ skill, rated }) => {
-              const latestScore = rated[0].scores[skill];
-              return (
-                <details key={skill} className="j-skill-row">
-                  <summary>
-                    <span>{skill}</span>
-                    <b>
-                      {latestScore <= 2 && <em>Practise</em>}
-                      <i
-                        className="j-score-pill"
-                        data-level={
-                          latestScore <= 2
-                            ? "low"
-                            : latestScore >= 4
-                              ? "high"
-                              : "mid"
-                        }
-                      >
-                        {latestScore}/5
-                      </i>
-                    </b>
-                    <ChevronRight size={16} />
-                  </summary>
-                  {rated.map((lesson) => (
-                    <button
-                      type="button"
-                      className="j-history"
-                      key={lesson.id}
-                      onClick={() => open("lesson", lesson.id)}
-                    >
-                      <strong>{lesson.scores[skill]}/5</strong>
-                      <span>
-                        {day(lesson.date, true)} ·{" "}
-                        {find(s.instructors, lesson.instructorId)?.name ||
-                          "Instructor"}
-                        <small>{lesson.note}</small>
-                      </span>
-                    </button>
-                  ))}
-                </details>
-              );
-            })}
-          </div>
-        </>
-      ) : (
-        <p className="j-empty-copy">
-          Skills appear after the instructor records a rating.
-        </p>
+
+      {/* Expanded complete list showcasing latest results */}
+      {expanded && (
+        <div className="j-skills-body">
+          {note && (
+            <blockquote className="j-quote-card">
+              <p>{note.note}</p>
+              <cite>
+                {find(s.instructors, note.instructorId)?.name ?? "Instructor"} ·{" "}
+                {day(note.date, true)}
+              </cite>
+            </blockquote>
+          )}
+          {skills.length ? (
+            <>
+              <p className="j-hint">
+                Latest results first · 1 needs help, 5 independent
+              </p>
+              <div className="j-skill-list">
+                {skills.map(({ skill, rated }) => {
+                  const latestScore = rated[0].scores[skill];
+                  return (
+                    <details key={skill} className="j-skill-row">
+                      <summary>
+                        <span>
+                          {skill}
+                          <small className="j-skill-date">
+                            {day(rated[0].date)}
+                          </small>
+                        </span>
+                        <b>
+                          {latestScore <= 2 && <em>Practise</em>}
+                          <i
+                            className="j-score-pill"
+                            data-level={
+                              latestScore <= 2
+                                ? "low"
+                                : latestScore >= 4
+                                  ? "high"
+                                  : "mid"
+                            }
+                          >
+                            {latestScore}/5
+                          </i>
+                        </b>
+                        <ChevronRight size={16} />
+                      </summary>
+                      {rated.map((lesson) => (
+                        <button
+                          type="button"
+                          className="j-history"
+                          key={lesson.id}
+                          onClick={() => open("lesson", lesson.id)}
+                        >
+                          <strong>{lesson.scores[skill]}/5</strong>
+                          <span>
+                            {day(lesson.date, true)} ·{" "}
+                            {find(s.instructors, lesson.instructorId)?.name ||
+                              "Instructor"}
+                            <small>{lesson.note}</small>
+                          </span>
+                        </button>
+                      ))}
+                    </details>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="j-empty-copy">
+              Skills appear after the instructor records a rating.
+            </p>
+          )}
+          <button
+            type="button"
+            className="j-link"
+            onClick={() => setExpanded(false)}
+          >
+            Collapse feedback
+          </button>
+        </div>
       )}
     </section>
   );
@@ -974,6 +1127,9 @@ export function UserPortal({ view }: { view: string }) {
   const attended = (
     total ? counted : lessons.filter((l) => l.kind === "refresher")
   ).filter((l) => l.status === "completed").length;
+  const existingTrial = !p.enrolled
+    ? lessons.find((x) => x.kind === "trial" && x.status !== "cancelled")
+    : undefined;
   const firstName = String(p.name || me.name || "Learner").split(/\s+/)[0];
 
   return (
@@ -1004,22 +1160,40 @@ export function UserPortal({ view }: { view: string }) {
               <button
                 type="button"
                 className="j-bento-cta"
-                onClick={() =>
-                  own
-                    ? open("book", undefined, { date: s.today })
-                    : go("schedule")
-                }
+                onClick={() => {
+                  if (!own) {
+                    go("schedule");
+                  } else if (existingTrial && existingTrial.status !== "completed") {
+                    open("lesson", existingTrial.id);
+                  } else {
+                    open("book", undefined, { date: s.today });
+                  }
+                }}
               >
                 <span className="j-cta-copy">
                   <strong>
-                    {own ? "Book a lesson" : "View lessons & progress"}
+                    {!own
+                      ? "View lessons & progress"
+                      : existingTrial
+                        ? existingTrial.status === "scheduled"
+                          ? "Manage trial lesson"
+                          : existingTrial.status === "completed"
+                            ? "Enrol & book next lesson"
+                            : "View trial details"
+                        : "Book a lesson"}
                   </strong>
                   <small>
-                    {own
-                      ? next
-                        ? `Next: ${day(next.date)} · ${next.time} (${p.remaining} left to book)`
-                        : "Pick an available slot on your schedule"
-                      : `${attended}${total ? ` of ${total}` : ""} lessons attended · ${p.stage}`}
+                    {!own
+                      ? `${attended}${total ? ` of ${total}` : ""} lessons attended · ${p.stage}`
+                      : existingTrial
+                        ? existingTrial.status === "scheduled"
+                          ? `${day(existingTrial.date)} · ${existingTrial.time} (trial booked)`
+                          : existingTrial.status === "completed"
+                            ? "Trial complete — join your course and pick your next slot"
+                            : "Contact the office to continue after your trial"
+                        : next
+                          ? `Next: ${day(next.date)} · ${next.time} (${p.remaining} left to book)`
+                          : "Pick an available slot on your schedule"}
                   </small>
                 </span>
                 <span className="j-cta-circle">
@@ -1248,10 +1422,20 @@ export function UserPortal({ view }: { view: string }) {
                 type="button"
                 onClick={() => {
                   setQuickOpen(false);
-                  open("book", undefined, { date: s.today });
+                  if (existingTrial && existingTrial.status !== "completed")
+                    open("lesson", existingTrial.id);
+                  else open("book", undefined, { date: s.today });
                 }}
               >
-                <span>Book a lesson</span>
+                <span>
+                  {existingTrial
+                    ? existingTrial.status === "scheduled"
+                      ? "Manage trial lesson"
+                      : existingTrial.status === "completed"
+                        ? "Enrol & book next lesson"
+                        : "View trial details"
+                    : "Book a lesson"}
+                </span>
                 <CalendarPlus size={17} />
               </button>
             )}
