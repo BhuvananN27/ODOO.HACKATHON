@@ -354,6 +354,50 @@ export function mutate(
       time: lesson.time,
     };
   }
+  if (resource === "learners" && key && verb === "enrol") {
+    const l = learner(s, user, key);
+    requireThat(!l.enrolled, "Already enrolled");
+    const hasCompletedTrial = s.lessons.some(
+      (x) =>
+        x.learnerId === l.id &&
+        x.kind === "trial" &&
+        x.status === "completed",
+    );
+    requireThat(
+      office(user) || hasCompletedTrial,
+      "Complete your trial lesson before enrolling",
+    );
+    const p = z
+      .object({
+        fullLicence: z.boolean().default(false),
+        government: money.default(0),
+      })
+      .parse(body ?? {});
+    requireThat(
+      p.fullLicence || l.courseId !== 4,
+      "A refresher requires a driving licence",
+    );
+    l.enrolled = true;
+    l.date = today;
+    l.fullLicence = p.fullLicence || l.fullLicence;
+    const matchedEnquiry = s.enquiries.find(
+      (e) =>
+        e.phone === l.phone ||
+        e.name.trim().toLowerCase() === l.name.trim().toLowerCase(),
+    );
+    if (matchedEnquiry) matchedEnquiry.status = "Enrolled";
+    const course = courses[l.courseId - 1];
+    if (l.courseId !== 4)
+      invoice(l, "Course fees", course.price, p.government);
+    else if (p.government) invoice(l, "Licence services", 0, p.government);
+    notify(
+      s,
+      c,
+      "Office",
+      `${l.name} enrolled in ${course.name} after trial`,
+    );
+    return { learnerId: l.id, enrolled: true };
+  }
   if (resource === "reviews") {
     const l = learner(s, user, user.learnerId);
     requireThat(

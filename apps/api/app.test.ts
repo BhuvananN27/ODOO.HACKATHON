@@ -291,3 +291,67 @@ it("database rejects duplicate vehicle, learner or instructor even outside the b
     db.db.close();
   }
 });
+
+it("lets a learner self-enrol after completing their trial and immediately book their next lesson", async () => {
+  const nextDay = days(today, 1);
+  const { id } = await request("/enquiries", admin, {
+    name: "Post Trial Learner",
+    phone: "9898989898",
+    courseId: 2,
+    address: "Kothrud, Pune",
+    trial: true,
+    pickup: false,
+    ll: false,
+    woman: "any",
+  });
+  const { learnerId } = await request("/enquiries/" + id + "/trial", admin, {});
+  await request("/learners/" + learnerId + "/enrol", admin, {}, 200);
+  // Second attempt rejected
+  await request("/learners/" + learnerId + "/enrol", admin, {}, 409);
+
+  // Also test fresh learner who completes a trial, enrols, and books next lesson
+  const e2 = await request("/enquiries", admin, {
+    name: "Self Enrol Student",
+    phone: "9797979797",
+    courseId: 2,
+    address: "Kothrud, Pune",
+    trial: true,
+    pickup: false,
+    ll: false,
+    woman: "any",
+  });
+  const { learnerId: l2 } = await request(
+    "/enquiries/" + e2.id + "/trial",
+    admin,
+    {},
+  );
+  const trialLesson = await request("/lessons", admin, {
+    learnerId: l2,
+    date: today,
+    time: "08:00",
+    pickup: false,
+    woman: "any",
+  });
+  const prevMs = ms;
+  ms = utc(today, "08:30");
+  await request("/lessons/" + trialLesson.id + "/complete", admin, {
+    note: "Good trial run",
+    scores: { Steering: 4 },
+  });
+  ms = prevMs;
+  const enrolled = await request("/learners/" + l2 + "/enrol", admin, {});
+  expect(enrolled.enrolled).toBe(true);
+  const slots = await request(
+    `/availability?learnerId=${l2}&date=${nextDay}&pickup=false&woman=any`,
+    admin,
+  );
+  expect(slots.length).toBeGreaterThan(0);
+  const nextLesson = await request("/lessons", admin, {
+    learnerId: l2,
+    date: nextDay,
+    time: slots[0].time,
+    pickup: false,
+    woman: "any",
+  });
+  expect(nextLesson.id).toBeGreaterThan(0);
+});

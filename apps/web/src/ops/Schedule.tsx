@@ -987,17 +987,40 @@ export function Booking() {
                     <Warning>
                       {existingTrial.status === "scheduled"
                         ? `Your trial lesson is already scheduled for ${day(existingTrial.date, true)} at ${existingTrial.time}.`
-                        : "Your trial lesson is already completed. Enrol in a course with the office to start booking regular lessons."}
+                        : existingTrial.status === "completed"
+                          ? `Trial complete! Enrol in ${course?.name ?? "your course"} (${rupee(course?.price ?? 0)} + GST) to unlock lesson booking immediately without re-filling your details.`
+                          : "Your trial lesson was missed or marked late. Enrol with the office or contact them to continue."}
                     </Warning>
                     <div className="op-bar">
+                      {existingTrial.status === "completed" ? (
+                        <button
+                          type="button"
+                          className="op-hot"
+                          onClick={async () => {
+                            const ok = await post(
+                              `learners/${p.id}/enrol`,
+                              { fullLicence: p.fullLicence || p.courseId === 4 },
+                              `Enrolled in ${course?.name ?? "course"} — choose your next slot!`,
+                            );
+                            if (ok) void q.refetch();
+                          }}
+                        >
+                          Enrol &amp; book next lesson
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="op-hot"
+                          onClick={() => open("lesson", existingTrial.id)}
+                        >
+                          Manage trial lesson
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="op-hot"
                         onClick={() => open("lesson", existingTrial.id)}
                       >
-                        {existingTrial.status === "scheduled"
-                          ? "Manage trial lesson"
-                          : "View trial details"}
+                        View trial details
                       </button>
                       <button type="button" onClick={close}>
                         Close

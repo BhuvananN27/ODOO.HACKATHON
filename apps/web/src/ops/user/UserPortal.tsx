@@ -95,6 +95,15 @@ function Book({ date }: { date?: string }) {
         )
       : undefined;
   if (existingTrial) {
+    if (existingTrial.status === "completed") {
+      return (
+        <Action
+          click={() => open("book", undefined, { date: date && date > s.today ? date : s.today })}
+        >
+          <CalendarPlus size={17} /> Book next session
+        </Action>
+      );
+    }
     return (
       <Action click={() => open("lesson", existingTrial.id)}>
         <CalendarPlus size={17} />{" "}
@@ -1171,7 +1180,7 @@ export function UserPortal({ view }: { view: string }) {
                 onClick={() => {
                   if (!own) {
                     go("schedule");
-                  } else if (existingTrial) {
+                  } else if (existingTrial && existingTrial.status !== "completed") {
                     open("lesson", existingTrial.id);
                   } else {
                     open("book", undefined, { date: s.today });
@@ -1185,7 +1194,9 @@ export function UserPortal({ view }: { view: string }) {
                       : existingTrial
                         ? existingTrial.status === "scheduled"
                           ? "Manage trial lesson"
-                          : "Trial complete · Enrol to continue"
+                          : existingTrial.status === "completed"
+                            ? "Enrol & book next lesson"
+                            : "View trial details"
                         : "Book a ride"}
                   </strong>
                   <small>
@@ -1194,7 +1205,9 @@ export function UserPortal({ view }: { view: string }) {
                       : existingTrial
                         ? existingTrial.status === "scheduled"
                           ? `${day(existingTrial.date)} · ${existingTrial.time} (trial booked)`
-                          : "Ask the school office to enrol you in your course"
+                          : existingTrial.status === "completed"
+                            ? "Trial complete — join your course and pick your next slot"
+                            : "Contact the office to continue after your trial"
                         : next
                           ? `Next: ${day(next.date)} · ${next.time} (${p.remaining} left to book)`
                           : "Pick an available slot on your schedule"}
@@ -1426,7 +1439,8 @@ export function UserPortal({ view }: { view: string }) {
                 type="button"
                 onClick={() => {
                   setQuickOpen(false);
-                  if (existingTrial) open("lesson", existingTrial.id);
+                  if (existingTrial && existingTrial.status !== "completed")
+                    open("lesson", existingTrial.id);
                   else open("book", undefined, { date: s.today });
                 }}
               >
@@ -1434,7 +1448,9 @@ export function UserPortal({ view }: { view: string }) {
                   {existingTrial
                     ? existingTrial.status === "scheduled"
                       ? "Manage trial lesson"
-                      : "View trial details"
+                      : existingTrial.status === "completed"
+                        ? "Enrol & book next lesson"
+                        : "View trial details"
                     : "Book a ride"}
                 </span>
                 <CalendarPlus size={17} />
