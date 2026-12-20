@@ -118,3 +118,7 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
   - Added a sleek, dismissible upfront **"Turn on live notifications & sound"** permission banner when `Notification.permission === "default"`.
   - Added **Device notifications**, **Alert sound** (`On` / `Muted`), and **`Test sound & alert`** controls inside `Account & appearance`.
 - **Verification:** `apps/api/notifications.test.ts` added; `npm test` (**63/63 passed**, 8 files) and `npm run build` (`tsc --noEmit && vite build`, 0 errors) both passed.
+
+## Readiness pass from 6e2067b
+
+Isolated the judging school from existing SQLite data. Hardened setup and session lifecycle, uploads, payment review, reservation cleanup and static serving. Restored owner navigation and fixed notification obstruction, receipt legibility and selected light-theme contrast. Updated Drizzle ORM and Sharp with no additional application dependency. The [audit](AUDIT.md) records the release decision. The [judging guide](DEMO_GUIDE.md) includes a safe read-only database display. Nothing was published.

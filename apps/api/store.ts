@@ -44,7 +44,11 @@ export function store(path = "data/school.sqlite", today?: string) {
       (l) => JSON.stringify(l) !== JSON.stringify(old.get(l.id)),
     );
     const remove = db.prepare("DELETE FROM lesson_slots WHERE lesson_id=?");
-    if (previous) for (const l of changed) remove.run(l.id);
+    if (previous) {
+      const kept = new Set(state.lessons.map((l) => l.id));
+      for (const id of old.keys()) if (!kept.has(id)) remove.run(id);
+      for (const l of changed) remove.run(l.id);
+    }
     for (const l of changed)
       if (active(l)) {
         const [start, end] = windowOf(l, state.config.buffer);
@@ -80,7 +84,11 @@ export function store(path = "data/school.sqlite", today?: string) {
       })
       .immediate();
   if (!read()) {
-    if (process.env.FRESH_DB === "1") resetEmpty();
+    if (
+      process.env.FRESH_DB === "1" ||
+      (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO !== "1")
+    )
+      resetEmpty();
     else reset();
   }
   const save = db.prepare("INSERT INTO files VALUES (?,?)");
@@ -91,6 +99,7 @@ export function store(path = "data/school.sqlite", today?: string) {
   const findSession = db.prepare(
     "SELECT user_id AS id, expiry FROM sessions WHERE token=?",
   );
+  const revokeAccount = db.prepare("DELETE FROM sessions WHERE user_id=?");
   const dropSession = db.prepare("DELETE FROM sessions WHERE token=?");
   const clearExpiredSessions = db.prepare(
     "DELETE FROM sessions WHERE expiry < ?",
@@ -108,8 +117,7 @@ export function store(path = "data/school.sqlite", today?: string) {
     file: (id: number) => (load.get(id) as { data: string }).data,
     cookieSecret: () => {
       const existing = getMeta.get("cookie_secret") as
-        | { value: string }
-        | undefined;
+        { value: string } | undefined;
       if (existing) return existing.value;
       const generated = randomBytes(48).toString("hex");
       setMeta.run("cookie_secret", generated);
@@ -119,6 +127,7 @@ export function store(path = "data/school.sqlite", today?: string) {
       putSession.run(token, userId, expiry),
     getSession: (token: string) =>
       findSession.get(token) as { id: number; expiry: number } | undefined,
+    revokeSessions: (id: number) => revokeAccount.run(id),
     deleteSession: (token: string) => dropSession.run(token),
     pruneSessions: (nowMs: number) => clearExpiredSessions.run(nowMs),
     change: <T>(fn: (s: School) => T) =>

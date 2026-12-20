@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { strict as assert } from "node:assert";
 
@@ -5,6 +6,7 @@ import { strict as assert } from "node:assert";
 export async function testLogin(
   api: FastifyInstance,
   role: "admin" | "parent",
+  password: string = randomUUID(),
 ) {
   const owner = await api.inject({
     method: "POST",
@@ -14,7 +16,7 @@ export async function testLogin(
   assert.equal(owner.statusCode, 200);
   const credentials = {
     email: role + "@example.test",
-    password: "TestAccount123!",
+    password,
   };
   const created = await api.inject({
     method: "POST",
@@ -36,3 +38,6 @@ export async function testLogin(
   assert.equal(login.statusCode, 200);
   return "fg=" + login.cookies[0].value;
 }
+
+export const pngFixture =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";

@@ -122,3 +122,7 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
   - `index-B27II6qB.js`: `381.16 kB` (`129.24 kB` gzip) — unchanged
   - `Vehicle-ByZ9L3uY.js`: `1,000.27 kB` (`277.21 kB` gzip) — unchanged
 - Test suite (`npm test`, Vitest v4.1.12): **5.02s** (`rules.test.ts` 20 ms, `instructor.test.ts` 1,756 ms, `app.test.ts` 2,929 ms)
+
+## Local release checks from 6e2067b
+
+Chrome public tour, single run per viewport. Widths 390, 768, 1366, 1440 and 1920 px yielded LCP of 904, 816, 664, 504 and 564 ms respectively. CLS stayed below 0.003. Resource transfer at the sample point was 783,940 bytes in fallback mode and 3,302,924 bytes with live 3D. The final Node 24 build retained a 936.75 kB geometry chunk warning. Production-mode empty school, 15 sequential browser reads of state, median 22 ms and max 211 ms including automation. No sustained load or mobile-network benchmark. See [audit](AUDIT.md).

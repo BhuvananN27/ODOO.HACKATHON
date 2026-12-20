@@ -1,3 +1,4 @@
+import { imageData } from "./uploads";
 import { z } from "zod";
 import {
   type School,
@@ -394,7 +395,7 @@ export function handleInstructorPost(
         reason: shortText,
         description: z.string().trim().max(1200).default(""),
         location: z.string().trim().max(240).default(""),
-        attachment: z.string().max(4_200_000).regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/).optional(),
+        attachment: imageData.optional(),
       })
       .parse(body);
 

@@ -1,3 +1,4 @@
+import { pngFixture } from "./testAccounts";
 import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
@@ -135,7 +136,7 @@ it("handles enquiry note logging, self-registered approval, and KYC doc review",
     await req("/documents", officer, {
       learnerId,
       kind: "ID",
-      data: "data:image/png;base64,iVBORw==",
+      data: pngFixture,
     })
   ).json;
   await req(

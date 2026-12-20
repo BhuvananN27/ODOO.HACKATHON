@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import { timingSafeEqual, randomBytes, createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
@@ -78,7 +78,9 @@ export async function createApp(path?: string, now = Date.now) {
   });
   await app.register(rateLimit, { global: false });
   const base = "/api/v1";
-  const demoEnabled = process.env.DISABLE_DEMO_BUTTONS !== "1";
+  const production = process.env.NODE_ENV === "production";
+  const allowSeeded = !production || process.env.ALLOW_DEMO === "1";
+  const demoEnabled = allowSeeded && process.env.DISABLE_DEMO_BUTTONS !== "1";
   const distDir = resolve(process.env.WEB_DIST || "apps/web/dist");
   const serveWeb =
     process.env.SERVE_WEB !== "0" && existsSync(join(distDir, "index.html"));
@@ -89,7 +91,7 @@ export async function createApp(path?: string, now = Date.now) {
         : err.code === "SQLITE_CONSTRAINT_UNIQUE"
           ? 409
           : err.statusCode || 500;
-    if (status === 500) console.error(err);
+    if (status >= 500) req.log.error({ status, code: err.code }, "School request failed");
     reply.code(status).send({
       error:
         status === 500
@@ -109,6 +111,9 @@ export async function createApp(path?: string, now = Date.now) {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     reply.header("referrer-policy", "same-origin");
+    reply.header("content-security-policy", "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
+    reply.header("permissions-policy", "camera=(), microphone=(), geolocation=(self)");
+    if (production && req.protocol === "https") reply.header("strict-transport-security", "max-age=31536000");
     if (["POST", "PUT", "PATCH"].includes(req.method)) {
       requireThat(
         req.headers["sec-fetch-site"] !== "cross-site",
@@ -129,6 +134,7 @@ export async function createApp(path?: string, now = Date.now) {
     const demoRoles = demoEnabled ? s.users.filter(u => u.demo && u.role !== "parent" && u.role !== "admin").map(u => u.role) : [];
     return {
       needsSetup,
+      setupEnabled: needsSetup && (!production || process.env.ALLOW_INITIAL_SETUP === "1"),
       demoMode: demoRoles.length > 0,
       demoRoles,
       school: {
@@ -213,7 +219,7 @@ export async function createApp(path?: string, now = Date.now) {
         signed: true,
         httpOnly: true,
         sameSite: "lax",
-        secure: isHttps,
+        secure: production || isHttps,
         // This session serves both /api/v1 and /api/admin routes.
         path: "/api",
         maxAge: 43200,
@@ -226,6 +232,7 @@ export async function createApp(path?: string, now = Date.now) {
       });
   }
   app.post(base + "/setup", limits, async (req, res) => {
+    requireThat(!production || process.env.ALLOW_INITIAL_SETUP === "1", "Initial setup must be enabled by the operator", 403);
     const p = z
       .object({
         name: z.string().trim().min(2).max(80),
@@ -294,8 +301,10 @@ export async function createApp(path?: string, now = Date.now) {
         .parse(req.body);
       const today = clock(now()).today;
       const created = school.change((state) => {
+        requireThat(state.users.length > 0, "School setup is incomplete", 409);
         requireThat(
-          !state.users.some((u) => u.email === p.email),
+          !state.users.some((u) => u.email === p.email) &&
+            !state.registrationRequests.some((r) => r.email === p.email && r.status !== "rejected"),
           "An account with this email already exists",
           409,
         );
@@ -347,6 +356,7 @@ export async function createApp(path?: string, now = Date.now) {
       return issueSession(req, res, user);
     }
     const request = school.change((state) => {
+      requireThat(state.users.length > 0, "School setup is incomplete", 409);
       requireThat(!state.users.some((user) => user.email === common.email) && !state.registrationRequests.some((item) => item.email === common.email && item.status !== "rejected"), "An account with this email already exists", 409);
       const status = role === "instructor" || role === "officer" ? "pending_approval" : "pending_verification";
       const row = add(state.registrationRequests, {
@@ -368,7 +378,7 @@ export async function createApp(path?: string, now = Date.now) {
       .users.find((u) => u.email === email.toLowerCase());
     const check = hash(password, row?.hash.split(":")[0]);
     requireThat(
-      row && timingSafeEqual(Buffer.from(check), Buffer.from(row.hash)),
+      row && (allowSeeded || !row.demo) && timingSafeEqual(Buffer.from(check), Buffer.from(row.hash)),
       "Check your email and password",
       401,
     );
@@ -399,13 +409,13 @@ export async function createApp(path?: string, now = Date.now) {
     handler: async (req) => {
       const msNow = now();
       const session = sessionKey(req)?.session;
+      const s = school.read();
       const account = session
-        ? school.read().users.find((x) => x.id === session.id)
+        ? s.users.find((x) => x.id === session.id && (allowSeeded || !x.demo))
         : undefined;
       requireThat(account, "Please sign in", 401);
       requireThat(account.accountStatus !== "suspended", "This account is suspended", 403);
       requireThat(["admin", "owner"].includes(account.role), "Admin or owner access required", 403);
-      const s = school.read();
       const c = clock(msNow);
       const route = req.url.split("?")[0].slice("/api/admin".length);
       const vehicleAssignments = route.match(/^\/vehicles\/(\d+)\/assignments$/);
@@ -531,6 +541,11 @@ export async function createApp(path?: string, now = Date.now) {
             if (target.role === "admin" && update.status === "suspended") {
               const activeAdmins = state.users.filter((user) => user.role === "admin" && user.accountStatus !== "suspended");
               requireThat(activeAdmins.length > 1, "The last active Admin cannot be suspended", 409);
+            }
+            requireThat(target.role !== "owner" || actor.role === "owner", "Only an owner can change owner access", 403);
+            if (update.status === "suspended") {
+              if (target.role === "owner") requireThat(state.users.some(u=>u.role==="owner" && u.id!==target.id && u.accountStatus!=="suspended"), "The last owner must stay active", 409);
+              school.revokeSessions(target.id);
             }
             target.accountStatus = update.status;
             add(state.audit, { date: c.today, time: c.now, actor: actor.name, action: "/users/status", detail: JSON.stringify({ userId, status: update.status }) });
@@ -773,7 +788,7 @@ export async function createApp(path?: string, now = Date.now) {
       const session = sessionKey(req)?.session;
       const s = school.read();
       const account = session
-        ? s.users.find((x) => x.id === session.id)
+        ? s.users.find((x) => x.id === session.id && (allowSeeded || !x.demo))
         : undefined;
       const user: User | undefined = account
         ? (({ hash, ...u }) => u)(account)
@@ -951,6 +966,7 @@ export async function createApp(path?: string, now = Date.now) {
               403,
             );
             target.hash = hash(password);
+            school.revokeSessions(target.id);
             add(state.audit, {
               date: c.today,
               time: c.now,
@@ -977,7 +993,7 @@ export async function createApp(path?: string, now = Date.now) {
             actor: actor.name,
             action: route,
             detail: JSON.stringify(result ?? { ok: true }, (k, v) =>
-              ["token", "correct", "questions"].includes(k) ? undefined : v,
+              ["token", "correct", "questions", "hash", "password", "passwordHash", "tokenHash", "signature", "dataUrl"].includes(k) ? undefined : v,
             ).slice(0, 1000),
           });
           reminders(state, c);
@@ -986,14 +1002,8 @@ export async function createApp(path?: string, now = Date.now) {
       }
       requireThat(user, "Please sign in", 401);
       if (route === "/me") return user;
-      if (route === "/state") {
-        requireThat(
-          user.approved !== false,
-          "Your enquiry is awaiting owner confirmation.",
-          403,
-        );
-        return view(s, user, c);
-      }
+      requireThat(user.approved !== false,"Your enquiry is awaiting owner confirmation.",403);
+      if (route === "/state") return view(s,user,c);
       if (route === "/availability")
         return availability(s, user, ms, req.query);
       if (route === "/notifications") {
@@ -1159,6 +1169,7 @@ export async function createApp(path?: string, now = Date.now) {
         return reply.code(400).send({ error: "Bad path" });
       }
       const candidate = resolve(distDir, safePath);
+      if (safePath.includes("\0")) return reply.code(400).send({error:"Bad path"});
       if (
         safePath &&
         candidate.startsWith(distDir + sep) &&
@@ -1175,18 +1186,26 @@ export async function createApp(path?: string, now = Date.now) {
         );
         return reply
           .type(MIME_TYPES[ext] || "application/octet-stream")
-          .send(readFileSync(candidate));
+          .send(createReadStream(candidate));
       }
+      if (extname(safePath)) return reply.code(404).send({error:"Asset not found"});
       reply.header("cache-control", "no-cache");
       return reply.type("text/html; charset=utf-8").send(indexHtml);
     });
   }
   function tick() {
     const c = clock(now());
-    school.change((s) => reminders(s, c));
-    school.pruneSessions(now());
+    try {
+      school.change((s) => reminders(s, c));
+      school.pruneSessions(now());
+    } catch (err) {
+      if (!started) throw err;
+      app.log.error("Reminder update failed. Will retry on next tick.");
+    }
   }
+  let started = false;
   tick();
+  started = true;
   const timer = setInterval(tick, 30 * 60000);
   timer.unref();
   app.addHook("onClose", async () => {

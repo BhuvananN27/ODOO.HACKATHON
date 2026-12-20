@@ -9,8 +9,19 @@ import {
 import { ArrowUpRight, ChevronLeft, X, TriangleAlert } from "lucide-react";
 
 export type Row = Record<string, any>;
+async function schoolRequest(url: string, options: RequestInit) {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(20000) });
+  } catch {
+    throw new Error(
+      options.method
+        ? "No confirmation received. Check the record before trying again."
+        : "School service unavailable. Check your connection and retry.",
+    );
+  }
+}
 export const api = async (path: string, body?: Row) => {
-  const r = await fetch(
+  const r = await schoolRequest(
     "/api/v1/" + path,
     body === undefined
       ? {}
@@ -20,8 +31,8 @@ export const api = async (path: string, body?: Row) => {
           body: JSON.stringify(body),
         },
   );
-  const data = await r.json().catch(() => null);
-  if (!r.ok) {
+  const data = await r.json().catch(() => undefined);
+  if (!r.ok || (data === undefined && r.status !== 204)) {
     throw Object.assign(
       new Error(data?.error || "Unable to reach the school"),
       { status: r.status },
@@ -30,7 +41,7 @@ export const api = async (path: string, body?: Row) => {
   return data;
 };
 export const adminApi = async (path: string, body?: Row, method = "POST") => {
-  const r = await fetch(
+  const r = await schoolRequest(
     "/api/admin/" + path,
     body === undefined
       ? {}
@@ -40,12 +51,11 @@ export const adminApi = async (path: string, body?: Row, method = "POST") => {
           body: JSON.stringify(body),
         },
   );
-  const data = await r.json().catch(() => null);
-  if (!r.ok) {
-    throw Object.assign(
-      new Error(data?.error || "Unable to load owner data"),
-      { status: r.status },
-    );
+  const data = await r.json().catch(() => undefined);
+  if (!r.ok || (data === undefined && r.status !== 204)) {
+    throw Object.assign(new Error(data?.error || "Unable to load owner data"), {
+      status: r.status,
+    });
   }
   return data;
 };
@@ -58,8 +68,18 @@ export const day = (s: string, long = false) =>
     ? new Date(s.slice(0, 10) + "T00:00:00+05:30").toLocaleDateString(
         "en-IN",
         long
-          ? { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }
-          : { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" },
+          ? {
+              timeZone: "Asia/Kolkata",
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            }
+          : {
+              timeZone: "Asia/Kolkata",
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            },
       )
     : "—";
 export const plus = (s: string, n: number) => {
@@ -93,7 +113,12 @@ export function useDesk() {
 export const Desk = createContext<{
   s: Row;
   me: Row;
-  post: (path: string, body?: Row, success?: string, method?: string) => Promise<any>;
+  post: (
+    path: string,
+    body?: Row,
+    success?: string,
+    method?: string,
+  ) => Promise<any>;
   busy: boolean;
   open: (kind: string, id?: number, extras?: Row) => void;
   close: () => void;

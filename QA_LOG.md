@@ -143,3 +143,22 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** (including new `apps/api/notifications.test.ts` verifying unauthenticated `401`, instructor notification on learner booking, 15-min pre-lesson reminder generation & deduplication, emergency breakdown alerting Office/Admin/Owner/Officer + upcoming booked learners, and score-published alerts visible to learner & parent).
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
 - Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.
+
+## Readiness regression from 6e2067b
+
+Node 24.24.0 on Windows. Nine Vitest suites passed, 69 tests. Production build passed. Chrome role workflows passed at 1440, 768 and 390. Five public tour sizes passed, including no WebGL and reduced motion. Built route sweep captured [114 views](verification/interior/after/checks.json) without reported issues. Axe found light-mode contrast defects. Rebuilt and repeated the six sampled screens with zero reported violations. Production Fastify startup, delayed-session retry and read-only judging database counts verified. Full npm audit reported zero known findings. See [initial failures, changes and exclusions](AUDIT.md).
+
+Reproduce from the project root with synthetic data and Node 24. Keep NODE_ENV unset for the standard suites. Use Chrome installed locally.
+
+```powershell
+npm.cmd test -- --maxWorkers=1 --testTimeout=30000 --hookTimeout=30000
+npm.cmd run build
+npm.cmd run e2e
+$env:TOUR_OUTPUT = "tmp/os/tour"
+npm.cmd run verify:tour
+$env:BUILT = "1"
+node --import tsx art/interior.mjs review
+node --import tsx art/access.mjs
+node --import tsx art/readiness.mjs
+npm.cmd audit
+```
