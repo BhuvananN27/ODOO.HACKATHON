@@ -45,6 +45,10 @@ export const dataOf = (e: FormEvent<HTMLFormElement>) => {
 };
 export const find = (rows: Row[] | undefined, id: number) =>
   rows?.find((r) => r.id === id);
+export function matches(search: string, ...fields: (string | undefined)[]) {
+  const clean = (value: string) => value.toLowerCase().replace(/[\s-]+/g, "");
+  return clean(fields.filter(Boolean).join("/")).includes(clean(search));
+}
 export function useDesk() {
   return useContext(Desk)!;
 }
@@ -87,10 +91,11 @@ export function Sheet({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!busy) close();
       }}
       aria-label={title}
     >
+      <div className="op-sheet-top">
       <div className="op-sheet-head">
         {back && (
           <button onClick={back} aria-label="Go back">
@@ -106,6 +111,7 @@ export function Sheet({
         </button>
       </div>
       {error && <Warning>{error}</Warning>}
+      </div>
       <div className="op-sheet">{children}</div>
     </dialog>
   );
@@ -189,11 +195,13 @@ export function LinkRow({
   onClick,
   sub,
   extra,
+  current,
 }: {
   children: ReactNode;
   onClick?: () => void;
   sub?: ReactNode;
   extra?: ReactNode;
+  current?: boolean;
 }) {
   const content = (
     <>
@@ -206,7 +214,7 @@ export function LinkRow({
     </>
   );
   return onClick ? (
-    <button className="op-item" onClick={onClick} type="button">
+    <button className="op-item" aria-current={current || undefined} onClick={onClick} type="button">
       {content}
     </button>
   ) : (

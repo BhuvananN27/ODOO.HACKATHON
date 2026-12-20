@@ -87,7 +87,10 @@ body:has(.op dialog[open]) {
   }
   button:disabled {
     opacity: 0.5;
+    cursor: not-allowed;
   }
+  button:not(:disabled):active { transform:translateY(1px); }
+  input:focus, textarea:focus, select:focus { border-color:var(--tone); }
   button:is(.op-hot, [aria-pressed="true"]) {
     background: var(--tone);
     border-color: var(--tone);
@@ -292,6 +295,8 @@ body:has(.op dialog[open]) {
     color: var(--low);
   }
   .op-tabs button[aria-pressed="true"] {
+    background: transparent;
+    border-color: transparent;
     color: var(--paper);
     border-radius: 0;
     border-bottom-color: var(--tone);
@@ -334,6 +339,8 @@ body:has(.op dialog[open]) {
   }
   .op-stat b {
     font-size: clamp(22px, 2vw, 32px);
+    font-family: var(--display);
+    letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
   .op-panel {
@@ -378,6 +385,14 @@ body:has(.op dialog[open]) {
   }
   .op-item svg {
     color: var(--tone);
+    transition:transform .18s var(--ease-out);
+  }
+  button.op-item:is(:hover,:focus-visible) svg { transform:translate(2px,-2px); }
+  button.op-item[aria-current] {
+    background: var(--in);
+    color:var(--tone);
+    box-shadow:inset 3px 0 var(--tone);
+    padding-inline:12px;
   }
   .op-log small {
     margin-bottom: 8px;
@@ -431,7 +446,15 @@ body:has(.op dialog[open]) {
   }
   .op-sheet-head {
     border-bottom: var(--line);
+    padding-block:20px;
   }
+  .op-sheet-top {
+    position:sticky;
+    top:0;
+    z-index:2;
+    background:var(--panel);
+  }
+  dialog {scroll-padding-block:110px 18px}
   .op-sheet-head h2 {
     margin: 4px 0 0;
   }
@@ -486,6 +509,9 @@ body:has(.op dialog[open]) {
     font: 13px var(--mono);
     padding: 6px;
   }
+  .op-period { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  .op-period .op-tabs { margin:0; }
+  .op-period small { font:12px var(--mono); }
   .op-ratings,
   .op-ratings div {
     display: flex;
@@ -502,7 +528,19 @@ body:has(.op dialog[open]) {
     max-height: 66dvh;
     border: var(--line);
     border-radius: 5px;
+    scroll-padding:48px 8px 8px 150px;
+    scrollbar-color: var(--edge) var(--bg);
   }
+  .op-board-tools {margin-bottom:12px;}
+  .op-board-tools p {font-size:14px; margin:0}
+  .op-board-tools button {font-size:14px; padding-inline:10px; font-weight:500;}
+  .op-board-tools div {display:flex; gap:6px}
+  .op-keys { display:flex; gap: 8px 20px; margin-top:14px; flex-wrap:wrap;}
+  .op-keys span { display:flex; gap:8px; align-items:center; color:var(--low); font-size:13px; }
+  .op-keys span:before {content:""; width:10px; height:10px; border-radius:2px; background:var(--tone)}
+  .op-keys span:nth-child(2):before {background:var(--signal)}
+  .op-keys span:nth-child(3):before {background:var(--blue-hour)}
+  .op-keys span:nth-child(4):before {background:var(--ember)}
   .op-line {
     width: 1822px;
     position: relative;
@@ -542,7 +580,19 @@ body:has(.op dialog[open]) {
     background: var(--panel);
     font-size: 14px;
     border-right: var(--line);
+    flex-direction:column;
+    align-items:start;
+    justify-content:center;
+    gap:2px;
   }
+  .op-line b small {color:var(--low); font-size:12px; font-weight:400; }
+  .op-line[data-blocked="true"] {
+    background:repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--ember) 10%, transparent) 7px 9px);
+  }
+  .op-line[data-blocked="true"] b {box-shadow:inset 3px 0 var(--ember)}
+  .op-line[data-blocked="true"] small {color:#ffac90}
+  .op-line .op-now {position:absolute; padding:0; inset-block:0; border-left:1px dashed var(--tone); width:1px; pointer-events:none}
+  .op-line .op-buffer {position:absolute; padding:0; inset-block:4px; background:repeating-linear-gradient(135deg,var(--blue-hour) 0 2px,transparent 2px 5px); opacity:.7; border-radius:4px 0 0 4px; }
   .op-line i {
     background: var(--in);
     position: absolute;
@@ -565,6 +615,9 @@ body:has(.op dialog[open]) {
   .op-line button[data-status="completed"] {
     background: var(--signal);
   }
+  .op-line button[data-status="absent"] {background:var(--low)}
+  .op-line button[draggable="true"] {cursor:grab}
+  .op-line button[draggable="true"]:active {cursor:grabbing}
   .op-line button:hover:not(:disabled) {
     background: var(--paper);
   }
@@ -680,9 +733,14 @@ body:has(.op dialog[open]) {
     padding: 24px 17px;
   }
   .op .op-header span {
-    max-width: 120px;
+    max-width: 135px;
     font-size: 11px;
   }
+  .op .op-period .op-tabs button {padding-inline:6px; font-size:14px}
+  .op .op-board-tools button {padding-inline:8px}
+  .op .op-sheet-head {padding-block:14px}
+  .op .op-sheet-head button {padding:8px;min-width:44px}
+  .op .op-main {scroll-margin-top:74px}
   .op .op-header {
     margin-bottom: 18px;
   }
@@ -731,7 +789,7 @@ body:has(.op dialog[open]) {
   .op main > :not(dialog),
   .op aside,
   .op header,
-  .op-sheet-head,
+  .op-sheet-top,
   .op .op-sheet > :not(.op-print) {
     display: none !important;
   }
@@ -776,4 +834,19 @@ body:has(.op dialog[open]) {
 }
 .op .op-toast {
   pointer-events: none;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.op .op-world {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.op .op-panel {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.op .op-garage button.op-danger:hover:not(:disabled) {
+  background: rgba(228, 87, 46, 0.14);
+  border-color: #ff7e57;
+}
+.op .op-stat b {
+  color: var(--paper);
 }

@@ -3,6 +3,7 @@ import { TriangleAlert, ArrowRight } from "lucide-react";
 import {
   Action,
   day,
+  matches,
   find,
   plus,
   words,
@@ -131,6 +132,8 @@ function Cost() {
 export function Garage() {
   const { s, post, go } = useDesk();
   const [id, set] = useState(7),
+    [search, query] = useState(""),
+    [needsAttention, filter] = useState(false),
     [view, mode] = useState("garage"),
     [tab, change] = useState("overview");
   const pick = (v: any) => {
@@ -156,6 +159,10 @@ export function Garage() {
       .filter((k) => r[k] <= plus(s.today, 30))
       .map(words)
       .join(" · ");
+  const rows = s.vehicles.filter((r: Row) =>
+    matches(search, r.name, r.plate, r.gearbox) &&
+    (!needsAttention || due(r) || r.status !== "operational")
+  );
   return (
     <div className="op-garage">
       <section>
@@ -202,17 +209,26 @@ export function Garage() {
             ))}
           </>
         ) : (
-          s.vehicles.map((r: Row) => (
+          <>
+          <div className="op-bar">
+            <input type="search" value={search} onChange={e=>query(e.target.value)}
+              aria-label="Find vehicle" placeholder="Name, plate or gearbox" />
+            <label><input type="checkbox" checked={needsAttention} onChange={e=>filter(e.target.checked)}/>Due or unavailable</label>
+          </div>
+          {!rows.length && <Empty>No vehicles match these filters.</Empty>}
+          {rows.map((r: Row) => (
             <LinkRow
               key={r.id}
+              current={r.id===id}
               onClick={() => pick(r.id)}
-              sub={r.plate + " · " + r.gearbox}
-              extra={words(r.status)}
+              sub={<>{r.plate + " · " + r.gearbox}{due(r) && <small className="op-alert">Due · {due(r)}</small>}</>}
+              extra={<span className={r.status==="operational" ? "" : "op-alert"}>{words(r.status)}</span>}
             >
               {r.name}
               {r.id === id ? " · Selected" : ""}
             </LinkRow>
-          ))
+          ))}
+          </>
         )}
       </section>
       <section className="op-panel" key={id}>
