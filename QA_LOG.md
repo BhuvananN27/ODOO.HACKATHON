@@ -138,3 +138,8 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** in `4.76s` (`2,360` modules, zero TS errors).
 - Playwright E2E (`1440` & `390`): **PASSED** — old banner removed (`oldBannerCount: 0`), emergency SOS icon button verified directly left of profile avatar (`sosLeftOfAvatar: true`), zero horizontal overflow, 3D map flip & flip back verified, instant one-click SOS alert sent without filling optional fields and verified visible on Alerts tab.
 - Visually inspected `light-home-1440.png`, `light-flipped-map-1440.png`, `sos-modal-1440.png`, and `light-home-390.png`.
+
+## 2026-12-20 Live Notification System & Permissions Verification
+- `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** (including new `apps/api/notifications.test.ts` verifying unauthenticated `401`, instructor notification on learner booking, 15-min pre-lesson reminder generation & deduplication, emergency breakdown alerting Office/Admin/Owner/Officer + upcoming booked learners, and score-published alerts visible to learner & parent).
+- `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
+- Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.

@@ -474,6 +474,32 @@ export function handleInstructorPost(
       `${prefix} · ${vehicle.name} (${vehicle.plate}) reported by ${instructorName}${slotMeta} · ${p.reason}${descriptionMeta}${locMeta}`.slice(0, 1200),
     );
 
+    // Notify every upcoming booked learner on this vehicle / linked lesson
+    const affectedLessons = s.lessons.filter(
+      (l) =>
+        l.status === "scheduled" &&
+        l.date >= c.today &&
+        (l.id === linkedLesson?.id || l.vehicleId === vehicle.id),
+    );
+    const notifiedLearnerIds = new Set<number>();
+    for (const affected of affectedLessons) {
+      if (notifiedLearnerIds.has(affected.learnerId)) continue;
+      notifiedLearnerIds.add(affected.learnerId);
+      const lrn = s.learners.find((x) => x.id === affected.learnerId);
+      if (!lrn) continue;
+      notify(
+        s,
+        c,
+        lrn.name,
+        `${prefix} · ${vehicle.name} (${vehicle.plate}) · Reason: ${p.reason} · Instructor: ${instructorName}${locMeta} · Your lesson on ${affected.date} ${affected.time} may be updated.`.slice(
+          0,
+          480,
+        ),
+        c.today,
+        affected.id,
+      );
+    }
+
     return {
       handled: true,
       result: {

@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
 import { courses, hash, add, type User, type RegistrationRequest } from "./data";
-import { report, view, office, staff, reminders } from "./views";
+import { report, view, office, staff, reminders, lessonReminders, notificationsFor } from "./views";
 import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
@@ -996,6 +996,23 @@ export async function createApp(path?: string, now = Date.now) {
       }
       if (route === "/availability")
         return availability(s, user, ms, req.query);
+      if (route === "/notifications") {
+        const hasDueSoon = s.lessons.some((l) => {
+          if (l.status !== "scheduled" || l.date !== c.today) return false;
+          const diffMin = (utc(l.date, l.time) - ms) / 60000;
+          return diffMin >= 0 && diffMin <= 15;
+        });
+        let latest = s;
+        if (hasDueSoon) {
+          school.change((state) => lessonReminders(state, c, ms));
+          latest = school.read();
+        }
+        return {
+          notifications: notificationsFor(latest, user, c),
+          today: c.today,
+          now: c.now,
+        };
+      }
       const instGet = handleInstructorGet(s, user, c, route, req.query);
       if (instGet !== null) return instGet;
       const offGet = handleOfficerGet(s, user, c, route, req.query);
