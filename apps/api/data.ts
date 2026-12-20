@@ -11,16 +11,51 @@ import {
   licence,
 } from "../../packages/shared/rules";
 
-export type Role = "admin" | "owner" | "instructor" | "learner" | "parent";
+export type Role =
+  | "admin"
+  | "owner"
+  | "officer"
+  | "instructor"
+  | "learner"
+  | "parent";
 export type User = {
   id: number;
   name: string;
   email: string;
   role: Role;
+  phone?: string;
+  createdAt?: string;
+  accountStatus?: "active" | "suspended";
+  officeName?: string;
   learnerId?: number;
   instructorId?: number;
+  approved?: boolean;
 };
-export type Account = User & { hash: string };
+export type Account = User & { hash: string; demo?: boolean };
+export type RegistrationRequest = {
+  id: number;
+  role: Exclude<Role, "admin">;
+  name: string;
+  email: string;
+  phone: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  status: "pending_verification" | "pending_approval" | "rejected" | "active";
+  details: Record<string, string | number | string[]>;
+  reviewedBy?: number;
+  reviewedAt?: string;
+  reviewNote?: string;
+};
+export type RegistrationInvite = {
+  id: number;
+  tokenHash: string;
+  role: "admin";
+  createdBy: number;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+};
 export type Learner = {
   id: number;
   name: string;
@@ -50,12 +85,15 @@ export type Enquiry = {
   status: string;
   date: string;
   learnerId?: number;
+  userId?: number;
   followUp?: string;
+  notes?: { date: string; time: string; actor: string; note: string }[];
 };
 export type Invoice = ReturnType<typeof bill> & {
   id: number;
   learnerId: number;
   date: string;
+  createdAt?: string;
   stream: string;
   paid: number;
   void?: boolean;
@@ -65,6 +103,7 @@ export type Fault = {
   vehicleId: number;
   reason: string;
   date: string;
+  reportedAt?: string;
   applied: boolean;
   items: Proposal[];
   original: string;
@@ -120,12 +159,56 @@ export const defaults = {
   ready: 80,
   payLate: true,
 };
+export type Incident = {
+  id: number;
+  vehicleId: number;
+  lessonId?: number;
+  instructorId: number;
+  type: "breakdown" | "safety" | "delay";
+  severity: "urgent" | "normal";
+  reason: string;
+  location: string;
+  date: string;
+  time: string;
+  status: "open" | "acknowledged";
+};
+export type LeaveRequest = {
+  id: number;
+  instructorId: number;
+  from: string;
+  to: string;
+  reason: string;
+  date: string;
+  status: "pending" | "approved" | "declined";
+  affectedLessonIds: number[];
+};
+export type InstructorLocation = {
+  instructorId: number;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+  sharing: boolean;
+};
 export type School = {
   config: typeof defaults;
   users: Account[];
+  registrationRequests: RegistrationRequest[];
+  registrationInvites: RegistrationInvite[];
+  institutionProfile?: {
+    name: string;
+    officeName: string;
+    address: string;
+    district: string;
+    state: string;
+    pinCode: string;
+    gstNumber?: string;
+    registrationNumber?: string;
+  };
   learners: Learner[];
   enquiries: Enquiry[];
   vehicles: Vehicle[];
+  vehicleAssignments: { id: number; vehicleId: number; instructorId: number; assignmentType: "primary" | "additional"; startDate: string; endDate?: string; assignedBy: number; createdAt: string; updatedAt: string }[];
+  vehicleHistory: { id: number; vehicleId: number; date: string; time: string; actorId: number; action: string; detail: string }[];
   lessons: Lesson[];
   instructors: Instructor[];
   leave: {
@@ -135,7 +218,16 @@ export type School = {
     to: string;
     reason: string;
   }[];
-  documents: { id: number; learnerId: number; kind: string; date: string }[];
+  documents: {
+    id: number;
+    learnerId: number;
+    kind: string;
+    date: string;
+    status?: "pending" | "verified" | "rejected";
+    reviewNote?: string;
+    reviewedBy?: string;
+    reviewedAt?: string;
+  }[];
   attempts: {
     id: number;
     learnerId: number;
@@ -164,6 +256,7 @@ export type School = {
     id: number;
     vehicleId: number;
     date: string;
+    recordedAt?: string;
     note: string;
     cost: number;
   }[];
@@ -171,6 +264,7 @@ export type School = {
     id: number;
     vehicleId: number;
     date: string;
+    recordedAt?: string;
     litres: number;
     cost: number;
   }[];
@@ -179,6 +273,7 @@ export type School = {
     vehicleId: number;
     date: string;
     time: string;
+    violationAt?: string;
     cost: number;
     driver: string;
   }[];
@@ -188,6 +283,7 @@ export type School = {
     invoiceId: number;
     learnerId: number;
     date: string;
+    paidAt?: string;
     amount: number;
     method: string;
   }[];
@@ -219,6 +315,9 @@ export type School = {
   }[];
   reviews: { id: number; learnerId: number; note: string; date: string }[];
   quizzes: { id: number; learnerId: number; correct: number[] }[];
+  incidents?: Incident[];
+  leaveRequests?: LeaveRequest[];
+  instructorLocations?: InstructorLocation[];
 };
 export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
   const row = { ...item, id: (a.at(-1)?.id ?? 0) + 1 } as T;
@@ -228,14 +327,17 @@ export function add<T extends { id: number }>(a: T[], item: Omit<T, "id">): T {
 export function hash(password: string, salt = randomBytes(16).toString("hex")) {
   return salt + ":" + scryptSync(password, salt, 64).toString("hex");
 }
-export function seed(today = clock().today): School {
-  const ago = (n: number) => days(today, -n);
-  const s: School = {
+export function emptySchool(): School {
+  return {
     config: { ...defaults },
     users: [],
+    registrationRequests: [],
+    registrationInvites: [],
     learners: [],
     enquiries: [],
     vehicles: [],
+    vehicleAssignments: [],
+    vehicleHistory: [],
     instructors: [],
     lessons: [],
     leave: [],
@@ -254,6 +356,42 @@ export function seed(today = clock().today): School {
     audit: [],
     reviews: [],
     quizzes: [],
+    incidents: [],
+    leaveRequests: [],
+  };
+}
+export function seed(today = clock().today): School {
+  const ago = (n: number) => days(today, -n);
+  const s: School = {
+    config: { ...defaults },
+    users: [],
+    registrationRequests: [],
+    registrationInvites: [],
+    learners: [],
+    enquiries: [],
+    vehicles: [],
+    vehicleAssignments: [],
+    vehicleHistory: [],
+    instructors: [],
+    lessons: [],
+    leave: [],
+    documents: [],
+    attempts: [],
+    tests: [],
+    usage: [],
+    services: [],
+    fuel: [],
+    fines: [],
+    invoices: [],
+    payments: [],
+    breakdowns: [],
+    shares: [],
+    outbox: [],
+    audit: [],
+    reviews: [],
+    quizzes: [],
+    incidents: [],
+    leaveRequests: [],
   };
   const names = [
     "Meera Kulkarni",
@@ -456,27 +594,19 @@ export function seed(today = clock().today): School {
     book([1, 2, 3, 4][i], 7, i + 1, ago(-1), at(420 + i * 75), false, i === 0);
   book(8, 1, 5, ago(-1), "07:00", false);
   book(9, 2, 4, ago(-1), "07:00", false);
-  for (const vehicleId of [3, 8])
-    add(s.fines, {
-      vehicleId,
-      date: ago(3),
-      time: "21:05",
-      cost: 500,
-      driver: "Unresolved",
-    });
   for (const [role, name] of Object.entries({
-    admin: "Neha Shah",
     owner: "Vijay Patil",
+    officer: "Pooja Deshmukh",
     learner: s.learners[0].name,
-    parent: "Anil Gokhale",
     instructor: names[0],
   }))
     add(s.users, {
       role: role as Role,
+      demo: true,
       name,
       email: role + "@firstgear.test",
       hash: hash("FirstGear!"),
-      learnerId: ["learner", "parent"].includes(role) ? 1 : undefined,
+      learnerId: role === "learner" ? 1 : undefined,
       instructorId: role === "instructor" ? 1 : undefined,
     });
   return s;

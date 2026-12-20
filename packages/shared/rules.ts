@@ -18,14 +18,25 @@ export type Lesson = {
 export type Vehicle = {
   id: number;
   name: string;
-  type: "car" | "scooter";
+  type: "car" | "scooter" | "other";
   plate: string;
   gearbox: string;
   rc: string;
   puc: string;
   insurance: string;
-  service: string;
+  lastService?: string;
+  service?: string;
   status: "operational" | "broken_down" | "retired" | "in_garage";
+  make?: string;
+  model?: string;
+  fuelType?: "Petrol" | "Diesel" | "Electric" | "Hybrid";
+  colour?: string;
+  modelYear?: number;
+  odometer?: number;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  active?: boolean;
 };
 export type Instructor = {
   id: number;
@@ -34,6 +45,8 @@ export type Instructor = {
   start: string;
   end: string;
   rate: number;
+  phone?: string;
+  active?: boolean;
 };
 export type Calendar = {
   vehicles: Vehicle[];
@@ -50,19 +63,52 @@ export type Calendar = {
   config: { buffer: number };
 };
 export type Clock = { today: string; now: string };
+export const SCHOOL_TIME_ZONE = "Asia/Kolkata";
+const istParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: SCHOOL_TIME_ZONE,
+  calendar: "gregory",
+  numberingSystem: "latn",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 export const clock = (ms = Date.now()): Clock => {
-  const iso = new Date(ms + 330 * 60000).toISOString();
-  return { today: iso.slice(0, 10), now: iso.slice(11, 16) };
+  const values = Object.fromEntries(
+    istParts.formatToParts(new Date(ms)).map(({ type, value }) => [type, value]),
+  );
+  return {
+    today: `${values.year}-${values.month}-${values.day}`,
+    now: `${values.hour}:${values.minute}`,
+  };
 };
 export function days(date: string, n: number) {
-  return new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + n);
+  return value.toISOString().slice(0, 10);
+}
+export function calendarDaysBetween(from: string, to: string) {
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
+  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  return (Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) / 86400000;
+}
+export type DeadlineStatus = "expired" | "due_soon" | "valid" | "missing";
+export function deadlineStatus(date: string | undefined, today: string, warningDays = 30): DeadlineStatus {
+  if (!date) return "missing";
+  const remaining = calendarDaysBetween(today, date);
+  if (remaining < 0) return "expired";
+  return remaining <= warningDays ? "due_soon" : "valid";
 }
 export function licence(issued: string) {
-  const d = new Date(issued);
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + 7, 0);
-  d.setUTCDate(Math.min(day, d.getUTCDate()));
-  return { earliest: days(issued, 30), expires: d.toISOString().slice(0, 10) };
+  const [year, month, day] = issued.split("-").map(Number);
+  const expiryMonth = month - 1 + 6;
+  const lastDay = new Date(Date.UTC(year, expiryMonth + 1, 0)).getUTCDate();
+  const expires = new Date(Date.UTC(year, expiryMonth, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+  return { earliest: days(issued, 30), expires };
 }
 export const minute = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3);
 export const at = (mins: number) =>

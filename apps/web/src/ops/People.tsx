@@ -3,7 +3,6 @@ import {
   Action,
   day,
   find,
-  matches,
   plus,
   words,
   useDesk,
@@ -17,7 +16,7 @@ import {
   Stat,
   type Row,
 } from "./elements";
-import { LessonRow, isStaff } from "./Schedule";
+import { LessonRow, isOffice } from "./Schedule";
 export function Leads() {
   const { s, open } = useDesk(),
     [search, set] = useState(""),
@@ -44,7 +43,7 @@ export function Leads() {
             .filter(
               (e: Row) =>
                 e.status === stage &&
-                matches(search,e.name,e.phone),
+                (e.name + e.phone).toLowerCase().includes(search.toLowerCase()),
             )
             .sort((a: Row, b: Row) => b.id - a.id);
           return (
@@ -52,7 +51,6 @@ export function Leads() {
               <h3>
                 {stage} · {list.length}
               </h3>
-              {!list.length && <Empty>{search ? "No matches." : "No enquiries yet."}</Empty>}
               {list.map((e: Row) => (
                 <LinkRow
                   key={e.id}
@@ -224,6 +222,22 @@ export function Intake() {
           )}
           {!["Closed", "Enrolled"].includes(r.status) && (
             <>
+              {r.userId && (
+                <Action
+                  click={async () => {
+                    if (
+                      await post(
+                        "enquiries/" + r.id + "/approve",
+                        {},
+                        "Enquiry confirmed & login approved",
+                      )
+                    )
+                      close();
+                  }}
+                >
+                  Confirm & approve login
+                </Action>
+              )}
               <form
                 onSubmit={async (e) => {
                   const d = dataOf(e);
@@ -335,12 +349,16 @@ export function People({ licences = false }: { licences?: boolean }) {
     [f, filter] = useState("all");
   const rows = s.learners.filter(
     (p: Row) =>
-        matches(q,p.name,p.phone,p.ll) &&
+      [p.name, p.phone, p.ll]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase()) &&
       (f === "all" ||
         (f === "ready" && p.ready) ||
         (f === "due soon" && due(p, s)) ||
-        (f === "upcoming" && p.llTest >= s.today)),
-    ).sort((a:Row,b:Row)=>f==="due soon" ? a.expires.localeCompare(b.expires) : f==="upcoming" ? a.llTest.localeCompare(b.llTest) : 0);
+        (f === "upcoming" && Boolean(p.llTest && p.llTest >= s.today))),
+  );
   return (
     <>
       <div className="op-bar">
@@ -405,7 +423,6 @@ function Road({ p }: { p: Row }) {
       "Passed",
     ].indexOf(p.stage);
   const x = [22, 50, 105, 160, 206, 229, 264, 304, 328, 382][i] || 22;
-  const daysLeft = Math.max(0,(Date.parse(p.expires) - Date.parse(s.today))/86400000);
   return (
     <div className="op-road">
       <svg
@@ -414,65 +431,41 @@ function Road({ p }: { p: Row }) {
         aria-label={"Licence progress · " + p.stage}
       >
         <defs>
-          <linearGradient id={id} x2="0" y2="1">
-            <stop stopColor="#223149" />
-            <stop offset=".46" stopColor="#8a7785" />
-            <stop offset="1" stopColor="#ffb567" />
+          <linearGradient id={id}>
+            <stop stopColor="#F5A524" />
+            <stop offset="1" stopColor="#ffc983" />
           </linearGradient>
-          <radialGradient id={id+"-sun"}>
-            <stop stopColor="#ffd38f"/>
-            <stop offset="1" stopColor="#ffb26c" stopOpacity="0"/>
-          </radialGradient>
         </defs>
-        <rect width="400" height="68" rx="5" fill={"url(#"+id+")"}/>
-        <circle cx="339" cy="42" r="68" fill={"url(#"+id+"-sun)"}/>
-        <circle cx="339" cy="42" r="19" fill="#ffdf9a"/>
-        <path d="M0 40 34 32 53 30 95 40 122 24 153 24 184 37 220 33 256 24 302 44 364 47 400 29V71H0Z" fill="#5f5666"/>
+        <circle cx="342" cy="49" r="34" fill={"url(#" + id + ")"} />
         <path
-          d="M0 51 54 37 95 49 153 30 202 46 256 32 332 59 400 38V96H0Z"
-          fill="#353849"
+          d="M0 66L56 20 95 49 153 5 202 46 256 16 332 67 400 27V96H0Z"
+          fill="#343941"
         />
-        {[0,8,20,32,48,64,96,107,121,144,160,184,238,252,285,300,347,360,377,390].map((offset,j)=>(
-          <g key={offset} transform={`translate(${offset} ${39 + 13*Math.sin(j*4)})`}>
-            <path d="M0 39V4H4V1H8V4H12V39" fill="#1d2430"/>
-            <path d="M2 8h2m2 0h2m0 5h2m-8 4h2" stroke={j%3?"#f8c988":"#586078"} strokeWidth="1.5" />
-          </g>
-        ))}
         <path
-          d="M0 56 73 49 160 61 238 50 288 60 400 51V96H0Z"
+          d="M0 63L73 40 160 66 238 44 288 65 399 51V96H0Z"
           fill="#111317"
         />
-        {[48,184,350].map(n=><g key={n} transform={`translate(${n} 62)`}>
-          <path d="M0 0V-27H8" stroke="#111317" strokeWidth="1.5" fill="none"/>
-          <path d="M5-26H9" stroke="#ffdb93" strokeWidth="1.6"/>
-        </g>)}
-        <path d="M0 69H400" stroke="#535865" />
-        <path d="M0 81H400" stroke="#888" strokeDasharray="8 6" />
-        <path d={"M0 81H" + x} stroke="#F5A524" strokeWidth="2" />
-        {[22,105,206,264,328,382].map(n=><circle key={n} cx={n} cy="81" r={n===x?3:2} fill={x>=n?"#F5A524":"#aaa"}/>)}
-        <g transform={"translate(" + x + " 62)"}>
+        <path d="M0 77H400" stroke="#777" strokeDasharray="8 6" />
+        <path d={"M0 77H" + x} stroke="#F5A524" strokeWidth="2" />
+        <g transform={"translate(" + x + " 61)"}>
           <path fill="#F5A524" d="M-16 3V-4L-12-5L-7-12H5L11-6L16-3V3Z" />
-          <path fill="#343941" d="M-10-5L-6-10H-2V-5ZM0-10H4L9-5H0Z" />
-          <path d="M-16-2H-13" stroke="#ff6442" strokeWidth="2"/>
-          <path d="M13-2H16" stroke="#fff5d7" strokeWidth="2"/>
-          <path d="M-4-12V-15H2V-12" fill="#fff5d7"/>
-          <circle cx="-9" cy="3" r="4" fill="#ccc" stroke="#08090b" strokeWidth="2.5"/>
-          <circle cx="10" cy="3" r="4" fill="#ccc" stroke="#08090b" strokeWidth="2.5"/>
+          <path fill="#343941" d="M-10-5L-6-10H4L9-5Z" />
+          <circle cx="-9" cy="3" r="4" />
+          <circle cx="10" cy="3" r="4" />
         </g>
       </svg>
       {p.expires && p.issued && p.stage !== "Passed" && (
         <progress
           aria-label="Learner licence days left"
-          value={daysLeft}
-          max={(Date.parse(p.expires) - Date.parse(p.issued))/86400000}
-          aria-valuetext={daysLeft+" days left"}
+          value={Math.max(0, Date.parse(p.expires) - Date.parse(s.today))}
+          max={Date.parse(p.expires) - Date.parse(p.issued)}
         />
       )}
       <div className="op-bar">
         <strong>{p.stage}</strong>
-        {p.expires && p.stage!=="Passed" && (
+        {p.expires && (
           <span className={due(p, s) ? "op-alert" : ""}>
-            {daysLeft ? `${daysLeft} ${daysLeft===1?"day":"days"} left · ` : "LL expired · "}{day(p.expires, true)}
+            LL expires {day(p.expires, true)}
           </span>
         )}
       </div>
@@ -553,15 +546,18 @@ export function Home() {
 export function Person() {
   const { s, me, modal, open, post } = useDesk(),
     p = find(s.learners, modal!.id)!,
-    staff = isStaff(me);
+    staff = isOffice(me);
   const tabs =
     me.role === "instructor"
       ? ["progress"]
-      : me.role === "parent"
-        ? ["progress", "licence", "bills"]
-        : ["progress", "licence", "documents", "bills"];
+      : me.role === "officer"
+        ? ["progress", "licence", "documents"]
+        : me.role === "parent"
+          ? ["progress", "licence", "bills"]
+          : ["progress", "licence", "documents", "bills"];
   const [tab, set] = useState<string>(modal!.tab || "progress"),
-    [sig, save] = useState("");
+    [sig, save] = useState(""),
+    [fileErr, setFileErr] = useState("");
   const linked = (k: string): Row[] =>
     s[k]
       .filter((l: Row) => l.learnerId === p.id)
@@ -651,8 +647,11 @@ export function Person() {
               const el = e.currentTarget,
                 d = dataOf(e),
                 reader = new FileReader();
-              if (d.data.size > 3145728)
-                return alert("The file is larger than 3 MB");
+              setFileErr("");
+              if (d.data.size > 3145728) {
+                setFileErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
+                return;
+              }
               reader.onload = () => {
                 void upload(d.kind, String(reader.result));
                 el.reset();
@@ -660,6 +659,7 @@ export function Person() {
               reader.readAsDataURL(d.data);
             }}
           >
+            {fileErr && <Warning>{fileErr}</Warning>}
             <label>
               Proof
               <select name="kind">

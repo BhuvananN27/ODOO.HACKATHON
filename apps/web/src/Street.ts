@@ -3,8 +3,10 @@ import { Kit, ink, cream, yellow, metal, rubber } from './Set'
 const paving = ['#c8bdb0', '#c2b6a6', '#b7ad9f', '#cabdad']
 const foliage = ['#637d3f', '#4a683c', '#7c9040', '#8fa04b', '#3f5a38']
 
+type StreetKit = Pick<Kit, 'box' | 'detail' | 'leaves' | 'rod' | 'light'>
+
 // The short approach to each building gets the most detailed street furniture.
-export function forecourts(k: Kit) {
+export function forecourts(k: StreetKit) {
   const b = k.box,
     d = k.detail
 
@@ -153,7 +155,7 @@ export function forecourts(k: Kit) {
   }
 }
 
-export function roadFinish(k: Kit) {
+export function roadFinish(k: StreetKit) {
   const d = k.detail,
     b = k.box
   // Gutter seams, flush storm drains and reflective yellow road-edge cat-eyes.

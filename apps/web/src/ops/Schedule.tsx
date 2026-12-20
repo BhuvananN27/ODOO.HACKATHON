@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { choices, valid, type Calendar, type Vehicle, type Preference } from "../../../../packages/shared/rules";
+import { useState } from "react";
+import { utc } from "../../../../packages/shared/rules";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronRight, ChevronLeft } from "lucide-react";
 import {
@@ -26,6 +26,8 @@ const booked = (l: Row) => !["late", "cancelled"].includes(l.status);
 const sortLessons = (a: Row, b: Row) =>
   (a.date + a.time).localeCompare(b.date + b.time);
 export const isStaff = (me: Row) => ["admin", "owner"].includes(me.role);
+export const isOffice = (me: Row) =>
+  ["admin", "owner", "officer"].includes(me.role);
 function DateStrip({
   date,
   set,
@@ -98,10 +100,7 @@ export function LessonRow({ l }: { l: Row }) {
 }
 export function Schedule() {
   const { s, me, open } = useDesk();
-  const board = useRef<HTMLDivElement>(null);
-  const jump = (hour:number) => board.current?.scrollTo({left:(hour-6)*120,
-    behavior:matchMedia("(prefers-reduced-motion:reduce)").matches ? "instant" : "smooth"});
-  const staff = isStaff(me),
+  const staff = isOffice(me),
     [date, set] = useState(s.today as string),
     [tab, setTab] = useState(
       staff && !matchMedia("(max-width:600px)").matches
@@ -109,6 +108,7 @@ export function Schedule() {
         : "agenda",
     ),
     [drag, setDrag] = useState(0);
+  const [query, search] = useState("");
   const daily = s.lessons
     .filter(
       (l: Row) =>
@@ -119,11 +119,22 @@ export function Schedule() {
   const upcoming = s.lessons
     .filter((l: Row) => l.status === "scheduled" && l.date !== date)
     .sort(sortLessons);
+  const needle = query.trim().toLowerCase();
+  const matches = (l: Row) =>
+    !needle ||
+    [
+      find(s.learners, l.learnerId)?.name,
+      find(s.instructors, l.instructorId)?.name,
+      find(s.vehicles, l.vehicleId)?.name,
+      l.time,
+      l.kind,
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  const visible = daily.filter(matches);
+  const scheduled = daily.filter((l: Row) => l.status === "scheduled");
   const field = tab === "instructors" ? "instructorId" : "vehicleId";
-  const now = date === s.today && s.now >= "06:00" && s.now < "20:00";
-  const blocked = (r: Row) => tab === "instructors"
-    ? s.leave.some((a:Row)=> a.instructorId===r.id && a.from<=date && date<=a.to) ? "On leave" : ""
-    : valid(r as Vehicle,date) ? "" : r.status === "operational" ? "Papers expired" : words(r.status);
   return (
     <>
       <div className="op-bar">
@@ -149,21 +160,58 @@ export function Schedule() {
       </div>
       <DateStrip date={date} set={set} />
       {staff && (
-        <Tabs
-          list={["instructors", "vehicles", "agenda"]}
-          value={tab}
-          set={setTab}
-        />
+        <div className="op-dispatch">
+          <div>
+            <span>Scheduled</span>
+            <b>{scheduled.length}</b>
+          </div>
+          <div>
+            <span>Completed</span>
+            <b>{daily.filter((l: Row) => l.status === "completed").length}</b>
+          </div>
+          <div>
+            <span>Pick-ups</span>
+            <b>{scheduled.filter((l: Row) => l.pickup).length}</b>
+          </div>
+          <div>
+            <span>Vehicles in use</span>
+            <b>
+              {new Set(daily.filter(booked).map((l: Row) => l.vehicleId)).size}
+            </b>
+          </div>
+        </div>
+      )}
+      {staff && (
+        <div className="op-bar">
+          <Tabs
+            list={["instructors", "vehicles", "agenda"]}
+            value={tab}
+            set={setTab}
+          />
+          <input
+            aria-label="Filter day board"
+            type="search"
+            placeholder="Learner, instructor, vehicle or time"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
       )}
       {tab === "agenda" ? (
         <>
           <h3>
-            {day(date, true)} · {daily.length}
+            {day(date, true)} · {visible.length}
           </h3>
-          {daily.map((l: Row) => (
+          {visible.map((l: Row) => (
             <LessonRow key={l.id} l={l} />
           ))}
-          {!daily.length && <Empty>No lessons on this day.</Empty>}
+          {!visible.length && (
+            <Empty>
+              {needle
+                ? "No lessons match this filter."
+                : "No lessons on this day."}
+            </Empty>
+          )}
           {!staff && upcoming.length > 0 && (
             <>
               <h3>Other scheduled lessons</h3>
@@ -175,27 +223,20 @@ export function Schedule() {
         </>
       ) : (
         <>
-          <div className="op-bar op-board-tools">
-            <p>{daily.filter(booked).length} lessons · Select to view or move. Drag to check a new time.</p>
-            <div role="group" aria-label="Jump to time">
-              <button onClick={()=>jump(6)}>Morning</button>
-              {now && <button onClick={()=>jump(mins(s.now)/60-1)}>Now · {s.now}</button>}
-              <button onClick={()=>jump(14)}>Afternoon</button>
-            </div>
-          </div>
-          <div className="op-board" tabIndex={0} ref={board} aria-label="Lesson timetable" role="region">
+          <p>
+            {visible.filter(booked).length} lessons · Select a lesson to view or
+            move it. Drag to check a new time.
+          </p>
+          <div className="op-board" tabIndex={0}>
             <div className="op-line">
               <b>{words(tab)}</b>
               {Array.from({ length: 14 }, (_, i) => (
                 <span key={i}>{clock(i * 60 + 360)}</span>
               ))}
             </div>
-            {s[tab].map((r: Row) => {
-              const reason = blocked(r);
-              return (
+            {s[tab].map((r: Row) => (
               <div
                 className="op-line"
-                data-blocked={!!reason}
                 key={r.id}
                 onDragOver={(e) => {
                   if (drag) e.preventDefault();
@@ -223,11 +264,15 @@ export function Schedule() {
                   setDrag(0);
                 }}
               >
-                <b>{r.name}
-                  <small>{reason || (r.start ? r.start + " – " + r.end : r.gearbox)}</small>
+                <b>
+                  {r.name}
+                  {r.start && (
+                    <small>
+                      {r.start} – {r.end}
+                    </small>
+                  )}
                 </b>
-                {now && <span className="op-now" style={{left:142+2*(mins(s.now)-360)}}/>}
-                {r.start && !reason && (
+                {r.start && (
                   <i
                     style={{
                       left: 142 + 2 * (mins(r.start) - 360),
@@ -235,15 +280,11 @@ export function Schedule() {
                     }}
                   />
                 )}
-                {daily
+                {visible
                   .filter((l: Row) => l[field] === r.id && booked(l))
                   .map((l: Row) => (
-                    <div key={l.id}>
-                    {l.pickup && s.config.buffer>0 && <span className="op-buffer"
-                      title={"Pick-up · " + s.config.buffer + " min"}
-                      style={{left:142 + 2*(mins(l.time)-360-s.config.buffer),width:s.config.buffer*2}} />}
                     <button
-                      aria-label={[l.time,find(s.learners,l.learnerId)?.name,words(l.status),l.pickup && "Home pick-up"].filter(Boolean).join(" · ")}
+                      key={l.id}
                       data-status={l.status}
                       draggable={l.status === "scheduled" && l.kind !== "test"}
                       onDragStart={(e) => {
@@ -264,13 +305,9 @@ export function Schedule() {
                       {l.time}
                       <small>{find(s.learners, l.learnerId)?.name}</small>
                     </button>
-                    </div>
                   ))}
               </div>
-            )})}
-          </div>
-          <div className="op-keys">
-            <span>Scheduled</span><span>Completed</span><span>Pick-up buffer</span><span>Unavailable</span>
+            ))}
           </div>
         </>
       )}
@@ -286,8 +323,7 @@ export function Booking() {
   const [date, set] = useState<string>(m!.date || l?.date || s.today),
     [time, pick] = useState<string>(m!.time || l?.time || ""),
     [pickup, toggle] = useState(!!l?.pickup),
-    [woman, pref] = useState<Preference>(l?.woman || "any"),
-    [period, setPeriod] = useState("all"),
+    [woman, pref] = useState<string>(l?.woman || "any"),
     [extra, add] = useState(!!m!.extra),
     [manual, edit] = useState<Row>({});
   const p = find(s.learners, id),
@@ -324,16 +360,6 @@ export function Booking() {
         : !p.remaining || extra
           ? "extra"
           : "course");
-  const minutes = l?.minutes || (kind === "trial" ? s.config.trial : course?.minutes);
-  // Preview manual assignments with the same constraints as the API. The server rechecks on save.
-  const pairs = slot && isStaff(me)
-    ? choices(s as Calendar, {
-        id:l?.id || 0, learnerId:id, date, time, minutes, woman, pickup, kind,
-        status:"scheduled", instructorId, vehicleId,
-      },course!.type,time,new Set([l?.id || 0]),[])
-    : [];
-  const compatible = !isStaff(me) || pairs.some(({lesson})=>lesson.vehicleId===vehicleId && lesson.instructorId===instructorId);
-  const times = q.data?.filter((t:Row)=>period==="all" || (period==="morning" ? t.time<"12:00":t.time>="12:00"));
   return (
     <Sheet title={l ? "Move lesson" : "Book lesson"} sub="Schedule / IST">
       <div className="op-stack">
@@ -347,8 +373,6 @@ export function Booking() {
               onChange={(e) => {
                 choose(+e.target.value);
                 pick("");
-                add(false);
-                setPeriod("all");
                 edit({});
               }}
             >
@@ -365,7 +389,8 @@ export function Booking() {
           <>
             <p>
               {course?.name} ·{" "}
-              {minutes}{" "}
+              {l?.minutes ||
+                (kind === "trial" ? s.config.trial : course?.minutes)}{" "}
               min · {words(kind)}{" "}
               {kind === "extra"
                 ? rupee(s.config.extra)
@@ -403,7 +428,7 @@ export function Booking() {
                 <select
                   value={woman}
                   onChange={(e) => {
-                    pref(e.target.value as Preference);
+                    pref(e.target.value);
                     edit({});
                   }}
                 >
@@ -433,24 +458,15 @@ export function Booking() {
               }}
               min={s.today}
             />
-            <div className="op-period">
-              <Tabs list={["all","morning","afternoon"]} value={period} set={(value)=>{
-                setPeriod(value);
-                if(value!=="all" && time && (value==="morning") !== (time<"12:00")) pick("");
-              }}/>
-              <small role="status">{q.isFetching ? "Checking…" : q.data && `${times.length} free`}</small>
-            </div>
             {q.isError ? (
               <Warning>{q.error.message}</Warning>
             ) : q.isFetching ? (
               <p>Checking availability…</p>
             ) : !q.data?.length ? (
               <Empty>No free slots for these preferences.</Empty>
-            ) : !times.length ? (
-              <button onClick={()=>setPeriod("all")}>No {period} slots · Show all times</button>
             ) : (
-              <div className="op-times" key={period}>
-                {times.map((t: Row) => (
+              <div className="op-times">
+                {q.data.map((t: Row) => (
                   <button
                     aria-pressed={time === t.time}
                     key={t.time}
@@ -467,13 +483,12 @@ export function Booking() {
             {time && !q.isFetching && !slot && (
               <Warning>{time} unavailable. Choose another time.</Warning>
             )}
-            {slot && !q.isFetching && !q.isError && (
+            {slot && (
               <>
                 <h3>
-                  {day(date)} · {time} – {clock(mins(time)+minutes)}
+                  {day(date)} · {time}
                 </h3>
-                {pickup && p.address && <small>Pick-up from {clock(mins(time)-s.config.buffer)} · {p.address}</small>}
-                {isStaff(me) ? (
+                {isOffice(me) ? (
                   <div className="op-pair">
                     {["instructors", "vehicles"].map((k, i) => {
                       const f = i ? "vehicleId" : "instructorId";
@@ -486,13 +501,11 @@ export function Booking() {
                               edit({ ...manual, [f]: +e.target.value })
                             }
                           >
-                            {s[k].map((r: Row) => {
-                              const free=pairs.some(({lesson})=>lesson[f]===r.id);
-                              if(!free && r.id!==choice(f)) return null;
-                              return <option key={r.id} value={r.id} disabled={!free}>
-                                {r.name}{!free ? " · Unavailable" : i ? " · " + r.gearbox : ""}
+                            {s[k].map((r: Row) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
                               </option>
-                            })}
+                            ))}
                           </select>
                         </label>
                       );
@@ -504,9 +517,11 @@ export function Booking() {
                     {find(s.vehicles, vehicleId)?.name}
                   </p>
                 )}
-                {!compatible && <Warning>This pairing is unavailable. Choose another instructor or vehicle.</Warning>}
+                {(slot.instructorId !== instructorId ||
+                  slot.vehicleId !== vehicleId) && (
+                  <p>Manual selection will be checked when you confirm.</p>
+                )}
                 <Action
-                  disabled={!compatible || (pickup && !p.address)}
                   click={async () => {
                     if (
                       await post(
@@ -521,7 +536,7 @@ export function Booking() {
                           instructorId,
                           extra: l ? undefined : extra,
                         },
-                        (l ? "Lesson moved" : "Lesson booked") + " · " + day(date) + " · " + time,
+                        l ? "Lesson moved" : "Lesson booked",
                       )
                     )
                       close();
@@ -544,10 +559,7 @@ export function Lesson() {
     p = find(s.learners, l.learnerId)!;
   const [scores, rate] = useState<Record<string, number>>({}),
     [cancel, ask] = useState(false);
-  const delta =
-    (Date.parse(l.date + "T" + l.time + "Z") -
-      Date.parse(s.today + "T" + s.now + "Z")) /
-    60000;
+  const delta = (utc(l.date, l.time) - utc(s.today, s.now)) / 60000;
   const canEdit =
     l.kind !== "test" && l.status === "scheduled" && me.role !== "parent";
   const skills = s.skills.filter(
@@ -660,47 +672,50 @@ export function Lesson() {
 }
 export function Staff() {
   const { s, post } = useDesk(),
-    [id, set] = useState<number>(s.instructors[0]?.id);
-  const i = find(s.instructors, id)!;
+    [id, set] = useState<number>(s.instructors[0]?.id ?? 0);
+  const i = find(s.instructors, id) ?? s.instructors[0];
   return (
     <div className="op-columns">
       <section>
-        {s.instructors.map((r: Row) => (
-          <LinkRow
-            key={r.id}
-            current={r.id===id}
-            onClick={() => {
-              set(r.id);
-              if(matchMedia("(max-width:800px)").matches) requestAnimationFrame(()=>
-                document.querySelector(".op-columns .op-panel")?.scrollIntoView({block:"start"}));
-            }}
-            sub={r.start + " – " + r.end}
-            extra={rupee(r.rate) + "/h"}
-          >
-            {r.name}
-          </LinkRow>
-        ))}
-      </section>
-      <section className="op-panel" key={id}>
-        <h2>{i.name}</h2>
+        <h3>Add instructor</h3>
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
+            const form = e.currentTarget;
             const d = dataOf(e);
-            void post(
-              "instructors/" + id,
-              { ...d, rate: +d.rate },
-              "Shift saved",
+            const res = await post(
+              "instructors",
+              {
+                name: d.name,
+                woman: !!d.woman,
+                start: d.start,
+                end: d.end,
+                rate: +d.rate,
+              },
+              "Instructor added",
             );
+            if (res?.id) {
+              set(res.id);
+              form.reset();
+            }
           }}
         >
+          <label>
+            Full name
+            <input name="name" required minLength={2} maxLength={80} />
+          </label>
           <div className="op-pair">
             <label>
-              Start
-              <input type="time" name="start" defaultValue={i.start} required />
+              Shift start
+              <input
+                type="time"
+                name="start"
+                defaultValue="06:00"
+                required
+              />
             </label>
             <label>
-              End
-              <input type="time" name="end" defaultValue={i.end} required />
+              Shift end
+              <input type="time" name="end" defaultValue="13:00" required />
             </label>
           </div>
           <label>
@@ -708,45 +723,109 @@ export function Staff() {
             <input
               type="number"
               name="rate"
-              defaultValue={i.rate}
-              required
+              defaultValue="200"
               min="0"
+              required
             />
           </label>
-          <Action>Save shift</Action>
-        </form>
-        <h3>Leave</h3>
-        {s.leave
-          .filter((r: Row) => r.instructorId === id)
-          .map((r: Row) => (
-            <p key={r.id}>
-              {day(r.from)} – {day(r.to)} · {r.reason}
-            </p>
-          ))}
-        <form
-          onSubmit={(e) =>
-            void post(
-              "leave",
-              { ...dataOf(e), instructorId: id },
-              "Leave recorded",
-            )
-          }
-        >
-          <div className="op-pair">
-            {["from", "to"].map((k) => (
-              <label key={k}>
-                {words(k)}
-                <input type="date" name={k} min={s.today} required />
-              </label>
-            ))}
-          </div>
           <label>
-            Reason
-            <input name="reason" required />
+            <input type="checkbox" name="woman" />
+            Woman instructor
           </label>
-          <Action>Record leave</Action>
+          <Action>Add instructor</Action>
         </form>
+        <h3>Instructors ({s.instructors.length})</h3>
+        {!s.instructors.length && (
+          <Empty>No instructors added yet. Create your first one above.</Empty>
+        )}
+        {s.instructors.map((r: Row) => (
+          <LinkRow
+            key={r.id}
+            onClick={() => set(r.id)}
+            sub={r.start + " – " + r.end}
+            extra={rupee(r.rate) + "/h"}
+          >
+            {r.name}
+          </LinkRow>
+        ))}
       </section>
+      {i ? (
+        <section className="op-panel" key={i.id}>
+          <h2>{i.name}</h2>
+          <form
+            onSubmit={(e) => {
+              const d = dataOf(e);
+              void post(
+                "instructors/" + i.id,
+                { ...d, rate: +d.rate },
+                "Shift saved",
+              );
+            }}
+          >
+            <div className="op-pair">
+              <label>
+                Start
+                <input
+                  type="time"
+                  name="start"
+                  defaultValue={i.start}
+                  required
+                />
+              </label>
+              <label>
+                End
+                <input type="time" name="end" defaultValue={i.end} required />
+              </label>
+            </div>
+            <label>
+              Rate per hour (₹)
+              <input
+                type="number"
+                name="rate"
+                defaultValue={i.rate}
+                required
+                min="0"
+              />
+            </label>
+            <Action>Save shift</Action>
+          </form>
+          <h3>Leave</h3>
+          {s.leave
+            .filter((r: Row) => r.instructorId === i.id)
+            .map((r: Row) => (
+              <p key={r.id}>
+                {day(r.from)} – {day(r.to)} · {r.reason}
+              </p>
+            ))}
+          <form
+            onSubmit={(e) =>
+              void post(
+                "leave",
+                { ...dataOf(e), instructorId: i.id },
+                "Leave recorded",
+              )
+            }
+          >
+            <div className="op-pair">
+              {["from", "to"].map((k) => (
+                <label key={k}>
+                  {words(k)}
+                  <input type="date" name={k} min={s.today} required />
+                </label>
+              ))}
+            </div>
+            <label>
+              Reason
+              <input name="reason" required />
+            </label>
+            <Action>Record leave</Action>
+          </form>
+        </section>
+      ) : (
+        <section className="op-panel">
+          <Empty>Select or add an instructor to edit shifts and leave.</Empty>
+        </section>
+      )}
     </div>
   );
 }

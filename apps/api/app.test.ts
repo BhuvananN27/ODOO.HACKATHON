@@ -1,3 +1,4 @@
+import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
 import { utc, days } from "../../packages/shared/rules";
@@ -33,9 +34,9 @@ async function login(role: string) {
 }
 beforeAll(async () => {
   api = await createApp(":memory:", () => ms);
-  admin = await login("admin");
+  admin = await testLogin(api, "admin");
   user = await login("learner");
-  parent = await login("parent");
+  parent = await testLogin(api, "parent");
   teacher = await login("instructor");
   owner = await login("owner");
 });
@@ -48,7 +49,7 @@ it("scopes parent, learner, staff and teacher permissions", async () => {
   await request(
     "/login",
     "",
-    { email: "admin@firstgear.test", password: "wrong" },
+    { email: "admin@example.test", password: "wrong" },
     401,
   );
   expect((await request("/state", parent)).learners).toHaveLength(1);
@@ -58,7 +59,18 @@ it("scopes parent, learner, staff and teacher permissions", async () => {
   await request("/shares", admin, { range: "day" }, 403);
 });
 it("takes an enquiry through trial and enrolment to assessment", async () => {
-  const { id } = await request("/enquiries", "", {
+  await request(
+    "/enquiries",
+    "",
+    {
+      name: "Guest Blocked",
+      phone: "9000000000",
+      courseId: 2,
+      trial: true,
+    },
+    401,
+  );
+  const { id } = await request("/enquiries", admin, {
     name: "Test Learner",
     phone: "9000000000",
     courseId: 2,

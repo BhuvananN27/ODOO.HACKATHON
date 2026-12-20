@@ -118,7 +118,7 @@ export class Kit {
   }
 }
 
-export function Parts({ kit: k }: { kit: Kit }) {
+export function Parts({ kit: k, distant = false }: { kit: Kit; distant?: boolean }) {
   const wind = useMemo(() => ({ time: { value: 0 } }), [])
   const plaster = useMemo(() => createPlasterMaps(1), [])
   useEffect(() => () => plaster.dispose(), [plaster])
@@ -204,7 +204,7 @@ export function Parts({ kit: k }: { kit: Kit }) {
           mesh.setMatrixAt(n, dummy.matrix)
           mesh.setColorAt(n, new T.Color(tint))
         })
-        mesh.castShadow = i !== 3 && i !== 6
+        mesh.castShadow = i !== 3 && i !== 6 && !distant
         mesh.receiveShadow = i !== 3
         return mesh
       }),
