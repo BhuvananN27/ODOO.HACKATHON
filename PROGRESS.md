@@ -122,3 +122,14 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
 ## Readiness pass from 6e2067b
 
 Isolated the judging school from existing SQLite data. Hardened setup and session lifecycle, uploads, payment review, reservation cleanup and static serving. Restored owner navigation and fixed notification obstruction, receipt legibility and selected light-theme contrast. Updated Drizzle ORM and Sharp with no additional application dependency. The [audit](AUDIT.md) records the release decision. The [judging guide](DEMO_GUIDE.md) includes a safe read-only database display. Nothing was published.
+
+## 2026-12-20 Instructor Profile Header, Notification Pill & Masthead Alignment
+- **Unified Masthead Positioning (`apps/web/src/ops/morning.css`):** Included `.fg-inst-profile-head` in the `.op-main:has(...)` floating `.op-header` alignment rules so the Profile (`shift`) tab shares the exact top-right masthead alignment of `Home`, `Learners`, and `Alerts`, and fixed tablet (`621px–1100px`) `padding-right` (`225px` / `265px` with SOS) so `.os-today` never overlaps hero or profile headings.
+- **Profile Identity & Alerts Pill (`apps/web/src/ops/instructor/InstructorPortal.tsx`, `apps/web/src/ops/instructor/instructor.css`):** Replaced the stacked avatar + floating top-right `.fg-inst-bell` layout with a horizontal `.fg-inst-profile-identity` lockup (`.fg-inst-avatar.lg` beside name/email/shift) and moved the Alerts trigger into `.fg-inst-profile-pills` as `.fg-inst-bell-pill` with an inline unread count badge, eliminating the duplicate top-right circular button cluster.
+- **Masthead SOS & Avatar Geometry (`apps/web/src/ops/instructor/instructor.css`, `apps/web/src/ops/morning.css`):** Standardized `.os-today` spacing (`gap: 8px`) and enforced `40px × 40px` (`min-height: 40px !important`) on `.os-today button` so the Emergency SOS button and Account avatar remain true circles with even spacing on mobile (`<= 620px`), and added responsive wrap support for `.fg-inst-appearance` on narrow screens.
+- **Mobile Bottom Quick Nav (`apps/web/src/ops/instructor/InstructorPortal.tsx`):** Replaced the `Alerts` tab in `.fg-inst-bnav` with `My trips` (`<Car />`), routing to `#/trips`.
+- **Dedicated My Trips Page & 2-Booking Home Limit (`apps/web/src/ops/Ops.tsx`, `apps/web/src/ops/Workspace.tsx`, `apps/web/src/ops/instructor/InstructorPortal.tsx`):** Added `trips` (`#/trips`) as a dedicated instructor route (`My Trips`) showing **Upcoming** trips first followed by **Past & completed** (with `All` / `Upcoming` / `Past` filters), and capped the Home (`#/schedule`) bookings section to showcase at most 2 bookings (upcoming/scheduled prioritized) with a `View all trips` link.
+
+## 2026-12-20 Instructor merge verification
+
+Merged the instructor profile and SOS spacing changes with the notification banner guard. Preserved both branches' progress and QA history.

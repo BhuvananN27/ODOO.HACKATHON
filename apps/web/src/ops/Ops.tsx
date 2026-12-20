@@ -112,6 +112,7 @@ const nav: Record<string, Record<string, any>> = {
   },
   instructor: {
     schedule: ["My shift", CalendarRange],
+    trips: ["My trips", Car],
     learners: ["Learners & skills", Users],
     incidents: ["Incidents", ShieldAlert],
     shift: ["Pay & leave", Clock3],

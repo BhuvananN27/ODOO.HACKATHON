@@ -132,12 +132,13 @@
  .os-loading i:first-child{width:55%}
  .fg-t-bnav,.fg-inst-bnav{display:none!important}
  /* Align greeting heroes parallel to the top-right profile avatar with zero extra gap above (all roles). */
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head){position:relative}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{position:absolute;top:32px;right:clamp(22px,3.3vw,60px);margin:0;min-height:0;z-index:4}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.j-hero-head){padding-right:215px;margin-top:0;align-items:flex-start}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) :is(.fg-t-avatar-btn,.fg-inst-avatar-btn){display:none}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) .os-sections{margin-top:0;padding-right:215px}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){position:relative}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{position:absolute;top:32px;right:clamp(22px,3.3vw,60px);margin:0;min-height:0;z-index:4}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){padding-right:235px;margin-top:0;align-items:flex-start}
+ .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero,.fg-inst-profile-head){padding-right:275px}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-avatar-btn,.fg-inst-avatar-btn){display:none}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) .os-sections{margin-top:0;padding-right:235px}
 }
 @keyframes os-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(max-width:1100px){
@@ -151,10 +152,10 @@
  .op-mobile .op-logo{margin-right:auto;font-size:23px}
  .op-mobile button{border:none;background:transparent;min-width:44px;padding:0}
  .op-main{margin:0;padding:22px 4vw 105px;width:100%}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{top:22px;right:4vw}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.j-hero-head){padding-right:56px}
- .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero){padding-right:104px}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.j-hero-head) .os-sections{padding-right:0}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{top:22px;right:4vw}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){padding-right:225px}
+ .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero,.fg-inst-profile-head){padding-right:265px}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) .os-sections{padding-right:0}
  .os-quick{display:flex;position:fixed;inset:auto 0 0;background:var(--panel);border-top:var(--line);margin:0;padding:3px 6px max(5px,env(safe-area-inset-bottom));z-index:8}
  .os-quick a{flex:1;flex-direction:column;gap:3px;min-width:0;justify-content:center;font-size:12px;color:var(--low);min-height:54px;padding:6px 1px}
  .os-quick a[aria-current]{background:none;color:var(--tone)}
@@ -163,9 +164,11 @@
 @media(max-width:620px){
  .op.os.op-tactile {
  .op-header{margin-bottom:17px;min-height:34px;gap:6px}
- .os-today{font-size:0;gap:0}
+ .os-today{font-size:0;gap:8px}
  .os-today svg{display:none}
  .os-today button{font-size:14px;margin-left:0}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){padding-right:56px}
+ .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero,.fg-inst-profile-head){padding-right:104px}
  .op-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
  .op-columns,.op-pipeline{grid-template-columns:minmax(0,1fr)}
  dialog{border-radius:15px 15px 0 0;max-height:95dvh;max-width:100%;width:100%;margin:auto 0 0}

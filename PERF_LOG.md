@@ -126,3 +126,7 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 ## Local release checks from 6e2067b
 
 Chrome public tour, single run per viewport. Widths 390, 768, 1366, 1440 and 1920 px yielded LCP of 904, 816, 664, 504 and 564 ms respectively. CLS stayed below 0.003. Resource transfer at the sample point was 783,940 bytes in fallback mode and 3,302,924 bytes with live 3D. The final Node 24 build retained a 936.75 kB geometry chunk warning. Production-mode empty school, 15 sequential browser reads of state, median 22 ms and max 211 ms including automation. No sustained load or mobile-network benchmark. See [audit](AUDIT.md).
+
+## 2026-12-20 Instructor merge verification
+
+Vite built 2,361 modules in 13.65 s. The operations stylesheet measured 183.35 kB (37.72 kB gzip). The existing 936.75 kB BufferGeometryUtils chunk still triggered the size warning.

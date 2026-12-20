@@ -162,3 +162,11 @@ node --import tsx art/access.mjs
 node --import tsx art/readiness.mjs
 npm.cmd audit
 ```
+
+## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
+- `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
+- `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.
+
+## 2026-12-20 Instructor merge verification
+
+Node 24.24.0 passed all 69 tests across nine suites and the production build. Leaflet was available locally. Chrome role checks passed at 1440, 768 and 390 px using in-memory SQLite.
