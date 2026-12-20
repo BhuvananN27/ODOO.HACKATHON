@@ -2,8 +2,13 @@
 
 FirstGear is configured to run as **one self-hosted Node 24 service** serving both the API (`/api/v1/*`) and the built React/Vite web app (`apps/web/dist`) on the **same origin** — avoiding CORS issues and third-party cookie blocking on iPhone Safari.
 
-> [!IMPORTANT]
-> **Hackathon demo reminder:** Do not put real customer PII or real credentials into the public demo. Change `SESSION_SECRET` and replace demo passwords (`FirstGear!`) before any production launch.
+## Provisioning and release gates
+
+Use Node 24. Deploy one instance with a private persistent volume and HTTPS termination. Configure NODE_ENV=production, DATA_PATH, a strong random SESSION_SECRET in the host's secret manager, and the expected PORT. Set TRUST_PROXY=1 only behind a trusted proxy that replaces forwarded headers. Verify any platform auto-detection. Redirect all HTTP at the edge. Session cookies are Secure in production.
+
+On a new production volume the school starts empty and first-owner setup is locked. Keep the service private, temporarily set ALLOW_INITIAL_SETUP=1, start the app, and create the first owner at /#/login. Remove that setting, restart, check login and only then expose the service. Never enable public setup. Leave ALLOW_DEMO unset and set DISABLE_DEMO_BUTTONS=1 for real use. ALLOW_DEMO=1 permits seeded accounts and is reserved for a separate, synthetic school. Hiding the buttons alone does not disable seeded passwords outside production.
+
+Existing databases are preserved. Check for a working non-demo owner before changing modes. If there are only demo users, provision a separate clean volume or create and test a regular owner in an isolated trusted environment first. Do not reset the existing volume. Test backup and restore, restrict access to SQLite and its WAL, review historic demo data and logs, and check the [release gates](AUDIT.md) before launch.
 
 ---
 
@@ -48,7 +53,6 @@ Once your HTTPS URL is live:
 
 Both use the generated icons (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) and open directly into `/#/app` in standalone full-screen mode with safe-area padding for notched phones.
 
-## Quick Local Network Test on Your Phone (Before Deploying)
-1. Run `npm run build && npm start` on your laptop (Node 24).
-2. Find your laptop's Wi-Fi IP (`ipconfig` on Windows).
-3. Open `http://<your-laptop-ip>:4100/#/login` from your phone on the same Wi-Fi.
+## Local demonstration
+
+Use [the loopback demo](DEMO_GUIDE.md). Development defaults to 127.0.0.1. For a phone, use an isolated HTTPS deployment with synthetic records. Avoid exposing a demo school to a public network.

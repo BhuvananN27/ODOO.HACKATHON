@@ -1011,6 +1011,7 @@ export function InstructorPortal({ view }: { view: string }) {
       if (watchRef.current !== null && typeof navigator !== "undefined") {
         navigator.geolocation?.clearWatch(watchRef.current);
         watchRef.current = null;
+        void api("instructor/location", { sharing: false }).catch(() => null);
       }
     };
   }, []);
@@ -1810,6 +1811,8 @@ export function InstructorPortal({ view }: { view: string }) {
             </div>
 
             <div style={{ display: "grid", gap: 14 }}>
+              <DateStrip date={date} set={setDate} />
+
               <section className="fg-inst-shiftbar" aria-label="Shift timeline">
                 <div className="fg-inst-shiftbar-head">
                   <span>
@@ -1818,7 +1821,7 @@ export function InstructorPortal({ view }: { view: string }) {
                       {myProfile.start} – {myProfile.end}
                     </strong>
                   </span>
-                  <span>{todayLessonsAll.length} slot(s) today</span>
+                  <span>{dayLessons.length} slot(s)</span>
                 </div>
                 <div className="fg-inst-track">
                   <div
@@ -1828,12 +1831,14 @@ export function InstructorPortal({ view }: { view: string }) {
                       width: `${shiftWidthPct}%`,
                     }}
                   />
-                  <div
-                    className="fg-inst-now"
-                    style={{ left: `${nowPct}%` }}
-                    title={`Current IST time: ${s.now}`}
-                  />
-                  {todayLessonsAll.map((l) => {
+                  {date === s.today && (
+                    <div
+                      className="fg-inst-now"
+                      style={{ left: `${nowPct}%` }}
+                      title={`Current IST time: ${s.now}`}
+                    />
+                  )}
+                  {dayLessons.map((l) => {
                     const startM =
                       mins(l.time) - (l.pickup ? s.config.buffer : 0);
                     const durM = l.minutes + (l.pickup ? s.config.buffer : 0);
@@ -1886,7 +1891,31 @@ export function InstructorPortal({ view }: { view: string }) {
                 </div>
                 {homeBookings.length ? (
                   <div className="fg-inst-cardlist">
-                    {homeBookings.map((l) => renderLessonCard(l, true))}
+                    {homeBookings.map((l) => {
+                      const learner = find(s.learners, l.learnerId);
+                      const vehicle = find(s.vehicles, l.vehicleId);
+                      const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
+                      const isDue =
+                        l.status === "scheduled" &&
+                        l.kind !== "test" &&
+                        lessonMs <= nowMs;
+                      return (
+                        <article
+                          className="fg-inst-card is-compact"
+                          data-status={l.status}
+                          data-urgent={isDue}
+                          key={l.id}
+                        >
+                          <LinkRow
+                            onClick={() => setSelectedLesson({ id: l.id })}
+                            sub={`${day(l.date)} · ${l.time} – ${clockStr(mins(l.time) + l.minutes)} · ${vehicle?.name ?? "Vehicle"}`}
+                            extra={isDue ? "Due" : words(l.status)}
+                          >
+                            {learner?.name}
+                          </LinkRow>
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : (
                   <Empty>No upcoming bookings right now.</Empty>
@@ -1907,19 +1936,25 @@ export function InstructorPortal({ view }: { view: string }) {
           const vehicleName = (find(s.vehicles, l.vehicleId)?.name ?? "").toLowerCase();
           return learnerName.includes(q) || vehicleName.includes(q);
         };
+        const isDueTrip = (l: Row) =>
+          l.status === "scheduled" &&
+          l.kind !== "test" &&
+          Date.parse(l.date + "T" + l.time + "Z") <= nowMs;
         const dueFiltered = upcomingTrips.filter(
-          (l) =>
-            matchesTrip(l) &&
-            Date.parse(l.date + "T" + l.time + "Z") <= nowMs,
+          (l) => matchesTrip(l) && isDueTrip(l),
         );
         const upcomingFiltered = upcomingTrips.filter((l) => {
           if (!matchesTrip(l)) return false;
-          if (tripFilter === "due") {
-            return Date.parse(l.date + "T" + l.time + "Z") <= nowMs;
-          }
+          if (tripFilter === "due") return isDueTrip(l);
           return true;
         });
         const pastFiltered = pastTrips.filter(matchesTrip);
+        const hasTripFilter = Boolean(q || tripDate || tripFilter !== "all");
+        const clearTripFilters = () => {
+          setTripSearch("");
+          setTripDate("");
+          setTripFilter("all");
+        };
         return (
           <>
             <header className="fg-inst-hero">
@@ -1993,7 +2028,19 @@ export function InstructorPortal({ view }: { view: string }) {
                     {upcomingFiltered.map((l) => renderLessonCard(l, true))}
                   </div>
                 ) : (
-                  <Empty>No upcoming trips match these filters.</Empty>
+                  <Empty>
+                    No upcoming trips match these filters.
+                    {hasTripFilter && (
+                      <button
+                        type="button"
+                        className="fg-inst-pill"
+                        style={{ marginLeft: 10 }}
+                        onClick={clearTripFilters}
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </Empty>
                 )}
               </>
             )}
@@ -2006,7 +2053,19 @@ export function InstructorPortal({ view }: { view: string }) {
                     {pastFiltered.map((l) => renderLessonCard(l, true))}
                   </div>
                 ) : (
-                  <Empty>No past trips match these filters.</Empty>
+                  <Empty>
+                    No past trips match these filters.
+                    {hasTripFilter && (
+                      <button
+                        type="button"
+                        className="fg-inst-pill"
+                        style={{ marginLeft: 10 }}
+                        onClick={clearTripFilters}
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </Empty>
                 )}
               </>
             )}

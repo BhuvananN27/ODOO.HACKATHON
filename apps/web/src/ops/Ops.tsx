@@ -48,6 +48,7 @@ import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines, RemoveVehicleDialog } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
+import { CinematicMark } from "../CinematicLoader";
 import { OfficerPortal } from "./officer/OfficerPortal";
 import { UserPortal } from "./user/UserPortal";
 import { OwnerOverview } from "./Owner";
@@ -271,6 +272,9 @@ function Login({
         <button onClick={() => void catalog.refetch()}>Try again</button>
       </main>
     );
+  if (needsSetup && catalog.data?.setupEnabled === false) {
+    return <main className="op-public"><Wordmark /><h1>School setup pending</h1><p>Please contact the school administrator to finish setup before signing in.</p></main>;
+  }
   if (needsSetup) {
     return (
       <div className="op-login">
@@ -1072,6 +1076,7 @@ export default function Ops() {
       if (success) notify(success);
       return r || true;
     } catch (e: any) {
+      if (e.status === 409 && me) await state.refetch();
       setError(e.message);
       return null;
     } finally {
@@ -1177,7 +1182,7 @@ export default function Ops() {
             <Report token={route.slice(6)} />
           </main>
         ) : auth.isFetching && !me ? (
-          <p>Checking access…</p>
+          <CinematicMark inline label="Checking access…" />
         ) : auth.isError ? (
           <main className="op-public">
             <Warning>School service unavailable. Check the local API.</Warning>
@@ -1276,7 +1281,7 @@ export default function Ops() {
                   {deniedFleet && <Warning>Fleet access requires an admin or officer account. Your workspace is shown below.</Warning>}
                   {notifPerm === "default" && !bannerDismissed && (
                     <div
-                      className="fg-notif-banner fg-notif-float"
+                      className="fg-notif-banner"
                       role="dialog"
                       aria-label="Enable notifications and sound"
                     >

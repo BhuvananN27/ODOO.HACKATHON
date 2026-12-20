@@ -196,6 +196,7 @@ it("enforces RBAC on /users and allows creating a real linked instructor account
     password: "NewPassword123",
   });
 
+  expect((await req("/session",instCookie)).json).toBeNull();
   // Owner can create another owner account
   await req("/users", ownerCookie, {
     name: "Co Owner",

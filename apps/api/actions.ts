@@ -1,3 +1,4 @@
+import { documentData as binary } from "./uploads";
 import { randomBytes } from "node:crypto";
 import { quiz } from "./practice";
 import { z } from "zod";
@@ -45,10 +46,6 @@ const date = z.iso.date().refine((x) => x >= "1900-01-01" && x < "2200-01-01");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const slot = time.refine((t) => minute(t) % 15 === 0, "Use 15 minute steps");
 const money = z.number().min(0).max(10000000).multipleOf(0.01);
-const binary = z
-  .string()
-  .max(4200000)
-  .regex(/^data:(image\/(jpeg|png)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/);
 const woman = z.enum(["any", "preferred", "required"]);
 const preferences = z.object({
   date,
@@ -192,7 +189,6 @@ export function mutate(
     });
   }
   function upload(l: Learner, kind: string, data: string) {
-    binary.parse(data);
     requireThat(
       !["Photo", "Signature"].includes(kind) || data.startsWith("data:image/"),
       "An image is required",
@@ -759,18 +755,26 @@ export function mutate(
     const p = z
       .object({
         invoiceId: id,
+        expectedPaid: money.optional(),
         amount: money.positive(),
         method: z.enum(["Cash", "Card", "UPI"]),
       })
       .parse(body);
     const b = find(s.invoices, p.invoiceId);
     requireThat(
+      p.expectedPaid === undefined || b.paid === p.expectedPaid,
+      "This balance has changed. Reopen the invoice to review payments before continuing.",
+      409,
+    );
+    requireThat(
       !b.void && round(b.paid + p.amount) <= b.total,
       "Payment exceeds outstanding balance",
     );
     b.paid = round(b.paid + p.amount);
     return add(s.payments, {
-      ...p,
+      invoiceId: p.invoiceId,
+      method: p.method,
+      amount: p.amount,
       date: today,
       paidAt: new Date(ms).toISOString(),
       learnerId: b.learnerId,

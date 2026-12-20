@@ -17,6 +17,7 @@ import {
   type Row,
 } from "./elements";
 import { LessonRow, isOffice } from "./Schedule";
+import { RoadSignSvg } from "./RoadSignSvg";
 export function Leads() {
   const { s, open } = useDesk(),
     [search, set] = useState(""),
@@ -637,7 +638,7 @@ export function Person() {
               className="op-item"
               target="_blank"
               rel="noreferrer"
-              href={"/api/v1/documents/" + d.id}
+              href={"/api/v1/documents/" + d.id + "?view=1"}
               key={d.id}
             >
               {d.kind} · {day(d.date, true)} ↗
@@ -645,10 +646,15 @@ export function Person() {
           ))}
           <form
             onSubmit={(e) => {
+              e.preventDefault();
               const el = e.currentTarget,
                 d = dataOf(e),
                 reader = new FileReader();
               setFileErr("");
+              if (!(d.data instanceof File) || !d.data.size) {
+                setFileErr("Please choose a file to upload.");
+                return;
+              }
               if (d.data.size > 3145728) {
                 setFileErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
                 return;
@@ -656,6 +662,9 @@ export function Person() {
               reader.onload = () => {
                 void upload(d.kind, String(reader.result));
                 el.reset();
+              };
+              reader.onerror = () => {
+                setFileErr("Could not read that file. Please try another.");
               };
               reader.readAsDataURL(d.data);
             }}
@@ -854,20 +863,59 @@ export function Quiz() {
   const q = quiz?.questions[answers.length];
   return (
     <section className="op-panel">
-      <div className="op-kicker">Learner’s licence / Practice</div>
+      <div className="op-kicker">
+        Sarathi Parivahan · Indian LL Mock Test
+      </div>
       {!q && !result && (
         <>
-          <h2>Road signs & rules</h2>
+          <h2>RTO Learner’s Licence Practice</h2>
           <p>
-            15 questions. Our demo pass mark is {s.config.pass}/15. Average{" "}
-            {s.config.ready}% across your last three attempts to be marked
-            ready.
+            15 real-life questions from Indian MV Act rules &amp; IRC:67 road
+            signs. Pass mark: {s.config.pass}/15 · {s.config.ready}% average
+            across last 3 attempts for RTO test readiness.
           </p>
         </>
       )}
       {q ? (
         <>
-          <h3>{answers.length + 1} / 15</h3>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              marginBottom: 8,
+            }}
+          >
+            <h3 style={{ margin: 0 }}>
+              Question {answers.length + 1} / 15
+            </h3>
+            {q.category && (
+              <span className="j-status-pill" data-tone="amber">
+                {q.category}
+              </span>
+            )}
+          </div>
+          <div
+            style={{
+              height: 6,
+              borderRadius: 999,
+              background: "var(--t-bar-track, #262b31)",
+              overflow: "hidden",
+              marginBottom: 12,
+            }}
+            aria-hidden="true"
+          >
+            <div
+              style={{
+                width: `${Math.round(((answers.length + 1) / 15) * 100)}%`,
+                height: "100%",
+                background: "var(--t-accent, #f5a623)",
+                transition: "width .2s ease",
+              }}
+            />
+          </div>
+          <RoadSignSvg sign={q.sign} />
           <h2>{q.text}</h2>
           {q.options.map((o: string, i: number) => (
             <LinkRow key={o} onClick={() => mark([...answers, i])}>
@@ -876,13 +924,17 @@ export function Quiz() {
           ))}
         </>
       ) : quiz && !result ? (
-        <Action
-          click={async () =>
-            end(await post("practice/" + quiz.id, { answers }))
-          }
-        >
-          Submit answers
-        </Action>
+        <>
+          <h3>All 15 questions answered</h3>
+          <p>Submit your mock test to view your official score and answer key.</p>
+          <Action
+            click={async () =>
+              end(await post("practice/" + quiz.id, { answers }))
+            }
+          >
+            Submit answers
+          </Action>
+        </>
       ) : (
         <>
           {result && (
@@ -894,9 +946,16 @@ export function Quiz() {
               {quiz?.questions.map(
                 (r: Row, i: number) =>
                   answers[i] !== result.correct[i] && (
-                    <p key={i}>
-                      {r.text} <strong>{r.options[result.correct[i]]}</strong>
-                    </p>
+                    <div key={i} style={{ marginBottom: 12 }}>
+                      <RoadSignSvg sign={r.sign} />
+                      <p style={{ margin: "0 0 4px" }}>{r.text}</p>
+                      <small style={{ display: "block", color: "var(--t-danger-ink, #f87171)" }}>
+                        Your answer: {r.options[answers[i]] ?? "—"}
+                      </small>
+                      <small style={{ display: "block", color: "var(--t-ok-ink, #4ade80)" }}>
+                        Correct answer: <strong>{r.options[result.correct[i]]}</strong>
+                      </small>
+                    </div>
                   ),
               )}
             </>
@@ -913,7 +972,7 @@ export function Quiz() {
         </>
       )}
       {answers.length > 0 && !result && (
-        <button onClick={() => mark(answers.slice(0, -1))}>
+        <button type="button" onClick={() => mark(answers.slice(0, -1))}>
           Previous question
         </button>
       )}

@@ -27,6 +27,7 @@ import {
   Action,
   Empty,
   Sheet,
+  Warning,
   api,
   dataOf,
   day,
@@ -201,6 +202,7 @@ function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
       if (watchRef.current !== null && typeof navigator !== "undefined") {
         navigator.geolocation?.clearWatch(watchRef.current);
         watchRef.current = null;
+        void api("learner/location", { sharing: false }).catch(() => null);
       }
     };
   }, []);
@@ -704,11 +706,14 @@ function Skills({ lessons, learner: p }: { lessons: Row[]; learner: Row }) {
 }
 
 function WalletLinks({ learner: p }: { learner: Row }) {
-  const { s, me, go, open } = useDesk();
+  const { s, me, go, open, post, busy } = useDesk();
   const [walletModal, setWalletModal] = useState<
     "licence" | "documents" | "invoices" | "practice" | null
   >(null);
+  const [docErr, setDocErr] = useState("");
   const own = me.role === "learner";
+  const myDocs = (s.documents as Row[]).filter((d) => d.learnerId === p.id);
+  const myInvoices = (s.invoices as Row[]).filter((inv) => inv.learnerId === p.id);
   const licence = p.fullLicence
     ? "Licence held"
     : p.stage === "Passed"
@@ -739,7 +744,7 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       title: "Invoices",
       summary: p.owed
         ? rupee(p.owed) + " due"
-        : s.invoices.length
+        : myInvoices.length
           ? "All paid"
           : "No invoices yet",
     },
@@ -758,7 +763,7 @@ function WalletLinks({ learner: p }: { learner: Row }) {
     <section className="j-wallet j-bento-card">
       <div className="j-between">
         <h2>School wallet</h2>
-        <span className="j-brow-plain">{items.length} records</span>
+        <span className="j-brow-plain">Quick actions</span>
       </div>
       <div className="j-wallet-grid">
         {items.map(({ id, Icon, title, summary }) => (
@@ -766,7 +771,10 @@ function WalletLinks({ learner: p }: { learner: Row }) {
             type="button"
             className="j-wallet-tile"
             key={id}
-            onClick={() => setWalletModal(id)}
+            onClick={() => {
+              setDocErr("");
+              setWalletModal(id);
+            }}
           >
             <span className="j-tile-ico">
               <Icon size={18} strokeWidth={1.8} />
@@ -783,12 +791,15 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       {walletModal === "licence" && (
         <Sheet title="Licence & RTO status" sub={p.stage || "Enrolled"} onDismiss={() => setWalletModal(null)}>
           <div className="op-stack">
-            <p>
-              <strong>Stage:</strong> {p.stage || "Enrolled"}
-            </p>
-            <p>
-              <strong>Status:</strong> {licence}
-            </p>
+            <div className="j-doc-item">
+              <div>
+                <strong>Stage: {p.stage || "Enrolled"}</strong>
+                <small>{licence}</small>
+              </div>
+              <span className="j-status-pill" data-tone={p.fullLicence || p.stage === "Passed" ? "green" : "amber"}>
+                {p.fullLicence ? "Full licence" : words(p.stage || "Enrolled")}
+              </span>
+            </div>
             {p.llNumber && (
               <p>
                 <strong>Learner licence no.:</strong> {p.llNumber}
@@ -809,25 +820,86 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       {walletModal === "documents" && (
         <Sheet title="School documents" sub={`${documentCount(s)} of 4 records on file`} onDismiss={() => setWalletModal(null)}>
           <div className="op-stack">
-            <p>{documentCount(s)} of 4 records on file.</p>
-            {s.documents?.length ? (
-              s.documents.map((doc: Row) => (
-                <article className="op-log" key={doc.id}>
-                  <strong>{words(doc.kind)}</strong>
-                  <small>Uploaded {day(doc.date, true)}</small>
-                </article>
+            {myDocs.length ? (
+              myDocs.map((doc) => (
+                <div className="j-doc-item" key={doc.id}>
+                  <div>
+                    <strong>{words(doc.kind)}</strong>
+                    <small>Uploaded {day(doc.date, true)}</small>
+                  </div>
+                  <div className="j-doc-actions">
+                    <a
+                      className="j-doc-link"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={`/api/v1/documents/${doc.id}?view=1`}
+                    >
+                      View ↗
+                    </a>
+                    <a
+                      className="j-doc-link"
+                      href={`/api/v1/documents/${doc.id}`}
+                    >
+                      Save
+                    </a>
+                  </div>
+                </div>
               ))
             ) : (
               <Empty>No documents uploaded yet.</Empty>
             )}
-            <Action
-              click={() => {
-                setWalletModal(null);
-                open("person", p.id, { tab: "documents" });
+
+            <form
+              className="op-stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const el = e.currentTarget;
+                const d = dataOf(e);
+                const reader = new FileReader();
+                setDocErr("");
+                if (!(d.data instanceof File) || !d.data.size) {
+                  setDocErr("Please choose a file to upload.");
+                  return;
+                }
+                if (d.data.size > 3145728) {
+                  setDocErr("The file is larger than 3 MB. Choose a smaller scan or photo.");
+                  return;
+                }
+                reader.onload = () => {
+                  void post(
+                    "documents",
+                    { learnerId: p.id, kind: d.kind, data: String(reader.result) },
+                    "Document uploaded",
+                  ).then((ok) => {
+                    if (ok) el.reset();
+                  });
+                };
+                reader.onerror = () => {
+                  setDocErr("Could not read that file. Please try another.");
+                };
+                reader.readAsDataURL(d.data);
               }}
             >
-              Manage documents
-            </Action>
+              {docErr && <Warning>{docErr}</Warning>}
+              <label>
+                Document type
+                <select name="kind">
+                  <option value="ID">ID proof</option>
+                  <option value="Address">Address proof</option>
+                  <option value="Photo">Photo</option>
+                </select>
+              </label>
+              <label>
+                JPEG, PNG or PDF · max 3 MB
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,application/pdf"
+                  name="data"
+                  required
+                />
+              </label>
+              <Action disabled={busy}>Upload document</Action>
+            </form>
           </div>
         </Sheet>
       )}
@@ -835,21 +907,26 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       {walletModal === "invoices" && (
         <Sheet title="Invoices & dues" sub={p.owed ? `Due ${rupee(p.owed)}` : "All paid"} onDismiss={() => setWalletModal(null)}>
           <div className="op-stack">
-            <p>
-              <strong>Balance due:</strong>{" "}
-              {p.owed ? rupee(p.owed) : "All paid"}
-            </p>
-            {s.invoices?.length ? (
-              s.invoices.slice(0, 5).map((inv: Row) => (
-                <article className="op-log" key={inv.id}>
-                  <strong>
-                    {inv.label || `Invoice #${inv.id}`} · {rupee(inv.amount)}
-                  </strong>
-                  <small>
-                    {words(inv.status)} · {day(inv.date, true)}
-                  </small>
-                </article>
-              ))
+            {myInvoices.length ? (
+              myInvoices.slice(0, 6).map((inv) => {
+                const due = Math.max(0, Number(inv.total || 0) - Number(inv.paid || 0));
+                return (
+                  <div className="j-doc-item" key={inv.id}>
+                    <div>
+                      <strong>
+                        {words(inv.stream || "Course")} · {rupee(inv.total)}
+                      </strong>
+                      <small>{day(inv.date, true)}</small>
+                    </div>
+                    <span
+                      className="j-status-pill"
+                      data-tone={due > 0 ? "amber" : "green"}
+                    >
+                      {due > 0 ? `${rupee(due)} due` : "Paid"}
+                    </span>
+                  </div>
+                );
+              })
             ) : (
               <Empty>No invoices recorded yet.</Empty>
             )}
@@ -868,18 +945,22 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       {walletModal === "practice" && (
         <Sheet title="Practice tests" sub={p.ready ? "Ready for test" : "In progress"} onDismiss={() => setWalletModal(null)}>
           <div className="op-stack">
-            <p>
-              <strong>Readiness:</strong>{" "}
-              {p.ready ? "Practice target met" : "More practice recommended"}
-            </p>
             {s.attempts?.length ? (
               s.attempts.slice(-4).reverse().map((att: Row) => (
-                <article className="op-log" key={att.id}>
-                  <strong>
-                    Score: {att.score} / {att.total ?? 15}
-                  </strong>
-                  <small>{day(att.date, true)}</small>
-                </article>
+                <div className="j-doc-item" key={att.id}>
+                  <div>
+                    <strong>
+                      Score: {att.score} / {att.total ?? 15}
+                    </strong>
+                    <small>{day(att.date, true)}</small>
+                  </div>
+                  <span
+                    className="j-status-pill"
+                    data-tone={att.passed ? "green" : "amber"}
+                  >
+                    {att.passed ? "Passed" : "Keep practising"}
+                  </span>
+                </div>
               ))
             ) : (
               <Empty>No practice test attempts yet.</Empty>
@@ -1111,7 +1192,10 @@ function Profile({
   lessons: Row[];
   course?: Row;
 }) {
-  const { s, me, go, open, post, theme, setTheme } = useDesk();
+  const { s, me, go, open, theme, setTheme } = useDesk();
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
   const own = me.role === "learner";
   const done = lessons.filter((l) => l.status === "completed").length;
   const total = course?.count ?? 0;
@@ -1125,36 +1209,68 @@ function Profile({
       ? 100
       : 0;
   return (
-    <div className="j-split">
-      <div className="j-column">
-        <section className="j-bento-card j-profile-hero">
-          <div className="j-profile-top">
-            <span className="j-avatar lg">{initialsOf(p.name)}</span>
-            <div>
-              <span className="j-brow">
-                {own ? "Learner" : "Linked learner"} · {course?.name}
-              </span>
-              <h2>{p.name}</h2>
-              <p>
-                {[
-                  own && p.phone && "•••• " + String(p.phone).slice(-4),
-                  me.email,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
+    <div className="j-column">
+      <section className="j-bento-card j-profile-hero">
+        <div className="j-profile-top">
+          <span className="j-avatar lg">{initialsOf(p.name)}</span>
+          <div>
+            <span className="j-brow">
+              {own ? "Learner" : "Linked learner"} · {course?.name}
+            </span>
+            <h2>{p.name}</h2>
+            <p>
+              {[
+                own && p.phone && "•••• " + String(p.phone).slice(-4),
+                me.email,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
-          <div className="j-profile-pills">
-            <button
-              type="button"
-              className="j-pill-solid"
-              onClick={() => go("schedule")}
-            >
-              <Star size={13} fill="currentColor" /> {done} lessons attended
-            </button>
-            <Book />
-          </div>
+        </div>
+        <div className="j-profile-pills">
+          <button
+            type="button"
+            className="j-pill-solid"
+            onClick={() => go("schedule")}
+          >
+            <Star size={13} fill="currentColor" /> {done} lessons attended
+          </button>
+          <Book />
+        </div>
+      </section>
+
+      <div className="j-settings">
+        <button
+          type="button"
+          className="j-setting-row"
+          aria-expanded={progressOpen}
+          onClick={() => setProgressOpen((v) => !v)}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <Star size={18} />
+            </span>
+            <span>
+              <strong>Course &amp; activity progress</strong>
+              <small>
+                {done}
+                {total ? `/${total}` : ""} attended · {p.remaining} left ·{" "}
+                {progressPct}%
+              </small>
+            </span>
+          </span>
+          <ChevronRight
+            size={17}
+            style={{
+              color: "var(--t-subtle)",
+              transform: progressOpen ? "rotate(90deg)" : undefined,
+              transition: "transform .16s",
+            }}
+          />
+        </button>
+
+        {progressOpen && (
           <div className="j-dark-summary">
             <div className="j-summary-cols">
               <div>
@@ -1178,113 +1294,156 @@ function Profile({
             <div className="j-dark-bar">
               <i style={{ width: `${progressPct}%` }} />
             </div>
-            <details className="j-pts-detail">
-              <summary>
-                {(done * 100 + quizPoints).toLocaleString("en-IN")} activity
-                points · Course progress {progressPct}%
-              </summary>
-              <p>
-                {done * 100} from completed lessons and {quizPoints} from
-                practice tests. Points track activity only.
-              </p>
-            </details>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--t-dark-card-muted)" }}>
+              {done * 100} pts from completed lessons and {quizPoints} pts from
+              practice tests.
+            </p>
           </div>
-        </section>
-
-        {own && (
-          <section className="j-bento-card j-docs">
-            <div className="j-between">
-              <h2>Enrolment records</h2>
-              <button
-                type="button"
-                className="j-link"
-                onClick={() => open("person", p.id, { tab: "documents" })}
-              >
-                Manage files <ArrowRight size={16} />
-              </button>
-            </div>
-            {docs.map((kind) => {
-              const entry = s.documents.find((d: Row) => d.kind === kind);
-              return (
-                <div key={kind} className="j-doc-row">
-                  <span>
-                    {
-                      {
-                        ID: "Identity proof",
-                        Photo: "Photograph",
-                        Address: "Address proof",
-                        Signature: "Signature",
-                      }[kind]
-                    }
-                  </span>
-                  {entry ? (
-                    <b className="j-status-pill" data-tone="green">
-                      <Check size={13} /> On file
-                    </b>
-                  ) : (
-                    <span className="j-status-pill">Missing</span>
-                  )}
-                </div>
-              );
-            })}
-          </section>
         )}
 
-        <div className="j-settings">
-          <div className="j-setting-row">
-            <div className="j-setting-left">
-              <span className="j-tile-ico">
-                {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
-              </span>
-              <div>
-                <strong>Appearance</strong>
-                <small>{theme === "dark" ? "Dark mode" : "Light mode"}</small>
-              </div>
-            </div>
-            <div
-              className="fg-t-theme-switch"
-              role="group"
-              aria-label="Theme mode"
+        {own && (
+          <>
+            <button
+              type="button"
+              className="j-setting-row"
+              aria-expanded={docsOpen}
+              onClick={() => setDocsOpen((v) => !v)}
             >
-              <button
-                type="button"
-                aria-pressed={theme === "dark"}
-                onClick={() => setTheme("dark")}
-              >
-                <Moon size={13} /> Dark
-              </button>
-              <button
-                type="button"
-                aria-pressed={theme === "light"}
-                onClick={() => setTheme("light")}
-              >
-                <Sun size={13} /> Light
-              </button>
+              <span className="j-setting-left">
+                <span className="j-tile-ico">
+                  <FileText size={18} />
+                </span>
+                <span>
+                  <strong>Enrolment records</strong>
+                  <small>{documentCount(s)} of 4 files on file</small>
+                </span>
+              </span>
+              <ChevronRight
+                size={17}
+                style={{
+                  color: "var(--t-subtle)",
+                  transform: docsOpen ? "rotate(90deg)" : undefined,
+                  transition: "transform .16s",
+                }}
+              />
+            </button>
+
+            {docsOpen && (
+              <section className="j-bento-card j-docs">
+                <div className="j-between">
+                  <h2>Enrolment records</h2>
+                  <button
+                    type="button"
+                    className="j-link"
+                    onClick={() => open("person", p.id, { tab: "documents" })}
+                  >
+                    Manage files <ArrowRight size={16} />
+                  </button>
+                </div>
+                {docs.map((kind) => {
+                  const entry = s.documents.find((d: Row) => d.kind === kind);
+                  return (
+                    <div key={kind} className="j-doc-row">
+                      <span>
+                        {
+                          {
+                            ID: "Identity proof",
+                            Photo: "Photograph",
+                            Address: "Address proof",
+                            Signature: "Signature",
+                          }[kind]
+                        }
+                      </span>
+                      {entry ? (
+                        <b className="j-status-pill" data-tone="green">
+                          <Check size={13} /> On file
+                        </b>
+                      ) : (
+                        <span className="j-status-pill">Missing</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+          </>
+        )}
+
+        <button
+          type="button"
+          className="j-setting-row"
+          aria-expanded={walletOpen}
+          onClick={() => setWalletOpen((v) => !v)}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <Wallet size={18} />
+            </span>
+            <span>
+              <strong>School wallet</strong>
+              <small>Licence, documents, invoices &amp; practice</small>
+            </span>
+          </span>
+          <ChevronRight
+            size={17}
+            style={{
+              color: "var(--t-subtle)",
+              transform: walletOpen ? "rotate(90deg)" : undefined,
+              transition: "transform .16s",
+            }}
+          />
+        </button>
+
+        {walletOpen && <WalletLinks learner={p} />}
+
+        <div className="j-setting-row">
+          <div className="j-setting-left">
+            <span className="j-tile-ico">
+              {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+            </span>
+            <div>
+              <strong>Appearance</strong>
+              <small>{theme === "dark" ? "Dark mode" : "Light mode"}</small>
             </div>
           </div>
-
-          <button
-            type="button"
-            className="j-setting-row"
-            onClick={() => open("account")}
+          <div
+            className="fg-t-theme-switch"
+            role="group"
+            aria-label="Theme mode"
           >
-            <span className="j-setting-left">
-              <span className="j-tile-ico">
-                <LogOut size={18} />
-              </span>
-              <span>
-                <strong>Account &amp; sign out</strong>
-                <small>Manage session on this device</small>
-              </span>
-            </span>
-            <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-          </button>
+            <button
+              type="button"
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+            >
+              <Moon size={13} /> Dark
+            </button>
+            <button
+              type="button"
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+            >
+              <Sun size={13} /> Light
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="j-column">
-        <WalletLinks learner={p} />
-        <Skills learner={p} lessons={lessons} />
+        <button
+          type="button"
+          className="j-setting-row"
+          onClick={() => open("account")}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <LogOut size={18} />
+            </span>
+            <span>
+              <strong>Account &amp; sign out</strong>
+              <small>Manage session on this device</small>
+            </span>
+          </span>
+          <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
+        </button>
       </div>
     </div>
   );
@@ -1432,30 +1591,28 @@ export function UserPortal({ view }: { view: string }) {
             />
           </div>
 
-          {/* Bento Row 2: Skills Feedback + School Wallet */}
-          <div className="j-split">
+          {/* Bento Row 2: School Wallet + Instructor Feedback */}
+          <div className="j-column">
+            <WalletLinks learner={p} />
+            {!!pending.length && (
+              <button
+                type="button"
+                className="j-bento-card j-alert-tile"
+                onClick={() => open("lesson", pending.at(-1)!.id)}
+              >
+                <span className="j-tile-ico" data-tone="amber">
+                  <CalendarPlus size={18} />
+                </span>
+                <span className="j-tile-copy">
+                  <strong>Awaiting attendance</strong>
+                  <small>
+                    {day(pending.at(-1)!.date)} · Instructor update pending
+                  </small>
+                </span>
+                <ChevronRight size={16} className="j-tile-arrow" />
+              </button>
+            )}
             <Skills learner={p} lessons={lessons} />
-            <div className="j-column">
-              <WalletLinks learner={p} />
-              {!!pending.length && (
-                <button
-                  type="button"
-                  className="j-bento-card j-alert-tile"
-                  onClick={() => open("lesson", pending.at(-1)!.id)}
-                >
-                  <span className="j-tile-ico" data-tone="amber">
-                    <CalendarPlus size={18} />
-                  </span>
-                  <span className="j-tile-copy">
-                    <strong>Awaiting attendance</strong>
-                    <small>
-                      {day(pending.at(-1)!.date)} · Instructor update pending
-                    </small>
-                  </span>
-                  <ChevronRight size={16} className="j-tile-arrow" />
-                </button>
-              )}
-            </div>
           </div>
 
           {p.stage === "Passed" && own && (
@@ -1486,44 +1643,41 @@ export function UserPortal({ view }: { view: string }) {
         <Profile learner={p} course={course} lessons={lessons} />
       )}
       {view === "practice" && own && (
-        <div className="j-split">
-          <div className="j-column">
-            <section className="j-bento-card">
-              <Quiz />
-            </section>
-            {attempts.length > 0 && (
-              <section className="j-bento-card j-docs">
-                <div className="j-between">
-                  <h2>Test history</h2>
-                  <b className="j-status-pill" data-tone="amber">
-                    Best · {Math.max(...attempts.map((a) => a.score))}/15
-                  </b>
+        <div className="j-column">
+          <section className="j-bento-card">
+            <Quiz />
+          </section>
+          {attempts.length > 0 && (
+            <section className="j-bento-card j-docs">
+              <div className="j-between">
+                <h2>Test history</h2>
+                <b className="j-status-pill" data-tone="amber">
+                  Best · {Math.max(...attempts.map((a) => a.score))}/15
+                </b>
+              </div>
+              <p>
+                {p.ready
+                  ? "Practice target met"
+                  : "Practice target · " +
+                    s.config.ready +
+                    "% across the last three attempts"}
+              </p>
+              {attempts.map((a, i) => (
+                <div className="j-doc-row" key={a.id}>
+                  <span>
+                    {i === 0 && "Latest · "}
+                    {day(a.date, true)}
+                  </span>
+                  <span
+                    className="j-status-pill"
+                    data-tone={a.passed ? "green" : "amber"}
+                  >
+                    {a.passed ? "Passed" : "Keep practising"} · {a.score}/15
+                  </span>
                 </div>
-                <p>
-                  {p.ready
-                    ? "Practice target met"
-                    : "Practice target · " +
-                      s.config.ready +
-                      "% across the last three attempts"}
-                </p>
-                {attempts.map((a, i) => (
-                  <div className="j-doc-row" key={a.id}>
-                    <span>
-                      {i === 0 && "Latest · "}
-                      {day(a.date, true)}
-                    </span>
-                    <span
-                      className="j-status-pill"
-                      data-tone={a.passed ? "green" : "amber"}
-                    >
-                      {a.passed ? "Passed" : "Keep practising"} · {a.score}/15
-                    </span>
-                  </div>
-                ))}
-              </section>
-            )}
-          </div>
-          <Skills learner={p} lessons={lessons} />
+              ))}
+            </section>
+          )}
         </div>
       )}
       {view === "billing" && (

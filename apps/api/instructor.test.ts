@@ -1,3 +1,4 @@
+import { pngFixture } from "./testAccounts";
 import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
@@ -138,7 +139,7 @@ it("reports incidents to Admin rescue queue and supports acknowledgement", async
     reason: "Battery dead outside gate",
     description: "Vehicle will not start and is blocking the driveway.",
     location: "Kothrud, Pune",
-    attachment: "data:image/png;base64,aGVsbG8=",
+    attachment: pngFixture,
   });
   expect(inc.status).toBe("open");
   expect(inc.vehicleId).toBe(myLesson.vehicleId);

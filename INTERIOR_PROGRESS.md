@@ -8,3 +8,9 @@ The matching main checkout on this computer is ODOO.HACKATHON. Baseline tag inte
 - Officer overview, enquiries, kyc, licences, schedule, learners, outbox. Queue actions and deadlines need priority over repeated totals.
 - Admin and owner overview, schedule, enquiries, learners, licences, instructors, fleet and its alerts, rescue and fines, billing, invoices, payments, outbox, accounts, audit. Owner also reports and payroll. Move secondary links to contextual rows. Existing test expects old Database accounts heading. Update to Registered accounts and verify route and reload.
 - Dependencies are role-scoped state and mutations, admin dashboard and registrations, instructor and officer endpoints, SQLite solver and local GLBs. No resets or migrations. Next check shared shell, workflows, protected pages, responsive renders and production build.
+
+## Verified handoff
+
+The current main checkout includes the interior work. [Before](verification/interior/before/) and [after](verification/interior/after/) use synthetic school data. The follow-up audit restored owner routing and aligned the officer desk with available records. The notification request now leaves room for account controls. Receipts use a fixed paper palette. A later contrast pass darkened light-mode labels after these screenshots.
+
+Checked 57 route and role combinations at 1440 and 390 px, plus interactive browser runs at 1440, 768 and 390 px. The Chrome tour also checked reduced motion and no WebGL. See [results and limitations](AUDIT.md) and [presentation order](DEMO_GUIDE.md).

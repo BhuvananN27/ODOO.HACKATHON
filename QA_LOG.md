@@ -150,9 +150,46 @@ Chrome via art/check-selector.mjs passed 12 shifts, 4 engraving clicks, assisted
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
 - Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.
 
+## Readiness regression from 6e2067b
+
+Node 24.24.0 on Windows. Nine Vitest suites passed, 69 tests. Production build passed. Chrome role workflows passed at 1440, 768 and 390. Five public tour sizes passed, including no WebGL and reduced motion. Built route sweep captured [114 views](verification/interior/after/checks.json) without reported issues. Axe found light-mode contrast defects. Rebuilt and repeated the six sampled screens with zero reported violations. Production Fastify startup, delayed-session retry and read-only judging database counts verified. Full npm audit reported zero known findings. See [initial failures, changes and exclusions](AUDIT.md).
+
+Reproduce from the project root with synthetic data and Node 24. Keep NODE_ENV unset for the standard suites. Use Chrome installed locally.
+
+```powershell
+npm.cmd test -- --maxWorkers=1 --testTimeout=30000 --hookTimeout=30000
+npm.cmd run build
+npm.cmd run e2e
+$env:TOUR_OUTPUT = "tmp/os/tour"
+npm.cmd run verify:tour
+$env:BUILT = "1"
+node --import tsx art/interior.mjs review
+node --import tsx art/access.mjs
+node --import tsx art/readiness.mjs
+npm.cmd audit
+```
+
 ## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
 - `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
 - `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.
+
+## 2026-12-20 Instructor merge verification
+
+Node 24.24.0 passed all 69 tests across nine suites and the production build. Leaflet was available locally. Chrome role checks passed at 1440, 768 and 390 px using in-memory SQLite.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+After the integration fixes, Node 24.24.0 passed all 69 tests and the production build. The first browser run logged three HTTP 401 responses. The final run passed at 1440, 768 and 390 px with no reported errors. In-memory API checks verified learner location sharing and clearing (200), missing coordinates (400) and instructor rejection (403).
+
+## 2026-12-20 Railway Build Fix (`tsc --noEmit`)
+- Identified and fixed TypeScript errors that blocked `Dockerfile`'s `RUN npm run build` on Railway:
+  1. Removed 5 unintended duplicate `if (route === "/learner/location")` blocks in `apps/api/app.ts` (leaving only the valid handler inside `app.all`).
+  2. Updated the 4 `<Sheet>` popups in `apps/web/src/ops/user/UserPortal.tsx` (`WalletLinks`) to pass `sub` and `onDismiss` instead of `close`.
+- Re-ran `npx tsc --noEmit`: 0 errors in `apps/api/app.ts` and `apps/web/src/ops/user/UserPortal.tsx` (only local `TS2307` for missing local `node_modules/leaflet`, which Railway installs via `npm ci --include=dev`).
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Local Node 24.24.0 build passed with Leaflet installed. All 69 tests and Chrome role workflows passed. Opened and dismissed each of the four learner wallet dialogs at 1440, 768 and 390 px, alternating the Close button and Escape. All 12 checks passed.
 
 ## 2026-12-20 Quick Demo Access & Presentation Seed QA
 - `npm test` (`vitest run`, Node `v24.16.0`): **PASSED** — 9 test files, **77/77 tests** in `5.12s` (`accounts.test.ts` updated to verify `admin` demo login enabled, `parent` still blocked, and `DISABLE_DEMO_BUTTONS=1` still disables all demo roles).
@@ -161,3 +198,4 @@ Chrome via art/check-selector.mjs passed 12 shifts, 4 engraving clicks, assisted
 - Visual polish applied after first screenshot pass: added `justify-content: flex-start` to `.op .access-form .demo-btn` so the wide `Owner` button and stacked `390px` mobile buttons left-align cleanly; re-built and re-verified.
 - Pre-existing observations (untouched): floating notification permission banner overlaps the top header title until dismissed, and the static `MORNING DRIVE.` showroom SVG overlaps the `/hero.webp` text when WebGL is disabled.
 - **Merge Conflict Finalization QA:** Moved misplaced `POST /learner/location` from `/api/admin/*` to `/api/v1/*` and fixed `TS2367` unreachable `parent` check. Verified `npm test` (**77/77 passed**, `3.76s`), `npm run build` (**PASSED**, `6.75s`, `2,370` modules), `POST /api/v1/learner/location` (`200` for `learner`, `403` for `instructor`), and zero conflict markers across tracked files.
+- **Sync with `origin/main` (`b8ed167`):** Resolved 8 merge conflicts preserving `CourseSelector`, `LotEntry`, `VehicleControl`, Quick demo access, seeded presentation data, scoped `owner`/`officer` fleet access, and all incoming features (`CinematicLoader`, `RoadSignSvg`, Sarathi practice test, `expectedPaid` concurrency check, `readiness.test.ts`). Removed duplicate `const s = school.read()` in `apps/api/app.ts`. Verified `npm test` (**83/83 passed**, 10 files, `4.37s`), `npm run build` (**PASSED**, `6.80s`, `2,373` modules), and zero conflict markers.

@@ -127,6 +127,22 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
 
 The gate caches the static plate on an 800×800 canvas and recomputes the 168×168 enamel shading using cached view normals. No extra WebGL context, continuous idle loop or network texture. The existing tour has its own frame loop. A Chrome probe with WebGL disabled observed zero gate clears over 700 ms of idle time. Same-channel samples took 338 and 341 ms, cross-channel samples 572 and 568 ms. The recording used 140 Chrome compositor frames over 4.85 seconds before the closing hold. Capture rate is separate from render performance. Production build took 7.89 s and reported 138.61 kB gzip for entry JS. The existing 936.75 kB minified shared geometry chunk still triggers the Vite size warning. The review media is outside the public distribution.
 
+## Local release checks from 6e2067b
+
+Chrome public tour, single run per viewport. Widths 390, 768, 1366, 1440 and 1920 px yielded LCP of 904, 816, 664, 504 and 564 ms respectively. CLS stayed below 0.003. Resource transfer at the sample point was 783,940 bytes in fallback mode and 3,302,924 bytes with live 3D. The final Node 24 build retained a 936.75 kB geometry chunk warning. Production-mode empty school, 15 sequential browser reads of state, median 22 ms and max 211 ms including automation. No sustained load or mobile-network benchmark. See [audit](AUDIT.md).
+
+## 2026-12-20 Instructor merge verification
+
+Vite built 2,361 modules in 13.65 s. The operations stylesheet measured 183.35 kB (37.72 kB gzip). The existing 936.75 kB BufferGeometryUtils chunk still triggered the size warning.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+Vite built 2,361 modules in 13.60 s. Operations JS measured 440.83 kB (125.86 kB gzip). The existing geometry chunk warning remained at 936.75 kB.
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Vite built 2,361 modules in 21.75 s. Operations JS measured 440.86 kB (125.86 kB gzip). The 936.75 kB geometry chunk still triggered the size warning.
+
 ## 2026-12-20 Quick Demo Access & Presentation Seed Build
 - `npm run build` (`tsc --noEmit && vite build`, Vite `v7.3.8`, Node `v24.16.0`): **9.21s** (`2,370` modules transformed).
 - Bundle outputs (`apps/web/dist/assets/`):
@@ -137,3 +153,12 @@ The gate caches the static plate on an 800×800 canvas and recomputes the 168×1
   - `Ops-B8Avcztk.js`: `442.79 kB` (`127.09 kB` gzip)
   - `BufferGeometryUtils-9Ubp9viD.js` (lazy Three.js/R3F chunk): `936.75 kB` (`254.30 kB` gzip)
 - `npm test` (`vitest run`): **5.12s** (9 test files, **77/77 tests**).
+
+## 2026-12-20 Post-Merge (`origin/main` `b8ed167`) Build
+- `npm run build` (`tsc --noEmit && vite build`, Vite `v7.3.8`, Node `v24.16.0`): **6.80s** (`2,373` modules transformed).
+  - `index-BuT96gan.css`: `33.27 kB` (`8.83 kB` gzip)
+  - `Ops-BUMWfB_S.css`: `198.93 kB` (`40.41 kB` gzip)
+  - `index-C7k4HeNd.js`: `413.20 kB` (`141.14 kB` gzip)
+  - `Ops-DH2GDnpi.js`: `456.64 kB` (`130.72 kB` gzip)
+  - `BufferGeometryUtils-elP9WLF9.js`: `936.75 kB` (`254.30 kB` gzip, pre-existing lazy Three.js/R3F warning)
+- `npm test` (`vitest run`): **4.37s** (10 test files, **83/83 tests**).

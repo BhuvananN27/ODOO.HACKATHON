@@ -10,8 +10,10 @@ const isoDay = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const app = await createApp(":memory:", () =>
   Date.parse(isoDay + "T10:00:00+05:30"),
 );
-await testLogin(app, "parent");
-await testLogin(app,"admin");
+const parentPassword = crypto.randomUUID();
+const adminPassword = crypto.randomUUID();
+await testLogin(app, "parent", parentPassword);
+await testLogin(app, "admin", adminPassword);
 await app.listen({ port: 4123, host: "127.0.0.1" });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 import { createServer } from "vite";
@@ -19,6 +21,7 @@ const vite = await createServer({
   server: {
     host: "127.0.0.1",
     port: 5181,
+    hmr: false,
     proxy: { "/api": "http://127.0.0.1:4123" },
   },
   cacheDir: "../../node_modules/.op-vite",
@@ -33,9 +36,14 @@ async function page(width) {
 
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (r) => {
-    if (r.status() >= 400) errors.push(r.url() + r.status());
+    if (r.status() >= 400)
+      errors.push(
+        new URL(r.url()).pathname.replace(/share\/.*/, "share") +
+          " " +
+          r.status(),
+      );
   });
-  p.setDefaultTimeout(9000);
+  p.setDefaultTimeout(18000);
   return p;
 }
 async function snap(p, id) {
@@ -43,6 +51,21 @@ async function snap(p, id) {
   const w = p.viewportSize().width,
     scroll = await p.evaluate(() => document.documentElement.scrollWidth);
   if (scroll > w) errors.push("OVERFLOW " + id + w + " → " + scroll);
+  const overlap = await p.evaluate(() => {
+    const banner = document
+      .querySelector(".fg-notif-banner")
+      ?.getBoundingClientRect();
+    const header = document
+      .querySelector(".op-header")
+      ?.getBoundingClientRect();
+    return (
+      banner &&
+      header &&
+      header.bottom > banner.top &&
+      banner.bottom > header.top
+    );
+  });
+  if (overlap) errors.push("Notification overlap " + id + w);
   const img = await p.screenshot({ path: out + "/" + id + w + ".png" });
   await sharp(img)
     .resize({ width: Math.min(w, 850) })
@@ -51,11 +74,15 @@ async function snap(p, id) {
 const btn = (p, name) => p.getByRole("button", { name, exact: true }).first();
 async function login(p, role) {
   await p.goto(start + "#/login");
-  if (role === "Parent" || role==="Admin") {
-    await p.locator("input[name=email]").first().fill(role.toLowerCase()+"@example.test");
-    await p.locator("input[name=password]").first().fill("TestAccount123!");
-    await p.locator("form button").filter({hasText:/Sign in/i}).first().click();
-  } else await btn(p, role === "Owner" ? "Admin & Owner" : role).click();
+  if (role === "Parent" || role === "Admin") {
+    await p.locator("input[name=email]").first().fill(role.toLowerCase() + "@example.test");
+    await p.locator("input[name=password]").first().fill(role === "Parent" ? parentPassword : adminPassword);
+    await p
+      .locator("form button")
+      .filter({ hasText: /Sign in/i })
+      .first()
+      .click();
+  } else await btn(p, role).click();
   await p.locator(".op-header").waitFor();
 }
 async function jump(p, r) {
@@ -67,10 +94,12 @@ try {
     const p = await page(w);
     try {
       await p.goto(start + "#/login");
-      await btn(p, "Admin & Owner").waitFor();
+      await btn(p, "Admin & Owner").waitFor({ timeout: 90000 });
       await snap(p, "login");
       await login(p, "Admin");
       await snap(p, "day");
+      await jump(p, "schedule");
+      await snap(p, "planner");
       for (const r of [
         "enquiries",
         "learners",
@@ -85,9 +114,14 @@ try {
       ]) {
         await jump(p, r);
         if (r === "accounts") {
-          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
+          await p
+            .getByRole("heading", { name: /Registered accounts/ })
+            .waitFor();
           if (w <= 1100) await btn(p, "Navigation").click();
-          await p.locator('.op nav a[aria-current="page"]').getByText("Accounts").waitFor();
+          await p
+            .locator('.os-side nav a[aria-current="page"]')
+            .filter({ hasText: "Accounts" })
+            .waitFor();
           if (w <= 1100) await btn(p, "Navigation").click();
         }
         await snap(p, r);
@@ -142,6 +176,17 @@ try {
         await p.locator("input[type=search]").fill("Mira Example");
         await p.locator("main .op-item").first().click();
         await snap(p, "invoice");
+        if (
+          !(await p.locator(".op-print").evaluate((el) => {
+            const bg = getComputedStyle(el).backgroundColor;
+            const amounts = [...el.querySelectorAll("span")];
+            return (
+              amounts.length > 0 &&
+              amounts.every((n) => getComputedStyle(n).color !== bg)
+            );
+          }))
+        )
+          throw Error("Invoice amounts are not readable");
         await btn(p, "Review payment").click();
         await btn(p, "Record payment").click();
         await p.locator(".op-print").getByText(/UPI/).waitFor();
@@ -156,14 +201,26 @@ try {
         await snap(p, role);
         if (role === "Owner") {
           if (w <= 1100) await btn(p, "Navigation").click();
-          await p.locator('.op nav a').getByText("Accounts", { exact: true }).click();
-          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
+          await p
+            .locator(".op nav a")
+            .getByText("Accounts", { exact: true })
+            .click();
+          await p
+            .getByRole("heading", { name: /Registered accounts/ })
+            .waitFor();
           const currentHash = await p.evaluate(() => location.hash);
-          if (!currentHash.includes("/admin/accounts")) throw new Error("Accounts link did not route to #/admin/accounts: " + currentHash);
+          if (!currentHash.includes("/admin/accounts"))
+            throw new Error(
+              "Accounts link did not route to #/admin/accounts: " + currentHash,
+            );
           await p.reload();
-          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
+          await p
+            .getByRole("heading", { name: /Registered accounts/ })
+            .waitFor();
           await p.goto(start + "#/admin/accounts");
-          await p.getByRole("heading", { name: /Registered accounts/ }).waitFor();
+          await p
+            .getByRole("heading", { name: /Registered accounts/ })
+            .waitFor();
         }
         if (role === "Instructor") {
           await jump(p, "learners");
@@ -239,7 +296,11 @@ try {
       console.log("passed", w);
     } catch (e) {
       errors.push(w + " " + e.message);
-      console.log(w, e.message);
+      console.log(
+        w,
+        e.message,
+        e.stack?.split("\n").filter((line) => line.includes("verify.mjs")),
+      );
       await snap(p, "fail");
     } finally {
       await p.close();

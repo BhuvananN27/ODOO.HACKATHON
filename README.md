@@ -13,13 +13,13 @@ node --version
 npm.cmd run dev
 ```
 
-Open [FirstGear](http://127.0.0.1:5173/) or [demo roles](http://127.0.0.1:5173/#/login). Use the numeric loopback address. This machine also had an older, unrelated listener on IPv6 localhost. Stop this session with Ctrl+C before restarting. The API binds to 127.0.0.1 on port 4100. First start creates data/school.sqlite when missing.
+Open [FirstGear](http://127.0.0.1:5174/) or [demo roles](http://127.0.0.1:5174/#/login). Use the numeric loopback address. This machine also had an older, unrelated listener on IPv6 localhost. Stop this session with Ctrl+C before restarting. The API binds to 127.0.0.1 on port 4100. First start creates data/school.sqlite when missing.
 
 For a fresh checkout install Node 24, confirm `node --version`, then run `npm ci` and `npm run dev` at the root. The optional Windows runtime above lives in Temp and can be cleaned by Windows. A normal Node 24 installation replaces it. If your native SQLite install fails, check Node version, platform and access to [better-sqlite3 releases](https://github.com/WiseLibs/better-sqlite3/releases/tag/v12.11.1). This Windows x64 machine needed the official v12.11.1 Node ABI 137 prebuild after npm's install script stalled. Do not mix Node 22 and Node 24 binaries.
 
 ## Demonstrate
 
-Use [DEMO.md](DEMO.md). Select **Sign in** and any demo role. To use the email form, enter a role name (admin, owner, instructor, learner or parent) followed by `@firstgear.test` and password `FirstGear!`. Sign out through the arrow beside the account name. No external accounts are required.
+Use [the local demo guide](DEMO_GUIDE.md) and [readiness report](AUDIT.md). The demo offers Admin & Owner, Instructor, Officer and Learner. Parent and separate Admin logins require provisioned accounts. Vite prints the actual address if port 5174 is busy.
 
 The 3D switch, scene arrows, time ruler, chapter buttons and native scrolling share a single journey. On phones and reduced-motion screens local stills replace motion. The garage offers Garage, Plan and List views. The operational pages can be used without WebGL.
 
@@ -36,7 +36,7 @@ The production client is in apps/web/dist. With the API running, use `npm.cmd ru
 
 See [research](CREATIVE_RESEARCH.md), [visual evidence](verification/), [quality log](QA_LOG.md), [measurements](PERF_LOG.md), [asset register](ASSETS.md), [API and data limits](apps/api/README.md) and [handoff](PROGRESS.md). The original problem is preserved in REQUIREMENTS.md. SPEC.md includes historical plans and targets.
 
-Optional accessibility smoke check with the local development server running — node art/access.mjs signs into a seeded demo account, opens the booking dialog without saving a lesson, and prints targeted axe findings. Use only with a synthetic school.
+After building, run `node --import tsx art/access.mjs` for focused accessibility checks and `node --import tsx art/readiness.mjs` for production-mode startup and timeout recovery. Each uses an isolated school.
 
 ## Role access and scope
 
