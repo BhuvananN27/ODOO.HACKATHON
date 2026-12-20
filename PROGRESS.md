@@ -143,4 +143,4 @@ Kept the updated trips, inbox, location and wallet notes alongside the earlier v
 
 ## 2026-12-20 Wallet dialog merge b4f483c
 
-Merged both QA histories. All four school wallet dialogs use onDismiss and show the learner name with a School wallet fallback.
+- **Learner Profile Menu & Sarathi Parivahan Practice Upgrade (`apps/api/practice.ts`, `apps/web/src/ops/RoadSignSvg.tsx`, `apps/web/src/ops/People.tsx`, `apps/web/src/ops/user/UserPortal.tsx`):** Optimized `Profile` into an expandable settings menu (`Course & activity progress`, `Enrolment records`, `School wallet`, `Appearance`, `Account & sign out`), removed `Skills` (instructor feedback) from `view === "practice"`, and upgraded `practice.ts` + `Quiz` with authentic Indian MV Act / IRC:67 / Sarathi Parivahan LL mock test questions and inline SVG road signs.

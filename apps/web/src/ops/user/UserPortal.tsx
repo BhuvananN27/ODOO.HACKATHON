@@ -1207,7 +1207,10 @@ function Profile({
   lessons: Row[];
   course?: Row;
 }) {
-  const { s, me, go, open, post, theme, setTheme } = useDesk();
+  const { s, me, go, open, theme, setTheme } = useDesk();
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
   const own = me.role === "learner";
   const done = lessons.filter((l) => l.status === "completed").length;
   const total = course?.count ?? 0;
@@ -1221,36 +1224,68 @@ function Profile({
       ? 100
       : 0;
   return (
-    <div className="j-split">
-      <div className="j-column">
-        <section className="j-bento-card j-profile-hero">
-          <div className="j-profile-top">
-            <span className="j-avatar lg">{initialsOf(p.name)}</span>
-            <div>
-              <span className="j-brow">
-                {own ? "Learner" : "Linked learner"} · {course?.name}
-              </span>
-              <h2>{p.name}</h2>
-              <p>
-                {[
-                  own && p.phone && "•••• " + String(p.phone).slice(-4),
-                  me.email,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
+    <div className="j-column">
+      <section className="j-bento-card j-profile-hero">
+        <div className="j-profile-top">
+          <span className="j-avatar lg">{initialsOf(p.name)}</span>
+          <div>
+            <span className="j-brow">
+              {own ? "Learner" : "Linked learner"} · {course?.name}
+            </span>
+            <h2>{p.name}</h2>
+            <p>
+              {[
+                own && p.phone && "•••• " + String(p.phone).slice(-4),
+                me.email,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
-          <div className="j-profile-pills">
-            <button
-              type="button"
-              className="j-pill-solid"
-              onClick={() => go("schedule")}
-            >
-              <Star size={13} fill="currentColor" /> {done} lessons attended
-            </button>
-            <Book />
-          </div>
+        </div>
+        <div className="j-profile-pills">
+          <button
+            type="button"
+            className="j-pill-solid"
+            onClick={() => go("schedule")}
+          >
+            <Star size={13} fill="currentColor" /> {done} lessons attended
+          </button>
+          <Book />
+        </div>
+      </section>
+
+      <div className="j-settings">
+        <button
+          type="button"
+          className="j-setting-row"
+          aria-expanded={progressOpen}
+          onClick={() => setProgressOpen((v) => !v)}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <Star size={18} />
+            </span>
+            <span>
+              <strong>Course &amp; activity progress</strong>
+              <small>
+                {done}
+                {total ? `/${total}` : ""} attended · {p.remaining} left ·{" "}
+                {progressPct}%
+              </small>
+            </span>
+          </span>
+          <ChevronRight
+            size={17}
+            style={{
+              color: "var(--t-subtle)",
+              transform: progressOpen ? "rotate(90deg)" : undefined,
+              transition: "transform .16s",
+            }}
+          />
+        </button>
+
+        {progressOpen && (
           <div className="j-dark-summary">
             <div className="j-summary-cols">
               <div>
@@ -1274,113 +1309,156 @@ function Profile({
             <div className="j-dark-bar">
               <i style={{ width: `${progressPct}%` }} />
             </div>
-            <details className="j-pts-detail">
-              <summary>
-                {(done * 100 + quizPoints).toLocaleString("en-IN")} activity
-                points · Course progress {progressPct}%
-              </summary>
-              <p>
-                {done * 100} from completed lessons and {quizPoints} from
-                practice tests. Points track activity only.
-              </p>
-            </details>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--t-dark-card-muted)" }}>
+              {done * 100} pts from completed lessons and {quizPoints} pts from
+              practice tests.
+            </p>
           </div>
-        </section>
-
-        {own && (
-          <section className="j-bento-card j-docs">
-            <div className="j-between">
-              <h2>Enrolment records</h2>
-              <button
-                type="button"
-                className="j-link"
-                onClick={() => open("person", p.id, { tab: "documents" })}
-              >
-                Manage files <ArrowRight size={16} />
-              </button>
-            </div>
-            {docs.map((kind) => {
-              const entry = s.documents.find((d: Row) => d.kind === kind);
-              return (
-                <div key={kind} className="j-doc-row">
-                  <span>
-                    {
-                      {
-                        ID: "Identity proof",
-                        Photo: "Photograph",
-                        Address: "Address proof",
-                        Signature: "Signature",
-                      }[kind]
-                    }
-                  </span>
-                  {entry ? (
-                    <b className="j-status-pill" data-tone="green">
-                      <Check size={13} /> On file
-                    </b>
-                  ) : (
-                    <span className="j-status-pill">Missing</span>
-                  )}
-                </div>
-              );
-            })}
-          </section>
         )}
 
-        <div className="j-settings">
-          <div className="j-setting-row">
-            <div className="j-setting-left">
-              <span className="j-tile-ico">
-                {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
-              </span>
-              <div>
-                <strong>Appearance</strong>
-                <small>{theme === "dark" ? "Dark mode" : "Light mode"}</small>
-              </div>
-            </div>
-            <div
-              className="fg-t-theme-switch"
-              role="group"
-              aria-label="Theme mode"
+        {own && (
+          <>
+            <button
+              type="button"
+              className="j-setting-row"
+              aria-expanded={docsOpen}
+              onClick={() => setDocsOpen((v) => !v)}
             >
-              <button
-                type="button"
-                aria-pressed={theme === "dark"}
-                onClick={() => setTheme("dark")}
-              >
-                <Moon size={13} /> Dark
-              </button>
-              <button
-                type="button"
-                aria-pressed={theme === "light"}
-                onClick={() => setTheme("light")}
-              >
-                <Sun size={13} /> Light
-              </button>
+              <span className="j-setting-left">
+                <span className="j-tile-ico">
+                  <FileText size={18} />
+                </span>
+                <span>
+                  <strong>Enrolment records</strong>
+                  <small>{documentCount(s)} of 4 files on file</small>
+                </span>
+              </span>
+              <ChevronRight
+                size={17}
+                style={{
+                  color: "var(--t-subtle)",
+                  transform: docsOpen ? "rotate(90deg)" : undefined,
+                  transition: "transform .16s",
+                }}
+              />
+            </button>
+
+            {docsOpen && (
+              <section className="j-bento-card j-docs">
+                <div className="j-between">
+                  <h2>Enrolment records</h2>
+                  <button
+                    type="button"
+                    className="j-link"
+                    onClick={() => open("person", p.id, { tab: "documents" })}
+                  >
+                    Manage files <ArrowRight size={16} />
+                  </button>
+                </div>
+                {docs.map((kind) => {
+                  const entry = s.documents.find((d: Row) => d.kind === kind);
+                  return (
+                    <div key={kind} className="j-doc-row">
+                      <span>
+                        {
+                          {
+                            ID: "Identity proof",
+                            Photo: "Photograph",
+                            Address: "Address proof",
+                            Signature: "Signature",
+                          }[kind]
+                        }
+                      </span>
+                      {entry ? (
+                        <b className="j-status-pill" data-tone="green">
+                          <Check size={13} /> On file
+                        </b>
+                      ) : (
+                        <span className="j-status-pill">Missing</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+          </>
+        )}
+
+        <button
+          type="button"
+          className="j-setting-row"
+          aria-expanded={walletOpen}
+          onClick={() => setWalletOpen((v) => !v)}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <Wallet size={18} />
+            </span>
+            <span>
+              <strong>School wallet</strong>
+              <small>Licence, documents, invoices &amp; practice</small>
+            </span>
+          </span>
+          <ChevronRight
+            size={17}
+            style={{
+              color: "var(--t-subtle)",
+              transform: walletOpen ? "rotate(90deg)" : undefined,
+              transition: "transform .16s",
+            }}
+          />
+        </button>
+
+        {walletOpen && <WalletLinks learner={p} />}
+
+        <div className="j-setting-row">
+          <div className="j-setting-left">
+            <span className="j-tile-ico">
+              {theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}
+            </span>
+            <div>
+              <strong>Appearance</strong>
+              <small>{theme === "dark" ? "Dark mode" : "Light mode"}</small>
             </div>
           </div>
-
-          <button
-            type="button"
-            className="j-setting-row"
-            onClick={() => open("account")}
+          <div
+            className="fg-t-theme-switch"
+            role="group"
+            aria-label="Theme mode"
           >
-            <span className="j-setting-left">
-              <span className="j-tile-ico">
-                <LogOut size={18} />
-              </span>
-              <span>
-                <strong>Account &amp; sign out</strong>
-                <small>Manage session on this device</small>
-              </span>
-            </span>
-            <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-          </button>
+            <button
+              type="button"
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+            >
+              <Moon size={13} /> Dark
+            </button>
+            <button
+              type="button"
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+            >
+              <Sun size={13} /> Light
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="j-column">
-        <WalletLinks learner={p} />
-        <Skills learner={p} lessons={lessons} />
+        <button
+          type="button"
+          className="j-setting-row"
+          onClick={() => open("account")}
+        >
+          <span className="j-setting-left">
+            <span className="j-tile-ico">
+              <LogOut size={18} />
+            </span>
+            <span>
+              <strong>Account &amp; sign out</strong>
+              <small>Manage session on this device</small>
+            </span>
+          </span>
+          <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
+        </button>
       </div>
     </div>
   );
@@ -1597,44 +1675,41 @@ export function UserPortal({ view }: { view: string }) {
         <Profile learner={p} course={course} lessons={lessons} />
       )}
       {view === "practice" && own && (
-        <div className="j-split">
-          <div className="j-column">
-            <section className="j-bento-card">
-              <Quiz />
-            </section>
-            {attempts.length > 0 && (
-              <section className="j-bento-card j-docs">
-                <div className="j-between">
-                  <h2>Test history</h2>
-                  <b className="j-status-pill" data-tone="amber">
-                    Best · {Math.max(...attempts.map((a) => a.score))}/15
-                  </b>
+        <div className="j-column">
+          <section className="j-bento-card">
+            <Quiz />
+          </section>
+          {attempts.length > 0 && (
+            <section className="j-bento-card j-docs">
+              <div className="j-between">
+                <h2>Test history</h2>
+                <b className="j-status-pill" data-tone="amber">
+                  Best · {Math.max(...attempts.map((a) => a.score))}/15
+                </b>
+              </div>
+              <p>
+                {p.ready
+                  ? "Practice target met"
+                  : "Practice target · " +
+                    s.config.ready +
+                    "% across the last three attempts"}
+              </p>
+              {attempts.map((a, i) => (
+                <div className="j-doc-row" key={a.id}>
+                  <span>
+                    {i === 0 && "Latest · "}
+                    {day(a.date, true)}
+                  </span>
+                  <span
+                    className="j-status-pill"
+                    data-tone={a.passed ? "green" : "amber"}
+                  >
+                    {a.passed ? "Passed" : "Keep practising"} · {a.score}/15
+                  </span>
                 </div>
-                <p>
-                  {p.ready
-                    ? "Practice target met"
-                    : "Practice target · " +
-                      s.config.ready +
-                      "% across the last three attempts"}
-                </p>
-                {attempts.map((a, i) => (
-                  <div className="j-doc-row" key={a.id}>
-                    <span>
-                      {i === 0 && "Latest · "}
-                      {day(a.date, true)}
-                    </span>
-                    <span
-                      className="j-status-pill"
-                      data-tone={a.passed ? "green" : "amber"}
-                    >
-                      {a.passed ? "Passed" : "Keep practising"} · {a.score}/15
-                    </span>
-                  </div>
-                ))}
-              </section>
-            )}
-          </div>
-          <Skills learner={p} lessons={lessons} />
+              ))}
+            </section>
+          )}
         </div>
       )}
       {view === "billing" && (
