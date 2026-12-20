@@ -811,6 +811,7 @@ export function InstructorPortal({ view }: { view: string }) {
   const [learnerFilter, setLearnerFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [quickOpen, setQuickOpen] = useState(false);
+  const [tripsView, setTripsView] = useState(false);
   const [mapFlipped, setMapFlipped] = useState(false);
   const [breakdownReportOpen, setBreakdownReportOpen] = useState(false);
   const [breakdownVehicleId, setBreakdownVehicleId] = useState("");
@@ -1764,7 +1765,7 @@ export function InstructorPortal({ view }: { view: string }) {
             </div>
           </div>
 
-          <h3>
+          <h3 id="fg-inst-trips" style={{ scrollMarginTop: 80 }}>
             {day(date, true)} · {filteredDayLessons.length}
           </h3>
           {filteredDayLessons.length ? (
@@ -2742,7 +2743,11 @@ export function InstructorPortal({ view }: { view: string }) {
       <nav className="fg-inst-bnav" aria-label="Instructor quick navigation">
         <a
           href="#/schedule"
-          aria-current={activeTab === "schedule" ? "page" : undefined}
+          aria-current={activeTab === "schedule" && !tripsView ? "page" : undefined}
+          onClick={() => {
+            setTripsView(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
         >
           <Home size={20} />
           Home
@@ -2750,6 +2755,7 @@ export function InstructorPortal({ view }: { view: string }) {
         <a
           href="#/learners"
           aria-current={activeTab === "learners" ? "page" : undefined}
+          onClick={() => setTripsView(false)}
         >
           <Users size={20} />
           Learners
@@ -2763,17 +2769,25 @@ export function InstructorPortal({ view }: { view: string }) {
           <Plus size={22} />
         </button>
         <a
-          href="#/incidents"
-          aria-current={activeTab === "incidents" ? "page" : undefined}
+          href="#/schedule"
+          aria-current={activeTab === "schedule" && tripsView ? "page" : undefined}
+          onClick={() => {
+            setTripsView(true);
+            setTimeout(() => {
+              document
+                .getElementById("fg-inst-trips")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 60);
+          }}
         >
-          <Clock3 size={20} />
-          Alerts
-          {openIncidentsCount > 0 && <i className="fg-inst-bdot" />}
+          <Car size={20} />
+          My trips
         </a>
         <a
           href="#/shift"
           data-profile="true"
           aria-current={activeTab === "shift" ? "page" : undefined}
+          onClick={() => setTripsView(false)}
         >
           <User size={20} />
           Profile
