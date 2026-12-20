@@ -202,6 +202,7 @@ function LessonTicket({ lesson, learner }: { lesson?: Row; learner: Row }) {
       if (watchRef.current !== null && typeof navigator !== "undefined") {
         navigator.geolocation?.clearWatch(watchRef.current);
         watchRef.current = null;
+        void api("learner/location", { sharing: false }).catch(() => null);
       }
     };
   }, []);

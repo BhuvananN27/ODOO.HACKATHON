@@ -895,6 +895,25 @@ export function Quiz() {
               </span>
             )}
           </div>
+          <div
+            style={{
+              height: 6,
+              borderRadius: 999,
+              background: "var(--t-bar-track, #262b31)",
+              overflow: "hidden",
+              marginBottom: 12,
+            }}
+            aria-hidden="true"
+          >
+            <div
+              style={{
+                width: `${Math.round(((answers.length + 1) / 15) * 100)}%`,
+                height: "100%",
+                background: "var(--t-accent, #f5a623)",
+                transition: "width .2s ease",
+              }}
+            />
+          </div>
           <RoadSignSvg sign={q.sign} />
           <h2>{q.text}</h2>
           {q.options.map((o: string, i: number) => (
@@ -926,12 +945,15 @@ export function Quiz() {
               {quiz?.questions.map(
                 (r: Row, i: number) =>
                   answers[i] !== result.correct[i] && (
-                    <div key={i} style={{ marginBottom: 10 }}>
+                    <div key={i} style={{ marginBottom: 12 }}>
                       <RoadSignSvg sign={r.sign} />
-                      <p>
-                        {r.text}{" "}
-                        <strong>{r.options[result.correct[i]]}</strong>
-                      </p>
+                      <p style={{ margin: "0 0 4px" }}>{r.text}</p>
+                      <small style={{ display: "block", color: "var(--t-danger-ink, #f87171)" }}>
+                        Your answer: {r.options[answers[i]] ?? "—"}
+                      </small>
+                      <small style={{ display: "block", color: "var(--t-ok-ink, #4ade80)" }}>
+                        Correct answer: <strong>{r.options[result.correct[i]]}</strong>
+                      </small>
                     </div>
                   ),
               )}
@@ -949,7 +971,7 @@ export function Quiz() {
         </>
       )}
       {answers.length > 0 && !result && (
-        <button onClick={() => mark(answers.slice(0, -1))}>
+        <button type="button" onClick={() => mark(answers.slice(0, -1))}>
           Previous question
         </button>
       )}
