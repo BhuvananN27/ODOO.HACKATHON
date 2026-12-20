@@ -1,4 +1,9 @@
-﻿import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+import { createApp } from "../apps/api/app.ts";
+mkdirSync("tmp", { recursive: true });
+const app = await createApp(":memory:");
+const root = await app.listen({ host: "127.0.0.1", port: 0 });
+import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 const browser = await chromium.launch({ channel: "chrome" });
 const context = await browser.newContext({
@@ -8,7 +13,7 @@ const context = await browser.newContext({
 const p = await context.newPage();
 p.setDefaultTimeout(90000);
 try {
-  await p.goto("http://127.0.0.1:5173/");
+  await p.goto(root);
   await p.locator("h1 em").waitFor();
   async function check(n) {
     const issues = (
@@ -16,13 +21,13 @@ try {
         .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
         .analyze()
     ).violations;
+    if (issues.length) process.exitCode = 1;
     console.log(
       n,
       JSON.stringify(
         issues.map((i) => [
           i.id,
           i.nodes
-            .slice(0, 3)
             .map((t) => [t.target, t.failureSummary?.slice(0, 160)]),
         ]),
       ),
@@ -31,28 +36,28 @@ try {
   await check("intro");
   await p.locator(".story .cta:visible").click();
   await p.locator(".screen.s4").waitFor();
-  console.log(
-    "checked trial",
-    await p.locator("input[name=trial]").isChecked(),
-  );
-  await check("form");
-  await p.locator(".signin").click();
-  await p.locator(".op-login").waitFor();
+  await p.locator(".story a[href='#/signup']").waitFor();
+  await check("account gate");
+  await p.locator(".story a[href='#/login']").click();
+  await p.locator("input[name=email]").first().waitFor();
   await check("login");
-  await p.getByRole("button", { name: "Admin" }).click();
+  await p.getByRole("button", { name: "Admin & Owner", exact: true }).click();
   await p.locator(".op-header").waitFor();
   await check("day");
+  await p.goto(root + "/#/schedule");
   await p.getByRole("button", { name: "Book lesson" }).click();
-  await p.locator("dialog select").first().selectOption({ index: 1 });
+  await p.locator("dialog .pl-select-learner .op-item").first().click();
   await p.getByRole("button", { name: "Next week" }).last().click();
   await p.locator(".op-times button").first().waitFor();
   await p.waitForTimeout(550);
   await check("booking");
-  await p.screenshot({ path: "verification/roles/booking-dialog.png" });
+  await p.screenshot({ path: "tmp/booking-dialog.png" });
   await p.keyboard.press("Escape");
-  await p.goto("http://127.0.0.1:5173/#/fleet");
+  await p.goto(root + "/#/fleet");
+  await p.getByRole("button", { name: "Plan", exact: true }).first().click();
   await p.locator(".op-bays").waitFor();
   await check("bays");
 } finally {
   await browser.close();
+  await app.close();
 }

@@ -16,13 +16,14 @@ if(!process.env.BUILT)await vite.listen()
 const url='http://127.0.0.1:5194/'
 const b=await chromium.launch({channel:'chrome'})
 const screens={},issues=[]
-const views={public:['','login','signup'],learner:['home','schedule','billing','profile','practice'],owner:['schedule','fleet','overview','reports','payroll','enquiries','learners','licences','instructors','fleetAlerts','fleetRescue','fines','billing','invoices','payments','outbox','accounts','audit'],instructor:['schedule','learners','incidents','shift'],officer:['overview','enquiries','kyc','licences','schedule','learners','outbox'],parent:['home','schedule','billing','profile'],admin:['overview','schedule']}
+const views={public:['','login','signup'],learner:['home','schedule','billing','profile','practice'],owner:['schedule','fleet','overview','reports','payroll','enquiries','learners','licences','instructors','fleetAlerts','fleetRescue','fines','billing','invoices','payments','outbox','accounts','audit'],instructor:['schedule','learners','incidents','shift'],officer:['overview','enquiries','kyc','licences','schedule','learners','outbox'],parent:['home','schedule','billing','profile'],admin:['overview','schedule','enquiries','learners','licences','instructors','fleet','fleetAlerts','fleetRescue','fines','billing','invoices','payments','outbox','accounts','audit']}
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 try{
 for(const [role,routes] of Object.entries(views)){
  if(subset.length&&!subset.includes(role))continue
  const p=await b.newPage({viewport:{width:1440,height:940},reducedMotion:'reduce'})
  p.setDefaultTimeout(30000)
+ p.on('response',r=>{if(r.status()>=400)issues.push(role+' HTTP '+r.status()+' '+new URL(r.url()).pathname.split('/').slice(0,4).join('/'))})
  p.on('pageerror',e=>issues.push(role+' '+e.message))
  try{
  if(credentials[role])await p.context().addCookies([{url,name:"fg",value:credentials[role].slice(3)}])
@@ -35,12 +36,13 @@ for(const [role,routes] of Object.entries(views)){
  else await p.locator('.op-header').waitFor()
  await p.evaluate(()=>document.fonts.ready)
  await wait(role==="public"?1300:550)
- if(role==='learner'&&r==='home')console.log('learner', (await p.locator('main').innerText()).slice(0,130))
+ if(role!=='public' && await p.locator('.op.os').getAttribute('data-view')!==r) issues.push(role+' wrong route '+r)
  const widths=process.env.QUICK?[1440]:[1440,390]
  for(const w of widths){
  const name=role+'-'+(r||'landing')+'-'+w
  if(w!==1440){await p.setViewportSize({width:w,height:844});await wait(320)}
  const m=await p.evaluate(()=>({width:document.documentElement.scrollWidth,title:document.querySelector("main h1")?.textContent,load:Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd),errors:[...document.querySelectorAll('[role=alert]')].map(e=>e.textContent.slice(0,80))}))
+ if(m.errors.length)issues.push(name+' alert')
  if(m.width>w+1)issues.push(name+" overflow "+m.width)
  screens[name]=m
  const img=await p.screenshot({animations:'disabled',type:'jpeg',quality:90})
@@ -57,7 +59,7 @@ for(const [role,routes] of Object.entries(views)){
 }
 }finally{
 fs.writeFileSync(out+'/checks.json',JSON.stringify({issues,screens},null,2))
-console.log(issues)
+console.log(issues); if(issues.length)process.exitCode=1
 await b.close();await vite.close();await api.close()
 }
 async function study(p,name,img){

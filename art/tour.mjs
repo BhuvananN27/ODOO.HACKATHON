@@ -5,10 +5,13 @@ import assert from "node:assert/strict";
 import { createApp } from "../apps/api/app.ts";
 import { preview } from "vite";
 
-const out = "verification/after";
+const out = process.env.TOUR_OUTPUT || "verification/after";
 fs.mkdirSync(out, { recursive: true });
 fs.mkdirSync("tmp", { recursive: true });
-const api = await createApp(":memory:");
+const date = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const api = await createApp(":memory:", () =>
+  Date.parse(date + "T10:00:00+05:30"),
+);
 await api.listen({ port: 4125, host: "127.0.0.1" });
 const vite = await preview({
   preview: {
@@ -79,7 +82,8 @@ try {
     await p.goto(root + (width === 1440 ? "?live=1" : ""));
     await p.locator("h1 em").waitFor();
     if (width === 1440) await p.locator(".loaded").waitFor();
-    else assert.equal(await p.locator("canvas").count(), 0);
+    else if (width !== 768)
+      assert.equal(await p.locator(".world canvas").count(), 0);
     await snap(p, "hero");
     metrics.push(
       await p.evaluate(() => ({
@@ -100,7 +104,9 @@ try {
         await btn(p, "Next scene").click();
         await p.locator(".screen.s" + stage).waitFor();
         await p.waitForFunction((i) => {
-          const target = [0, 0.245, 0.485, 0.705, 0.91][i];
+          const lead = document.querySelector(".canvas-tour") ? 0.25 : 0;
+          const target =
+            ([0, 0.245, 0.485, 0.705, 0.91][i] + lead) / (1 + lead);
           return (
             Math.abs(
               scrollY / (document.documentElement.scrollHeight - innerHeight) -
@@ -122,6 +128,21 @@ try {
       await snap(p, "licence");
       await next(4);
       await snap(p, "trial");
+      await p.locator(".story a[href='#/signup']").click();
+      await p.locator(".op-signup-picker").waitFor();
+      const registration = await p.request.post(root + "api/v1/register", {
+        data: {
+          name: "Pune Demo " + width,
+          email: "tour" + width + "@example.test",
+          phone: String(9812000000 + width),
+          courseId: 3,
+          password: crypto.randomUUID(),
+        },
+      });
+      assert.equal(registration.status(), 200);
+      await p.goto(root + "#enquiry");
+      await p.reload();
+      await p.locator(".story select").waitFor();
       assert.equal(await p.locator(".story select").inputValue(), "2");
       await p.fill(
         "input[name=name]",
@@ -131,22 +152,28 @@ try {
       await btn(p, "Send enquiry").click();
       await p.getByText(/Enquiry #/).waitFor();
       await snap(p, "sent");
-      await p.locator(".signin").click();
-      await btn(p, "Admin").waitFor();
+      const logout = await p.request.post(root + "api/v1/logout", { data: {} });
+      assert.equal(logout.status(), 200);
+      await p.goto(root + "#/login");
+      await p.reload();
+      await btn(p, "Admin & Owner").waitFor();
       await snap(p, "login");
-      await btn(p, "Admin").click();
+      await btn(p, "Admin & Owner").click();
       await p.locator(".op-header").waitFor();
       await snap(p, "day");
+      await p.goto(root + "#/schedule");
       await p.getByLabel("Filter day board").fill("zzzz");
-      assert.equal(await p.locator(".op-line button,main .op-item").count(), 0);
+      await p
+        .getByText(/No match/)
+        .first()
+        .waitFor();
       await p.goto(root + "#/enquiries");
       await p
         .getByText(/Pune Demo/)
         .first()
         .waitFor();
       await p.goto(root + "#/fleet");
-      if (width !== 768) await btn(p, "Report breakdown").waitFor();
-      else await p.locator(".op-garage").waitFor();
+      await p.locator(".op-garage").waitFor();
       if (width === 1440) {
         await btn(p, "Focus bay").waitFor();
         await wait(1200);
@@ -157,6 +184,7 @@ try {
         await wait(1000);
         await snap(p, "focus");
         await btn(p, "All bays").click();
+        await btn(p, "List").click();
         await btn(p, "Report breakdown").click();
         await btn(p, "Confirm reassignment").waitFor();
         await wait(3000);

@@ -790,7 +790,7 @@ function WalletLinks({ learner: p }: { learner: Row }) {
       {walletModal === "licence" && (
         <Sheet
           title="Licence & RTO status"
-          sub={p.name}
+          sub={p.name || "School wallet"}
           onDismiss={() => setWalletModal(null)}
         >
           <div className="op-stack">

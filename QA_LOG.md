@@ -144,12 +144,43 @@ Final run · Node 24.24.0, 34/34 passed, npm run build passed after the booking 
 - `npm run build` (`tsc --noEmit && vite build`): **PASSED** (0 TypeScript errors, 2,361 modules bundled in `5.38s`).
 - Note: Per `AGENTS.md`, no real external push/SMS/WhatsApp services are contacted; alerts use SQLite + standard Web Notifications API, Service Worker (`/sw.js`), and Web Audio API locally.
 
+## Readiness regression from 6e2067b
+
+Node 24.24.0 on Windows. Nine Vitest suites passed, 69 tests. Production build passed. Chrome role workflows passed at 1440, 768 and 390. Five public tour sizes passed, including no WebGL and reduced motion. Built route sweep captured [114 views](verification/interior/after/checks.json) without reported issues. Axe found light-mode contrast defects. Rebuilt and repeated the six sampled screens with zero reported violations. Production Fastify startup, delayed-session retry and read-only judging database counts verified. Full npm audit reported zero known findings. See [initial failures, changes and exclusions](AUDIT.md).
+
+Reproduce from the project root with synthetic data and Node 24. Keep NODE_ENV unset for the standard suites. Use Chrome installed locally.
+
+```powershell
+npm.cmd test -- --maxWorkers=1 --testTimeout=30000 --hookTimeout=30000
+npm.cmd run build
+npm.cmd run e2e
+$env:TOUR_OUTPUT = "tmp/os/tour"
+npm.cmd run verify:tour
+$env:BUILT = "1"
+node --import tsx art/interior.mjs review
+node --import tsx art/access.mjs
+node --import tsx art/readiness.mjs
+npm.cmd audit
+```
+
 ## 2026-12-20 Instructor Profile Header & Masthead Alignment Check
 - `npm test` (`vitest run`): **PASSED** — 8 test files, **63/63 tests** in `5.63s`.
 - `npm run build` (`tsc --noEmit && vite build`): **BLOCKED** in this workspace environment due to missing `leaflet` package in `node_modules` (`TS2307: Cannot find module 'leaflet'`). CSS/TSX changes were verified directly by code inspection and `vitest` suite.
+
+## 2026-12-20 Instructor merge verification
+
+Node 24.24.0 passed all 69 tests across nine suites and the production build. Leaflet was available locally. Chrome role checks passed at 1440, 768 and 390 px using in-memory SQLite.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+After the integration fixes, Node 24.24.0 passed all 69 tests and the production build. The first browser run logged three HTTP 401 responses. The final run passed at 1440, 768 and 390 px with no reported errors. In-memory API checks verified learner location sharing and clearing (200), missing coordinates (400) and instructor rejection (403).
 
 ## 2026-12-20 Railway Build Fix (`tsc --noEmit`)
 - Identified and fixed TypeScript errors that blocked `Dockerfile`'s `RUN npm run build` on Railway:
   1. Removed 5 unintended duplicate `if (route === "/learner/location")` blocks in `apps/api/app.ts` (leaving only the valid handler inside `app.all`).
   2. Updated the 4 `<Sheet>` popups in `apps/web/src/ops/user/UserPortal.tsx` (`WalletLinks`) to pass `sub` and `onDismiss` instead of `close`.
 - Re-ran `npx tsc --noEmit`: 0 errors in `apps/api/app.ts` and `apps/web/src/ops/user/UserPortal.tsx` (only local `TS2307` for missing local `node_modules/leaflet`, which Railway installs via `npm ci --include=dev`).
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Local Node 24.24.0 build passed with Leaflet installed. All 69 tests and Chrome role workflows passed. Opened and dismissed each of the four learner wallet dialogs at 1440, 768 and 390 px, alternating the Close button and Escape. All 12 checks passed.

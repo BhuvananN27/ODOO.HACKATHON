@@ -117,7 +117,14 @@ export function Money() {
         <LinkRow
           key={r.id}
           onClick={() => open("bill", r.id)}
-          sub={"#" + r.id + " · " + r.stream + " · " + (r.createdAt ? dateTime(r.createdAt) : day(r.date, true))}
+          sub={
+            "#" +
+            r.id +
+            " · " +
+            r.stream +
+            " · " +
+            (r.createdAt ? dateTime(r.createdAt) : day(r.date, true))
+          }
           extra={due(r) ? rupee(due(r)) + " due" : "Paid"}
         >
           {find(s.learners, r.learnerId)?.name}
@@ -132,16 +139,45 @@ export function Payments() {
   const recent = [...s.payments].reverse();
   return (
     <>
-      <h2>Outstanding balances · {rupee(outstanding.reduce((n: number, r: Row) => n + r.total - r.paid, 0))}</h2>
+      <h2>
+        Outstanding balances ·{" "}
+        {rupee(
+          outstanding.reduce((n: number, r: Row) => n + r.total - r.paid, 0),
+        )}
+      </h2>
       {!outstanding.length && <Empty>All invoices are settled.</Empty>}
-      {outstanding.map((r: Row) => <LinkRow key={r.id} onClick={() => open("bill", r.id)} sub={`Invoice #${r.id} · ${day(r.date, true)}`} extra={rupee(r.total - r.paid)}>{find(s.learners, r.learnerId)?.name}</LinkRow>)}
+      {outstanding.map((r: Row) => (
+        <LinkRow
+          key={r.id}
+          onClick={() => open("bill", r.id)}
+          sub={`Invoice #${r.id} · ${day(r.date, true)}`}
+          extra={rupee(r.total - r.paid)}
+        >
+          {find(s.learners, r.learnerId)?.name}
+        </LinkRow>
+      ))}
       <h2>Payment history</h2>
       {!recent.length && <Empty>No payments recorded yet.</Empty>}
-      {recent.map((p: Row) => <LinkRow key={p.id} onClick={() => open("bill", p.invoiceId)} sub={`${p.paidAt ? dateTime(p.paidAt) : day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`} extra={rupee(p.amount)}>{find(s.learners, p.learnerId)?.name}</LinkRow>)}
+      {recent.map((p: Row) => (
+        <LinkRow
+          key={p.id}
+          onClick={() => open("bill", p.invoiceId)}
+          sub={`${p.paidAt ? dateTime(p.paidAt) : day(p.date, true)} · Invoice #${p.invoiceId} · ${p.method}`}
+          extra={rupee(p.amount)}
+        >
+          {find(s.learners, p.learnerId)?.name}
+        </LinkRow>
+      ))}
     </>
   );
 }
 export function Bill() {
+  const [review, setReview] = useState<{
+    amount: number;
+    method: string;
+    paid: number;
+  } | null>(null);
+  const [recorded, setRecorded] = useState("");
   const { s, modal, post, me } = useDesk(),
     r = find(s.invoices, modal!.id)!;
   return (
@@ -169,17 +205,36 @@ export function Bill() {
           excluded. Confirm before real use.
         </small>
       </article>
+      {recorded && <p role="status">{recorded}</p>}
       <button onClick={() => window.print()}>Print invoice</button>
       {isStaff(me) && due(r) > 0 && (
         <form
           key={r.paid}
-          onSubmit={(e) => {
+          onChange={() => setReview(null)}
+          onSubmit={async (e) => {
             const d = dataOf(e);
-            void post("payments", {
+            setRecorded("");
+            if (
+              !review ||
+              review.amount !== +d.amount ||
+              review.method !== d.method ||
+              review.paid !== r.paid
+            ) {
+              setReview({ amount: +d.amount, method: d.method, paid: r.paid });
+              return;
+            }
+            const saved = await post("payments", {
               invoiceId: r.id,
-              amount: +d.amount,
-              method: d.method,
+              amount: review.amount,
+              method: review.method,
+              expectedPaid: review.paid,
             });
+            if (saved) {
+              setReview(null);
+              setRecorded(
+                rupee(review.amount) + " recorded by " + review.method + ".",
+              );
+            }
           }}
         >
           <h3>Collect instalment</h3>
@@ -206,7 +261,18 @@ export function Bill() {
               </select>
             </label>
           </div>
-          <Action>Record payment</Action>
+          {review && review.paid === r.paid ? (
+            <>
+              <p role="status">
+                Record {rupee(review.amount)} by {review.method} for{" "}
+                {find(s.learners, r.learnerId)?.name}? Remaining balance will be{" "}
+                {rupee(due(r) - review.amount)}.
+              </p>
+              <Action>Record payment</Action>
+            </>
+          ) : (
+            <Action>Review payment</Action>
+          )}
         </form>
       )}
     </Sheet>

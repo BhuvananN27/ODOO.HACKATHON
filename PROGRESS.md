@@ -119,6 +119,10 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
   - Added **Device notifications**, **Alert sound** (`On` / `Muted`), and **`Test sound & alert`** controls inside `Account & appearance`.
 - **Verification:** `apps/api/notifications.test.ts` added; `npm test` (**63/63 passed**, 8 files) and `npm run build` (`tsc --noEmit && vite build`, 0 errors) both passed.
 
+## Readiness pass from 6e2067b
+
+Isolated the judging school from existing SQLite data. Hardened setup and session lifecycle, uploads, payment review, reservation cleanup and static serving. Restored owner navigation and fixed notification obstruction, receipt legibility and selected light-theme contrast. Updated Drizzle ORM and Sharp with no additional application dependency. The [audit](AUDIT.md) records the release decision. The [judging guide](DEMO_GUIDE.md) includes a safe read-only database display. Nothing was published.
+
 ## 2026-12-20 Instructor Profile Header, Notification Pill & Masthead Alignment
 - **Unified Masthead Positioning (`apps/web/src/ops/morning.css`):** Included `.fg-inst-profile-head` in the `.op-main:has(...)` floating `.op-header` alignment rules so the Profile (`shift`) tab shares the exact top-right masthead alignment of `Home`, `Learners`, and `Alerts`, and fixed tablet (`621px–1100px`) `padding-right` (`225px` / `265px` with SOS) so `.os-today` never overlaps hero or profile headings.
 - **Profile Identity & Alerts Pill (`apps/web/src/ops/instructor/InstructorPortal.tsx`, `apps/web/src/ops/instructor/instructor.css`):** Replaced the stacked avatar + floating top-right `.fg-inst-bell` layout with a horizontal `.fg-inst-profile-identity` lockup (`.fg-inst-avatar.lg` beside name/email/shift) and moved the Alerts trigger into `.fg-inst-profile-pills` as `.fg-inst-bell-pill` with an inline unread count badge, eliminating the duplicate top-right circular button cluster.
@@ -128,3 +132,15 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
 - **Instructor Home Cleanup & Details GPS Button (`apps/web/src/ops/instructor/InstructorPortal.tsx`, `apps/web/src/ops/instructor/instructor.css`):** Removed the date/time subtitle below the Home greeting, removed the `Share GPS` pill near the date, converted `.fg-inst-detail-pin` inside the Details card into the live GPS toggle button, restored the `DateStrip` + `dayLessons` shift timeline above the compact upcoming bookings box, and shrunk the 2 Home bookings into `.fg-inst-card.is-compact` rows.
 - **Instructor Inbox Page (`apps/api/data.ts`, `apps/api/views.ts`, `apps/api/app.ts`, `apps/web/src/ops/Ops.tsx`, `apps/web/src/ops/Workspace.tsx`, `apps/web/src/ops/instructor/InstructorPortal.tsx`):** Added `inbox` (`#/inbox`) displaying received notifications from `GET /api/v1/notifications?inbox=1` while excluding notifications sent/triggered by the instructor himself.
 - **Bidirectional Live GPS & Learner School Wallet Popups (`apps/api/app.ts`, `apps/api/instructor.ts`, `apps/web/src/ops/LiveRouteMap.tsx`, `apps/web/src/ops/People.tsx`, `apps/web/src/ops/user/UserPortal.tsx`, `apps/web/src/ops/user/journey.css`):** Added `POST /api/v1/learner/location`, `GET /api/v1/instructor/learner-location`, `destinationCoords`/`destinationLive` support in `LiveRouteMap`, learner `Share GPS` toggle in `LessonTicket`, dedicated `<Sheet>` popups for each of the 4 `School wallet` quick buttons (`Licence`, `School documents`, `Invoices`, `Practice tests`), fixed missing `e.preventDefault()` on document upload in `People.tsx`, added `?view=1` inline document viewing in `app.ts`, placed `Instructor feedback` (`Skills`) directly under `School wallet` on Home, and enforced circular `40px` masthead buttons in `journey.css`.
+
+## 2026-12-20 Instructor merge verification
+
+Merged the instructor profile and SOS spacing changes with the notification banner guard. Preserved both branches' progress and QA history.
+
+## 2026-12-20 Instructor and wallet merge c1fb776
+
+Kept the updated trips, inbox, location and wallet notes alongside the earlier verification record. Removed five duplicate location handlers and connected all four wallet dialogs to the Sheet dismissal callback.
+
+## 2026-12-20 Wallet dialog merge b4f483c
+
+Merged both QA histories. All four school wallet dialogs use onDismiss and show the learner name with a School wallet fallback.

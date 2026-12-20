@@ -100,11 +100,8 @@ const nav: Record<string, Record<string, any>> = {
   owner: {
     overview: ["Overview", ChartNoAxesCombined],
     reports: ["Reports", ChartNoAxesCombined],
-    learners: staff.learners,
-    instructors: staff.instructors,
-    outbox: staff.outbox,
-    accounts: staff.accounts,
-    audit: staff.audit,
+    payroll: ["Payroll", Clock3],
+    ...staff,
   },
   parent: { ...personal, home:["Learning progress", Route] },
   learner: {
@@ -129,14 +126,6 @@ const nav: Record<string, Record<string, any>> = {
     licences: ["Licences", IdCard],
     schedule: ["Day board", CalendarRange],
     learners: ["Learners", Users],
-    payroll: ["Payroll", Clock3],
-    fleet: ["Fleet garage", Car],
-    fleetAlerts: staff.fleetAlerts,
-    fleetRescue: ["Breakdown & Fine Management", TrafficCone],
-    fines: staff.fines,
-    billing: staff.billing,
-    invoices: staff.invoices,
-    payments: staff.payments,
     outbox: ["Outbox", Send],
   },
 };
@@ -272,6 +261,9 @@ function Login({
         <button onClick={() => void catalog.refetch()}>Try again</button>
       </main>
     );
+  if (needsSetup && catalog.data?.setupEnabled === false) {
+    return <main className="op-public"><Wordmark /><h1>School setup pending</h1><p>Please contact the school administrator to finish setup before signing in.</p></main>;
+  }
   if (needsSetup) {
     return (
       <div className="op-login">
@@ -1047,6 +1039,7 @@ export default function Ops() {
       if (success) notify(success);
       return r || true;
     } catch (e: any) {
+      if (e.status === 409 && me) await state.refetch();
       setError(e.message);
       return null;
     } finally {
@@ -1248,7 +1241,7 @@ export default function Ops() {
                   <Masthead {...workspace}/>
                   {notifPerm === "default" && !bannerDismissed && (
                     <div
-                      className="fg-notif-banner fg-notif-float"
+                      className="fg-notif-banner"
                       role="dialog"
                       aria-label="Enable notifications and sound"
                     >

@@ -1,7 +1,9 @@
 import { createApp } from "./app";
 
 const port = Number(process.env.PORT || 4100);
-const host = process.env.HOST || "0.0.0.0";
+const host =
+  process.env.HOST ||
+  (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 const dataPath = process.env.DATA_PATH || undefined;
 
 const app = await createApp(dataPath);

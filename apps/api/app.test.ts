@@ -1,3 +1,4 @@
+import { pngFixture } from "./testAccounts";
 import { testLogin } from "./testAccounts";
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "./app";
@@ -84,7 +85,7 @@ it("takes an enquiry through trial and enrolment to assessment", async () => {
     instructorId: 1,
   });
   await request("/enquiries/" + id + "/enrol", admin, {
-    signature: "data:image/png;base64,iVBORw==",
+    signature: pngFixture,
   });
   ms = utc(today, "11:30");
   await request("/lessons/" + trial.id + "/complete", teacher, {

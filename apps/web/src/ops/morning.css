@@ -11,8 +11,8 @@
  --t-dark-card:#141414;--t-dark-card-hover:#222222;--t-dark-card-border:#141414;--t-dark-card-ink:#ffffff;--t-dark-card-muted:#a8a6a1;
  --t-active-pill-bg:#141414;--t-active-pill-ink:#ffffff;
  --t-danger-bg:#fff4f1;--t-danger-border:#f3c4b9;--t-danger-ink:#c73418;
- --t-ok-bg:#f4fbf8;--t-ok-border:#d6ede3;--t-ok-ink:#179b68;
- --t-amber-pill-bg:#fff2e8;--t-amber-pill-border:rgb(255 107 0 / 0.35);--t-amber-pill-ink:#c95100;
+ --t-ok-bg:#f4fbf8;--t-ok-border:#d6ede3;--t-ok-ink:#106a49;
+ --t-amber-pill-bg:#fff2e8;--t-amber-pill-border:rgb(255 107 0 / 0.35);--t-amber-pill-ink:#a63e00;
  --t-urgent-bg:#fffaf6;--t-urgent-border:rgb(255 107 0 / 0.45);
  --t-bnav-bg:rgb(255 255 255 / 0.96);--t-bnav-shadow:0 -8px 28px rgb(0 0 0 / 0.06);
  --t-plus-bg:#141414;--t-plus-ink:#ffffff;--t-ico-bg:#ffffff;--t-bar-track:#2f2f2f;
@@ -133,8 +133,8 @@
  .fg-t-bnav,.fg-inst-bnav{display:none!important}
  /* Align greeting heroes parallel to the top-right profile avatar with zero extra gap above (all roles). */
  .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){position:relative}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head)>.op-header{position:absolute;top:32px;right:clamp(22px,3.3vw,60px);margin:0;min-height:0;z-index:4}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head)>.op-header>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{position:absolute;top:32px;right:clamp(22px,3.3vw,60px);margin:0;min-height:0;z-index:4}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){padding-right:235px;margin-top:0;align-items:flex-start}
  .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero,.fg-inst-profile-head){padding-right:275px}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-avatar-btn,.fg-inst-avatar-btn){display:none}
@@ -152,7 +152,7 @@
  .op-mobile .op-logo{margin-right:auto;font-size:23px}
  .op-mobile button{border:none;background:transparent;min-width:44px;padding:0}
  .op-main{margin:0;padding:22px 4vw 105px;width:100%}
- .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head)>.op-header{top:22px;right:4vw}
+ .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head):not(:has(>.fg-notif-banner))>.op-header{top:22px;right:4vw}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) :is(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head){padding-right:225px}
  .op-main:has(.fg-inst-sos-btn) :is(.fg-inst-hero,.fg-inst-profile-head){padding-right:265px}
  .op-main:has(.fg-t-hero,.fg-inst-hero,.fg-inst-profile-head,.j-hero-head) .os-sections{padding-right:0}
@@ -302,16 +302,28 @@
   }
 }
 
-.fg-notif-banner.fg-notif-float {
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1200;
-  width: min(560px, calc(100vw - 24px));
-  margin: 0;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.36);
+/* A receipt keeps its paper colours in both themes and on print. */
+.op.os.op-tactile .op-print {
+  background: #fff;
+  color: #171717;
+  border: 1px solid #ddd;
+  color-scheme: light;
 }
-.op.os.op-tactile[data-theme="light"] .fg-notif-banner.fg-notif-float {
-  box-shadow: 0 18px 42px rgba(20, 20, 20, 0.16);
+.op.os.op-tactile .op-print :is(h2, h3, div, strong, span) {
+  color: #171717;
+  border-color: #ddd;
 }
+.op.os.op-tactile .op-print :is(p, small) { color: #505050; }
+
+/* Preserve bright fills and use a darker orange for text on pale surfaces. */
+.op.os.op-tactile[data-theme="light"] {
+  --t-subtle: #67655f;
+  --accent-text: #a63e00;
+}
+.op.os.op-tactile[data-theme="light"] :is(
+  .os-side nav a[aria-current], .os-sections a[aria-current],
+  .os-quick a[aria-current], .os-today button, .op-account button span,
+  .os-finder button[data-active=true], .op-tabs button[aria-pressed=true],
+  .pl-shift button[aria-pressed=true], .fg-t-card-eyebrow,
+  .op-garage .bay-heading button, .op-garage details summary
+) { color: var(--accent-text); }
