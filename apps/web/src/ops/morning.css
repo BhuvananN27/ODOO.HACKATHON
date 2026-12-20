@@ -1,19 +1,52 @@
 /* Authenticated workspace only. Keep the access and public artwork independent. */
 .op.os.op-tactile {
- --ink:#202723;--navy:#12354e;--low:#58645f;--bg:#f7f6f2;--panel:#fff;--edge:#dedfd8;--soft:#eeefe9;
- --tone:#b32e1c;--success:#23634a;--danger:#a11e39;--t-accent-hi:#a73824;--accent-wash:#fae9e1;--on-action:white;--ring:#226490;
+ --ink:#111111;--navy:#111111;--low:#6d6b66;--bg:#ffffff;--panel:#faf9f7;--edge:#e7e5df;--soft:#f2f0eb;
+ --tone:#ff6b00;--success:#179b68;--danger:#c73418;--t-accent-hi:#ff8a34;--accent-wash:#fff2e8;--on-action:#111111;--ring:#ff6b00;
  color-scheme:light; --t-month-scheme:light;
+ --t-aside:#faf9f7;--t-surface:#f6f5f2;--t-surface-2:#ffffff;--t-surface-hover:#eceae3;--t-border:#e7e5df;--t-border-soft:#eceae4;
+ --t-ink:#111111;--t-muted:#6d6b66;--t-subtle:#8a8883;
+ --t-accent:#ff6b00;--t-accent-soft:#fff2e8;--t-accent-ink:#111111;--t-accent-pill-ink:#ffffff;
+ --t-cta-shadow:0 12px 26px rgb(255 107 0 / 0.26);
+ --t-accent-circle-bg:#141414;--t-accent-circle-ink:#ffffff;
+ --t-dark-card:#141414;--t-dark-card-hover:#222222;--t-dark-card-border:#141414;--t-dark-card-ink:#ffffff;--t-dark-card-muted:#a8a6a1;
+ --t-active-pill-bg:#141414;--t-active-pill-ink:#ffffff;
+ --t-danger-bg:#fff4f1;--t-danger-border:#f3c4b9;--t-danger-ink:#c73418;
+ --t-ok-bg:#f4fbf8;--t-ok-border:#d6ede3;--t-ok-ink:#179b68;
+ --t-amber-pill-bg:#fff2e8;--t-amber-pill-border:rgb(255 107 0 / 0.35);--t-amber-pill-ink:#c95100;
+ --t-urgent-bg:#fffaf6;--t-urgent-border:rgb(255 107 0 / 0.45);
+ --t-bnav-bg:rgb(255 255 255 / 0.96);--t-bnav-shadow:0 -8px 28px rgb(0 0 0 / 0.06);
+ --t-plus-bg:#141414;--t-plus-ink:#ffffff;--t-ico-bg:#ffffff;--t-bar-track:#2f2f2f;
+ --t-profile-active-bg:#ff6b00;--t-profile-active-ink:#ffffff;
+ --t-sheet-bg:#ffffff;--t-toast-bg:#141414;--t-input-bg:#ffffff;--t-switch-track:#e4e1d9;
+ --t-map-bg:#141414;--t-map-cta-bg:#ffffff;--t-map-cta-ink:#111111;
+ scrollbar-color:#c8c4bc #f6f5f2;
  &[data-theme="dark"]{
- --ink:#f6f3e8;--navy:#dcecf6;--low:#b8c6c8;--bg:#142027;--panel:#1d2c34;--edge:#405057;--soft:#293a42;
- --tone:#ffab88;--success:#82deaf;--danger:#ffa7ba;--t-accent-hi:#ffbf84;--accent-wash:#493533;--on-action:#202723;--ring:#8cd4ff;
+ --ink:#f5f3ef;--navy:#f5f3ef;--low:#aeb5bd;--bg:#0b0d0f;--panel:#14171c;--edge:#30343a;--soft:#191d23;
+ --tone:#f5a623;--success:#5cd49b;--danger:#ffac90;--t-accent-hi:#ffb84d;--accent-wash:rgb(245 166 35 / 0.14);--on-action:#0b0d0f;--ring:#f5a623;
  color-scheme:dark;--t-month-scheme:dark;
+ --t-aside:#14171c;--t-surface:#14171c;--t-surface-2:#191d23;--t-surface-hover:#232830;--t-border:#30343a;--t-border-soft:#262b31;
+ --t-ink:#f5f3ef;--t-muted:#aeb5bd;--t-subtle:#858d96;
+ --t-accent:#f5a623;--t-accent-soft:rgb(245 166 35 / 0.14);--t-accent-ink:#0b0d0f;--t-accent-pill-ink:#0b0d0f;
+ --t-cta-shadow:0 12px 28px rgb(245 166 35 / 0.2);
+ --t-accent-circle-bg:#0b0d0f;--t-accent-circle-ink:#f5a623;
+ --t-dark-card:#191d23;--t-dark-card-hover:#232830;--t-dark-card-border:#30343a;--t-dark-card-ink:#f5f3ef;--t-dark-card-muted:#aeb5bd;
+ --t-active-pill-bg:#f5a623;--t-active-pill-ink:#0b0d0f;
+ --t-danger-bg:rgb(228 87 46 / 0.12);--t-danger-border:#e4572e;--t-danger-ink:#ffac90;
+ --t-ok-bg:rgb(52 168 114 / 0.1);--t-ok-border:rgb(52 168 114 / 0.42);--t-ok-ink:#5cd49b;
+ --t-amber-pill-bg:rgb(245 166 35 / 0.14);--t-amber-pill-border:rgb(245 166 35 / 0.4);--t-amber-pill-ink:#ffd17d;
+ --t-urgent-bg:rgb(245 166 35 / 0.08);--t-urgent-border:rgb(245 166 35 / 0.45);
+ --t-bnav-bg:rgb(20 23 28 / 0.96);--t-bnav-shadow:0 -8px 28px rgb(0 0 0 / 0.35);
+ --t-plus-bg:#f5a623;--t-plus-ink:#0b0d0f;--t-ico-bg:#191d23;--t-bar-track:#30343a;
+ --t-profile-active-bg:#f5a623;--t-profile-active-ink:#0b0d0f;
+ --t-sheet-bg:#14171c;--t-toast-bg:#191d23;--t-input-bg:#191d23;--t-switch-track:#232830;
+ --t-map-bg:#14171c;--t-map-cta-bg:#f5f3ef;--t-map-cta-ink:#0b0d0f;
+ scrollbar-color:#454b53 #14171c;
  }
- --t-ink:var(--ink);--paper:var(--ink);--paper-dim:var(--low);--t-muted:var(--low);--t-subtle:var(--low);--t-bg:var(--bg);--t-surface:var(--panel);--t-surface-2:var(--soft);--t-surface-hover:var(--soft);--t-border:var(--edge);--t-border-soft:var(--edge);--line:1px solid var(--edge);--in:var(--soft);--t-aside:var(--panel);--t-input-bg:var(--panel);--t-sheet-bg:var(--panel);
- --t-accent:var(--tone);--t-accent-ink:var(--on-action);--t-accent-soft:var(--accent-wash);--t-active-pill-bg:var(--navy);--t-active-pill-ink:var(--panel);--t-ico-bg:var(--soft);--t-bar-track:var(--soft);
- --t-dark-card:var(--soft);--t-dark-card-ink:var(--ink);--t-dark-card-muted:var(--low);--t-dark-card-border:var(--edge);--t-cta-shadow:none;--signal:var(--success);--ember:var(--danger);
+ --paper:var(--ink);--paper-dim:var(--low);--line:1px solid var(--edge);--in:var(--soft);--signal:var(--success);--ember:var(--danger);
  color:var(--ink);background:var(--bg);font-size:15px;font-variant-numeric:tabular-nums;line-height:1.45;
  :focus-visible{outline:3px solid var(--ring);outline-offset:2px}
  h1,h2,h3{color:var(--navy);text-wrap:balance}
+ :is(.fg-l-session-card,.fg-t-map-card) :is(h1,h2,h3,.fg-l-session-title,.fg-t-map-title){color:var(--t-dark-card-ink)}
  h1{font:730 clamp(29px,2.55vw,42px)/1.1 var(--display);letter-spacing:-.045em}
  h1::after{content:none}
  h2{font-size:clamp(22px,2vw,28px)}
@@ -49,9 +82,9 @@
  .op-item:is(button):hover:not(:disabled){background:var(--soft);color:var(--navy)}
  .op-empty{background:var(--soft);border:0;color:var(--low);border-radius:8px;padding:20px;font-size:15px}
  .op-warning{background:color-mix(in srgb,var(--danger) 7%,var(--panel));color:var(--danger);padding:14px;border:0;border-left:3px solid;border-radius:4px}
- .op-toast{background:#12354e;color:#fff;border:0;border-radius:10px;box-shadow:0 8px 32px #0a253626;animation:os-in .24s ease-out;z-index:99}
- dialog{color:var(--ink);background:var(--panel);border:0;border-radius:16px;box-shadow:0 20px 100px #08223132;max-height:92dvh;animation:os-in .24s var(--ease-out)}
- dialog::backdrop{background:#11293672}
+ .op-toast{background:var(--t-toast-bg);color:var(--t-dark-card-ink);border:1px solid var(--t-border);border-radius:10px;box-shadow:0 8px 32px rgb(0 0 0 / 0.28);animation:os-in .24s ease-out;z-index:99}
+ dialog{color:var(--ink);background:var(--panel);border:1px solid var(--t-border);border-radius:16px;box-shadow:0 20px 100px rgb(0 0 0 / 0.35);max-height:92dvh;animation:os-in .24s var(--ease-out)}
+ dialog::backdrop{background:rgb(0 0 0 / 0.62)}
  .op-sheet-head{padding:21px 25px;border-bottom:var(--line);background:var(--panel);z-index:3}
  .op-sheet-head h2{margin:4px 0 0;font-size:25px}
  .op-sheet{padding:22px 25px 30px}
@@ -67,7 +100,7 @@
  .op-header{position:static;display:flex;align-items:center;gap:16px;justify-content:space-between;margin:0 0 24px;min-height:44px;width:auto;height:auto;clip-path:none}
  .os-today{display:flex;align-items:center;gap:9px;font-weight:550;color:var(--low);font-size:14px}
  .os-today svg{color:var(--tone)}
- .os-today button,.op-account button span{display:grid;place-items:center;border:none;border-radius:50%;width:40px;height:40px;min-height:0;padding:0;background:#ffefae;color:#12354e;font-weight:730}
+ .os-today button,.op-account button span{display:grid;place-items:center;border:1px solid var(--t-border);border-radius:50%;width:40px;height:40px;min-height:0;padding:0;background:var(--t-accent-soft);color:var(--t-accent);font-weight:730}
  .os-today button{margin-left:10px}
  .os-side{width:228px;padding:26px 14px 12px;background:var(--panel);border-right:var(--line);overflow:hidden;z-index:12;display:flex;flex-direction:column}
  .op-logo{font:800 27px/1 var(--display);color:var(--navy);gap:7px;letter-spacing:-.055em}
@@ -113,7 +146,7 @@
  .os-side.expanded{transform:none;visibility:visible}
  .os-side .op-logo{display:none}
  .os-side nav a{min-height:44px}
- .op-mask{position:fixed;inset:0;z-index:11;background:#11293662;border:none}
+ .op-mask{position:fixed;inset:0;z-index:11;background:rgb(0 0 0 / 0.55);border:none}
  .op-mobile{display:flex;position:sticky;top:0;z-index:13;background:var(--panel);align-items:center;border-bottom:var(--line);height:61px;padding:0 16px;gap:5px}
  .op-mobile .op-logo{margin-right:auto;font-size:23px}
  .op-mobile button{border:none;background:transparent;min-width:44px;padding:0}
