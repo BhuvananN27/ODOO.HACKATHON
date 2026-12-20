@@ -5,6 +5,7 @@ import {gsap} from 'gsap'
 import {ScrollTrigger} from 'gsap/ScrollTrigger'
 import {gears,useTour,stops} from './scene'
 import './landing.css'
+import {CourseSelector} from './gate/CourseSelector'
 gsap.registerPlugin(ScrollTrigger)
 import {canvasEnabled,stopsInTour,railProgress,chapter as openingAt,skies} from './dawn/timeline'
 import {PrintedFrames} from './dawn/PrintedFrames'
@@ -293,7 +294,7 @@ export default function Landing(){
  const quality=useTour(s=>s.quality)
  const [menu,setMenu]=useState(false),[trial,setTrial]=useState(false)
  const [live,setLive]=useState(false),[ready,setReady]=useState(false)
- const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear),course=courseList[gear] || courseList[0]
+ const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear)
  const el=useRef<HTMLDivElement>(null),copy=useRef<HTMLDivElement>(null)
  const [sound,setSound]=useState(false),ac=useRef<AudioContext|null>(null)
  function failed(){setReady(false);setLive(false)}
@@ -354,10 +355,7 @@ export default function Landing(){
  <h1>Your first<br/><em>gear.</em></h1>
  <p>Learn to drive with confidence, from your first lesson to your licence.</p>
  <button className="cta" onClick={()=>go(4,true)}>Book a trial lesson <ArrowUpRight size={21}/></button></>:
- stage===1?<><div className="kicker">01 — 03 + R &nbsp; / &nbsp; Courses</div><h2>Choose your<br/><em>gear.</em></h2>
- <div className="gears" role="radiogroup" aria-label="Course">{courseList.map((g,i)=><label key={i}><input type="radio" name="gear" checked={gear===i} aria-label={g.name} onChange={()=>{useTour.setState({gear:i});if(sound)click()}}/><b>{i===3?'R':i+1}</b></label>)}</div>
- <div aria-live="polite"><h3>{course.name}</h3><div className="spec">₹{course.price} &nbsp; / &nbsp; {course.length}</div><p>{course.info}</p></div>
- <button className="cta" onClick={()=>go(4)}>Enquire now <ArrowRight/></button></>:
+ stage===1?<CourseSelector courses={courseList} enquire={()=>go(4)} sound={()=>{if(sound)click()}}/>:
  stage===2?<><div className="kicker">On the road</div><h2>Make every<br/>turn <em>yours.</em></h2><p>Practise junctions, hill starts and reverse parking with an instructor. Keep track of each skill as you go.</p><div className="spec">06:00 – 20:00 &nbsp; / &nbsp; Pune</div><button className="cta" onClick={()=>go(3)}>Your licence journey <ArrowRight/></button></>:
  stage===3?<><div className="kicker">Road to your licence</div><h2>Ready for<br/><em>test day.</em></h2><p>Collect your documents, take a practice test and apply for your learner’s licence.</p>
  <div className="rules"><div><strong>30</strong> days<br/>Minimum wait for the driving test</div><div><strong>6</strong> months<br/>Learner’s licence validity</div></div>

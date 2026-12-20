@@ -122,3 +122,7 @@ Final npm build after calendar CSS polish · entry 130.00 kB gzip, Ops 21.62 kB,
   - `index-B27II6qB.js`: `381.16 kB` (`129.24 kB` gzip) — unchanged
   - `Vehicle-ByZ9L3uY.js`: `1,000.27 kB` (`277.21 kB` gzip) — unchanged
 - Test suite (`npm test`, Vitest v4.1.12): **5.02s** (`rules.test.ts` 20 ms, `instructor.test.ts` 1,756 ms, `app.test.ts` 2,929 ms)
+
+## Mechanical course selector
+
+The gate caches the static plate on an 800×800 canvas and recomputes the 168×168 enamel shading using cached view normals. No extra WebGL context, continuous idle loop or network texture. The existing tour has its own frame loop. A Chrome probe with WebGL disabled observed zero gate clears over 700 ms of idle time. Same-channel samples took 338 and 341 ms, cross-channel samples 572 and 568 ms. The recording used 140 Chrome compositor frames over 4.85 seconds before the closing hold. Capture rate is separate from render performance. Production build took 7.89 s and reported 138.61 kB gzip for entry JS. The existing 936.75 kB minified shared geometry chunk still triggers the Vite size warning. The review media is outside the public distribution.
