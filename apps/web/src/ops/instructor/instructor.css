@@ -163,6 +163,12 @@
   background: var(--t-sheet-bg);
 }
 
+.op.os.op-instructor.op-tactile .op-toast {
+  background: var(--t-toast-bg);
+  color: var(--t-dark-card-ink);
+  border: 1px solid var(--t-border);
+}
+
 .op.op-instructor:not([data-theme="light"]) {
   color-scheme: dark;
   scrollbar-color: #454b53 #14171c;
