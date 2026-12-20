@@ -811,7 +811,9 @@ export function InstructorPortal({ view }: { view: string }) {
   const [learnerFilter, setLearnerFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [quickOpen, setQuickOpen] = useState(false);
-  const [tripsView, setTripsView] = useState(false);
+  const [tripFilter, setTripFilter] = useState<"all" | "upcoming" | "done">(
+    "all",
+  );
   const [mapFlipped, setMapFlipped] = useState(false);
   const [breakdownReportOpen, setBreakdownReportOpen] = useState(false);
   const [breakdownVehicleId, setBreakdownVehicleId] = useState("");
@@ -1121,9 +1123,30 @@ export function InstructorPortal({ view }: { view: string }) {
     myLessons.find((l) => l.status === "scheduled") ??
     dayLessons[0];
 
-  const otherUpcoming = myLessons.filter(
-    (l) => l.status === "scheduled" && l.date !== date,
+  const upcomingTrips = useMemo(
+    () => myLessons.filter((l) => l.status === "scheduled"),
+    [myLessons],
   );
+
+  const pastTrips = useMemo(
+    () =>
+      myLessons
+        .filter((l) => l.status !== "scheduled")
+        .sort((a, b) => sortLessons(b, a)),
+    [myLessons],
+  );
+
+  const homeBookings = useMemo(() => {
+    const ordered =
+      dayFilter === "all"
+        ? [...filteredDayLessons].sort(
+            (a, b) =>
+              Number(b.status === "scheduled") -
+              Number(a.status === "scheduled"),
+          )
+        : filteredDayLessons;
+    return ordered.slice(0, 2);
+  }, [filteredDayLessons, dayFilter]);
 
   const activeLessonObj = selectedLesson
     ? myLessons.find((l) => l.id === selectedLesson.id) ??
@@ -1352,9 +1375,133 @@ export function InstructorPortal({ view }: { view: string }) {
       );
   }, [s.learners, insightsByLearner, search, learnerFilter]);
 
-  const activeTab = ["learners", "incidents", "shift"].includes(view)
+  const activeTab = ["trips", "learners", "incidents", "shift"].includes(view)
     ? view
     : "schedule";
+
+  const renderLessonCard = (l: Row, showDate = false) => {
+    const learner = find(s.learners, l.learnerId);
+    const vehicle = find(s.vehicles, l.vehicleId);
+    const insight = insightsByLearner.get(l.learnerId);
+    const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
+    const isDue =
+      l.status === "scheduled" && l.kind !== "test" && lessonMs <= nowMs;
+    const vehAlert =
+      vehicle &&
+      (vehicle.status !== "operational" ||
+        openIncidentsByVehicle.has(vehicle.id));
+    return (
+      <article
+        className="fg-inst-card"
+        data-status={l.status}
+        data-urgent={isDue || !!vehAlert}
+        key={l.id}
+      >
+        <div className="fg-inst-card-top">
+          <span
+            className="fg-inst-cat"
+            data-tone={
+              vehAlert
+                ? "ember"
+                : l.status === "completed"
+                  ? "green"
+                  : undefined
+            }
+          >
+            {showDate ? `${day(l.date)} · ` : ""}
+            {words(l.kind)} · {vehicle?.name ?? "Vehicle"}
+          </span>
+          <span
+            className="fg-inst-pill"
+            data-tone={
+              isDue
+                ? "amber"
+                : l.status === "completed"
+                  ? "green"
+                  : undefined
+            }
+          >
+            {words(l.status)}
+          </span>
+        </div>
+
+        <LinkRow
+          onClick={() => setSelectedLesson({ id: l.id })}
+          sub={
+            <>
+              {l.time} – {clockStr(mins(l.time) + l.minutes)} ({l.minutes}m)
+              {l.pickup && learner?.address && <> · {learner.address}</>}
+            </>
+          }
+        >
+          {learner?.name}
+        </LinkRow>
+
+        <div className="fg-inst-badges">
+          {(insight?.totalCount ?? 0) > 0 && (
+            <span className="fg-inst-pill" data-tone="amber">
+              Lesson {insight!.doneCount} / {insight!.totalCount}
+            </span>
+          )}
+          {l.pickup && (
+            <span className="fg-inst-pill">Pick-up +{s.config.buffer}m</span>
+          )}
+          {l.woman !== "any" && (
+            <span className="fg-inst-pill" data-tone="green">
+              <UserCheck size={12} /> Woman {l.woman}
+            </span>
+          )}
+          {vehAlert && (
+            <span className="fg-inst-pill" data-tone="ember">
+              <AlertTriangle size={12} /> Vehicle alert
+            </span>
+          )}
+        </div>
+
+        {insight?.latestNote && (
+          <div className="fg-inst-handover">
+            <strong>Handover ({insight.latestNote.instructorName}):</strong>
+            <span>{insight.latestNote.note}</span>
+            {(insight?.weakSkills?.length ?? 0) > 0 && (
+              <span className="op-alert">
+                Drill today: {insight!.weakSkills.join(", ")}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="fg-inst-card-actions">
+          <button
+            type="button"
+            className={isDue ? "op-hot" : ""}
+            onClick={() => setSelectedLesson({ id: l.id })}
+          >
+            {isDue
+              ? "Grade & attendance"
+              : l.status === "scheduled"
+                ? "View / manage"
+                : "View summary"}
+          </button>
+          {l.status === "scheduled" && (insight?.phone || learner?.phone) && (
+            <a
+              className="fg-inst-contact-link"
+              href={`tel:${String(insight?.phone || learner?.phone).replace(/[^\d+]/g, "")}`}
+            >
+              <Phone size={12} /> Call
+            </a>
+          )}
+          {l.status === "scheduled" && (
+            <button
+              type="button"
+              onClick={() => setSelectedLesson({ id: l.id, incident: true })}
+            >
+              <AlertTriangle size={14} /> Report issue
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="fg-inst">
@@ -1765,177 +1912,93 @@ export function InstructorPortal({ view }: { view: string }) {
             </div>
           </div>
 
-          <h3 id="fg-inst-trips" style={{ scrollMarginTop: 80 }}>
-            {day(date, true)} · {filteredDayLessons.length}
-          </h3>
-          {filteredDayLessons.length ? (
+          <div className="fg-inst-card-top">
+            <h3>
+              {day(date, true)} · Showing {homeBookings.length} of{" "}
+              {filteredDayLessons.length}
+            </h3>
+            <button
+              type="button"
+              className="fg-inst-pill"
+              onClick={() => go("trips")}
+            >
+              View all trips <ArrowRight size={12} />
+            </button>
+          </div>
+          {homeBookings.length ? (
             <div className="fg-inst-cardlist">
-              {filteredDayLessons.map((l) => {
-                const learner = find(s.learners, l.learnerId);
-                const vehicle = find(s.vehicles, l.vehicleId);
-                const insight = insightsByLearner.get(l.learnerId);
-                const lessonMs = Date.parse(l.date + "T" + l.time + "Z");
-                const isDue = l.status === "scheduled" && l.kind !== "test" && lessonMs <= nowMs;
-                const vehAlert =
-                  vehicle &&
-                  (vehicle.status !== "operational" ||
-                    openIncidentsByVehicle.has(vehicle.id));
-                return (
-                  <article
-                    className="fg-inst-card"
-                    data-status={l.status}
-                    data-urgent={isDue || !!vehAlert}
-                    key={l.id}
-                  >
-                    <div className="fg-inst-card-top">
-                      <span
-                        className="fg-inst-cat"
-                        data-tone={
-                          vehAlert
-                            ? "ember"
-                            : l.status === "completed"
-                              ? "green"
-                              : undefined
-                        }
-                      >
-                        {words(l.kind)} · {vehicle?.name ?? "Vehicle"}
-                      </span>
-                      <span
-                        className="fg-inst-pill"
-                        data-tone={
-                          isDue
-                            ? "amber"
-                            : l.status === "completed"
-                              ? "green"
-                              : undefined
-                        }
-                      >
-                        {words(l.status)}
-                      </span>
-                    </div>
-
-                    <LinkRow
-                      onClick={() => setSelectedLesson({ id: l.id })}
-                      sub={
-                        <>
-                          {l.time} – {clockStr(mins(l.time) + l.minutes)} (
-                          {l.minutes}m)
-                          {l.pickup && learner?.address && (
-                            <>
-                              {" "}
-                              · {learner.address}
-                            </>
-                          )}
-                        </>
-                      }
-                    >
-                      {learner?.name}
-                    </LinkRow>
-
-                    <div className="fg-inst-badges">
-                      {(insight?.totalCount ?? 0) > 0 && (
-                        <span className="fg-inst-pill" data-tone="amber">
-                          Lesson {insight!.doneCount} / {insight!.totalCount}
-                        </span>
-                      )}
-                      {l.pickup && (
-                        <span className="fg-inst-pill">
-                          Pick-up +{s.config.buffer}m
-                        </span>
-                      )}
-                      {l.woman !== "any" && (
-                        <span className="fg-inst-pill" data-tone="green">
-                          <UserCheck size={12} /> Woman {l.woman}
-                        </span>
-                      )}
-                      {vehAlert && (
-                        <span className="fg-inst-pill" data-tone="ember">
-                          <AlertTriangle size={12} /> Vehicle alert
-                        </span>
-                      )}
-                    </div>
-
-                    {insight?.latestNote && (
-                      <div className="fg-inst-handover">
-                        <strong>
-                          Handover ({insight.latestNote.instructorName}):
-                        </strong>
-                        <span>{insight.latestNote.note}</span>
-                        {(insight?.weakSkills?.length ?? 0) > 0 && (
-                          <span className="op-alert">
-                            Drill today: {insight!.weakSkills.join(", ")}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="fg-inst-card-actions">
-                      <button
-                        type="button"
-                        className={isDue ? "op-hot" : ""}
-                        onClick={() => setSelectedLesson({ id: l.id })}
-                      >
-                        {isDue
-                          ? "Grade & attendance"
-                          : l.status === "scheduled"
-                            ? "View / manage"
-                            : "View summary"}
-                      </button>
-                      {l.status === "scheduled" &&
-                        (insight?.phone || learner?.phone) && (
-                          <a
-                            className="fg-inst-contact-link"
-                            href={`tel:${String(insight?.phone || learner?.phone).replace(/[^\d+]/g, "")}`}
-                          >
-                            <Phone size={12} /> Call
-                          </a>
-                        )}
-                      {l.status === "scheduled" && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedLesson({ id: l.id, incident: true })
-                          }
-                        >
-                          <AlertTriangle size={14} /> Report issue
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+              {homeBookings.map((l) => renderLessonCard(l, false))}
             </div>
           ) : (
             <Empty>No lessons match this day/filter.</Empty>
           )}
+        </>
+      )}
 
-          {otherUpcoming.length > 0 && (
+      {/* ===================== TAB 1B: MY TRIPS (DEDICATED PAGE, UPCOMING FIRST) ===================== */}
+      {activeTab === "trips" && (
+        <>
+          <header className="fg-inst-hero">
+            <div>
+              <h1>My Trips</h1>
+              <p className="fg-inst-sub">
+                {upcomingTrips.length} upcoming · {pastTrips.length} past
+              </p>
+            </div>
+            <button
+              type="button"
+              className="fg-inst-avatar-btn"
+              aria-label="Open profile & pay"
+              onClick={() => go("shift")}
+            >
+              <span className="fg-inst-avatar">{initials}</span>
+            </button>
+          </header>
+
+          <div className="op-bar">
+            <div className="op-tabs" role="group" aria-label="Filter trips">
+              {(
+                [
+                  ["all", `All (${myLessons.length})`],
+                  ["upcoming", `Upcoming (${upcomingTrips.length})`],
+                  ["done", `Past (${pastTrips.length})`],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  aria-pressed={tripFilter === val}
+                  onClick={() => setTripFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {tripFilter !== "done" && (
             <>
-              <h3>Upcoming ({otherUpcoming.length})</h3>
-              <div className="fg-inst-cardlist">
-                {otherUpcoming.slice(0, 6).map((l) => {
-                  const learner = find(s.learners, l.learnerId);
-                  const vehicle = find(s.vehicles, l.vehicleId);
-                  return (
-                    <article
-                      className="fg-inst-card"
-                      data-status={l.status}
-                      key={l.id}
-                    >
-                      <span className="fg-inst-cat">
-                        {day(l.date)} · {vehicle?.name ?? "Vehicle"}
-                      </span>
-                      <LinkRow
-                        onClick={() => setSelectedLesson({ id: l.id })}
-                        sub={`${l.time} · ${words(l.kind)}${l.pickup && learner?.address ? ` · ${learner.address}` : ""}`}
-                        extra={words(l.status)}
-                      >
-                        {learner?.name}
-                      </LinkRow>
-                    </article>
-                  );
-                })}
-              </div>
+              <h3>Upcoming ({upcomingTrips.length})</h3>
+              {upcomingTrips.length ? (
+                <div className="fg-inst-cardlist">
+                  {upcomingTrips.map((l) => renderLessonCard(l, true))}
+                </div>
+              ) : (
+                <Empty>No upcoming trips scheduled.</Empty>
+              )}
+            </>
+          )}
+
+          {tripFilter !== "upcoming" && (
+            <>
+              <h3>Past &amp; completed ({pastTrips.length})</h3>
+              {pastTrips.length ? (
+                <div className="fg-inst-cardlist">
+                  {pastTrips.map((l) => renderLessonCard(l, true))}
+                </div>
+              ) : (
+                <Empty>No past trips recorded yet.</Empty>
+              )}
             </>
           )}
         </>
@@ -2743,11 +2806,7 @@ export function InstructorPortal({ view }: { view: string }) {
       <nav className="fg-inst-bnav" aria-label="Instructor quick navigation">
         <a
           href="#/schedule"
-          aria-current={activeTab === "schedule" && !tripsView ? "page" : undefined}
-          onClick={() => {
-            setTripsView(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
+          aria-current={activeTab === "schedule" ? "page" : undefined}
         >
           <Home size={20} />
           Home
@@ -2755,7 +2814,6 @@ export function InstructorPortal({ view }: { view: string }) {
         <a
           href="#/learners"
           aria-current={activeTab === "learners" ? "page" : undefined}
-          onClick={() => setTripsView(false)}
         >
           <Users size={20} />
           Learners
@@ -2769,16 +2827,8 @@ export function InstructorPortal({ view }: { view: string }) {
           <Plus size={22} />
         </button>
         <a
-          href="#/schedule"
-          aria-current={activeTab === "schedule" && tripsView ? "page" : undefined}
-          onClick={() => {
-            setTripsView(true);
-            setTimeout(() => {
-              document
-                .getElementById("fg-inst-trips")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }, 60);
-          }}
+          href="#/trips"
+          aria-current={activeTab === "trips" ? "page" : undefined}
         >
           <Car size={20} />
           My trips
@@ -2787,7 +2837,6 @@ export function InstructorPortal({ view }: { view: string }) {
           href="#/shift"
           data-profile="true"
           aria-current={activeTab === "shift" ? "page" : undefined}
-          onClick={() => setTripsView(false)}
         >
           <User size={20} />
           Profile
