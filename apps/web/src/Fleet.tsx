@@ -6,34 +6,17 @@ import { Kit, Parts, Sign, Soft, Tarmac, ink, yellow, cream } from "./Set";
 import Vehicle from "./Vehicle";
 import { SafeScene, canRender } from "./Landing";
 import { ArrowLeft, ArrowRight, Scan, RotateCcw } from "lucide-react";
-const modelTints: Record<string, string> = {
-  black: "#252c33",
-  blue: "#416383",
-  white: "#f3f0e8",
-  cream: "#f4eed9",
-  red: "#dd4027",
-  yellow: "#ffaf2d",
-  silver: "#bec4c8",
-  grey: "#839298",
-  gray: "#839298",
-  green: "#46716a",
-  orange: "#eb7e28",
-};
-type ID = number | string;
 type Props = {
   plan: React.ReactNode;
-  targets: number[];
   fallback: () => void;
   vehicles: {
-    id: ID;
-    type: string;
+    id: string;
+    type: "car" | "scooter";
     name: string;
-    status: string;
-    plate?: string;
-    colour?: string;
+    color: string;
   }[];
-  selected: ID | null | undefined;
-  onSelect: (id: any) => void;
+  selected: string;
+  onSelect: (id: string) => void;
 };
 const bay = (i: number) => [
   ((i % 6) - 2.5) * 3.2,
@@ -41,7 +24,7 @@ const bay = (i: number) => [
 ];
 function Workshop({
   vehicles,
-  targets,
+
   selected,
   onSelect,
   focus,
@@ -181,7 +164,7 @@ function Workshop({
       <Tarmac w={23} d={21 + 2 * centre} z={centre} />
       <Parts kit={kit} />
       <Sign
-        text="FIRSTGEAR   /   SERVICE"
+        text="FIRSTGEAR   /   ACADEMY"
         x={0}
         y={2}
         z={-9.16}
@@ -191,16 +174,8 @@ function Workshop({
       {vehicles.map((v, i) => {
         const [x, z] = bay(i),
           s = v.type === "scooter",
-          fault = v.status !== "operational",
           active = i === idx;
-        const transfer = targets.includes(Number(v.id)),
-          tint = fault
-            ? "#ff6846"
-            : active
-              ? yellow
-              : transfer
-                ? "#8dc9ff"
-                : "#4ed5aa";
+        const tint = active ? yellow : "#86babb";
         return (
           <group
             key={v.id}
@@ -216,36 +191,7 @@ function Workshop({
             }}
             onPointerOut={() => (document.body.style.cursor = "")}
           >
-            <Vehicle
-              scooter={s}
-              fleet
-              color={
-                modelTints[v.colour?.trim().toLowerCase() ?? ""] ??
-                (v.name === "Car 7"
-                  ? yellow
-                  : [
-                      "#f6eed9",
-                      "#45778d",
-                      "#ca5434",
-                      "#f5edd5",
-                      "#79a499",
-                      "#d2ab83",
-                    ][i % 6])
-              }
-              lights={active && v.status === "operational"}
-            />
-            {focus && active && v.plate && !s && (
-              <Sign
-                x={0}
-                y={0.37}
-                z={2.041}
-                text={v.plate}
-                w={0.516}
-                h={0.118}
-                bg="#f8f8ed"
-                fg={ink}
-              />
-            )}
+            <Vehicle scooter={s} fleet color={v.color} lights={active} />
             <Soft y={0.04} w={s ? 1.3 : 3} d={s ? 2.8 : 5} />
             <mesh
               position={[0, 0.06, 0]}
@@ -255,19 +201,20 @@ function Workshop({
               <ringGeometry args={[active ? 1.36 : 1.415, 1.45, 56]} />
               <meshBasicMaterial color={tint} toneMapped={false} />
             </mesh>
-            <group position={[0, 0.38, s ? 1.6 : 2.51]} rotation-x={-0.82}>
+            <group
+              visible={!focus}
+              position={[0, 0.38, s ? 1.6 : 2.51]}
+              rotation-x={-0.82}
+            >
               <Sign
-                text={
-                  (fault ? "!  " : active ? "›  " : transfer ? "→ " : "") +
-                  v.name
-                }
+                text={(active ? "›  " : "") + v.name}
                 x={0}
                 y={0}
                 z={0}
                 w={2.44}
                 h={0.6}
-                bg={active || fault || transfer ? tint : ink}
-                fg={active || fault || transfer ? ink : cream}
+                bg={active ? tint : ink}
+                fg={active ? ink : cream}
               />
             </group>
             <mesh position-y={0.65}>
@@ -285,6 +232,14 @@ export default function Fleet(props: Props) {
   const [live] = useState(canRender),
     [focus, setFocus] = useState(false);
   const [bearing, rotate] = useState(0.58);
+  const previous = useRef(props.selected);
+  useEffect(() => {
+    if (previous.current !== props.selected) {
+      previous.current = props.selected;
+      rotate(0.58);
+      setFocus(true);
+    }
+  }, [props.selected]);
   const selected = props.vehicles.find((v) => v.id === props.selected);
   const el = useRef<HTMLDivElement>(null),
     [visible, setVisible] = useState(true);
@@ -315,7 +270,9 @@ export default function Fleet(props: Props) {
             onCreated={({ gl }) =>
               gl.domElement.addEventListener(
                 "webglcontextlost",
-                props.fallback,
+                () => {
+                  if (gl.domElement.isConnected) props.fallback();
+                },
                 { once: true },
               )
             }
@@ -382,7 +339,7 @@ export default function Fleet(props: Props) {
           )}
         </SafeScene>
       ) : (
-        <p style={{ padding: 20 }}>Opening the workshop plan…</p>
+        <p style={{ padding: 20 }}>Preparing the model…</p>
       )}
     </div>
   );

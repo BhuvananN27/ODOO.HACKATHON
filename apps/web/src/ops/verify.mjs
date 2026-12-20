@@ -11,6 +11,7 @@ const app = await createApp(":memory:", () =>
   Date.parse(isoDay + "T10:00:00+05:30"),
 );
 await testLogin(app, "parent");
+await testLogin(app,"admin");
 await app.listen({ port: 4123, host: "127.0.0.1" });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 import { createServer } from "vite";
@@ -34,7 +35,7 @@ async function page(width) {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url() + r.status());
   });
-  p.setDefaultTimeout(60000);
+  p.setDefaultTimeout(9000);
   return p;
 }
 async function snap(p, id) {
@@ -50,8 +51,8 @@ async function snap(p, id) {
 const btn = (p, name) => p.getByRole("button", { name, exact: true }).first();
 async function login(p, role) {
   await p.goto(start + "#/login");
-  if (role === "Parent") {
-    await p.locator("input[name=email]").first().fill("parent@example.test");
+  if (role === "Parent" || role==="Admin") {
+    await p.locator("input[name=email]").first().fill(role.toLowerCase()+"@example.test");
     await p.locator("input[name=password]").first().fill("TestAccount123!");
     await p.locator("form button").filter({hasText:/Sign in/i}).first().click();
   } else await btn(p, role === "Owner" ? "Admin & Owner" : role).click();
@@ -68,7 +69,7 @@ try {
       await p.goto(start + "#/login");
       await btn(p, "Admin & Owner").waitFor();
       await snap(p, "login");
-      await login(p, "Admin & Owner");
+      await login(p, "Admin");
       await snap(p, "day");
       for (const r of [
         "enquiries",
@@ -89,13 +90,12 @@ try {
           await p.locator('.op nav a[aria-current="page"]').getByText("Accounts").waitFor();
           if (w <= 1100) await btn(p, "Navigation").click();
         }
-        if (r === "fleet" && w === 1440) await btn(p, "Focus bay").waitFor();
         await snap(p, r);
       }
-      await btn(p, "Plan").click();
-      await snap(p, "plan");
-      await btn(p, "List").click();
-      await snap(p, "list");
+      await p.locator(".vr-line").filter({hasText:"Car 7"}).first().hover();
+      await snap(p,"preview");
+      await p.locator(".vr-line").filter({hasText:"Car 7"}).first().click();
+      await snap(p,"inspect");
       if (w === 1440) {
         await btn(p, "Report breakdown").click();
         await btn(p, "Confirm reassignment").waitFor();
@@ -103,6 +103,7 @@ try {
         await btn(p, "Confirm reassignment").click();
         await btn(p, "View outbox →").waitFor();
         await snap(p, "confirmed");
+        await p.keyboard.press("Escape");
         await jump(p, "enquiries");
         await btn(p, "New enquiry").click();
         await p.fill("input[name=name]", "Mira Example");
@@ -129,6 +130,10 @@ try {
         await btn(p, "Next week").click();
         await p.locator(".op-times button").first().click();
         await snap(p, "booking");
+        await p.locator(".vr-picker>button").click();
+        await p.locator(".vr-choices button").first().waitFor()
+        await snap(p,"vehicle-selection")
+        await p.locator(".vr-choices button").last().click();
         await btn(p, "Confirm booking").click();
         await p.locator("dialog").waitFor({ state: "hidden" });
       }
@@ -142,6 +147,7 @@ try {
         await p.locator(".op-print").getByText(/UPI/).waitFor();
         await p.keyboard.press("Escape");
       }
+      if(w!==1440)await p.keyboard.press("Escape");
       if (w <= 1100) await btn(p, "Navigation").click();
       await btn(p, "Sign out").click();
       await btn(p, "Admin & Owner").waitFor();

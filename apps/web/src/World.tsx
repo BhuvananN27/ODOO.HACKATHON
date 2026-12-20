@@ -12,13 +12,32 @@ import {Dust} from './dawn/Dust'
 import {usePrint} from './dawn/usePrint'
 import {chapter,direct,canvasEnabled} from './dawn/director'
 import {morning} from "./palette"
-type Props={onReady:()=>void,onFail:()=>void}
+type Projection={lot:React.RefObject<HTMLDivElement|null>}
+type Props=Projection & {onReady:()=>void,onFail:()=>void,paused:boolean}
+// Project the parking stalls around the parked vehicles in Campus, including the
+// front apron. The same coordinates drive the hit polygon and reveal centre.
+const stalls=[[4.65,.24,.45],[17.85,.24,.45],[17.85,.24,6.25],[4.65,.24,6.25],[11.25,.24,5.7]]
+function projectLot(node:HTMLDivElement,cam:T.Camera,settled:boolean){
+ if(!settled){if(node.dataset.settled)delete node.dataset.settled;return}
+ cam.updateMatrixWorld()
+ const points=stalls.map(([x,y,z])=>{
+  const p=new T.Vector3(x,y,z).project(cam)
+  return [(50+50*p.x).toFixed(2)+"%",(50-50*p.y).toFixed(2)+"%"]
+ })
+ const [x,y]=points.pop()!
+ const clip="polygon("+points.map(p=>p.join(" ")).join(",")+")"
+ if(node.style.getPropertyValue("--lot")!==clip){
+  node.style.setProperty("--lot",clip)
+  node.style.setProperty("--lx",x);node.style.setProperty("--ly",y)
+ }
+ if(!node.dataset.settled)node.dataset.settled="true"
+}
 const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 const path=(a:number[][])=>new T.CatmullRomCurve3(a.map(([x,y,z])=>vec(x,y,z)),false,'catmullrom',.38)
 const track=path([[0,0,0],[0,0,4],[0,0,10],[1,0,14],[5,0,16],[12,0,16],[18,0,16],[22,0,14],[23,0,10],[23,0,1],[21,0,-4],[17,0,-5],[14,0,-5]])
 const cameraRail=path([[6.06,3.52,7.25],[4.5,2.15,7.2],[5.3,2.65,9],[7.6,3,9],[10,4.8,13],[8,5.2,22],[3,6.3,25],[12,4.7,25],[15,5.2,17],[12,5.8,6],[8,5,3],[16,11,11],[24,26,28],[25,36,35],[18,36,35],[11,27,30]])
 const clamp=T.MathUtils.clamp, smooth=T.MathUtils.smoothstep
-function Stage({onReady}:{onReady:()=>void}){
+function Stage({onReady,lot}:Projection & {onReady:()=>void}){
  const kit=useMemo(()=>{const k=new Kit();workshop(k);return k},[])
  const door=useMemo(()=>{const k=new Kit();for(let i=0;i<20;i++)k.box(0,.073+i*.143,0,4.66,.14,.12,i===0?yellow:'#404b59');return k},[])
  const car=useRef<T.Group>(null!),shutter=useRef<T.Group>(null!),sun=useRef<T.DirectionalLight>(null!),fill=useRef<T.HemisphereLight>(null!)
@@ -84,6 +103,7 @@ function Stage({onReady}:{onReady:()=>void}){
  cam.setViewOffset(size.width,size.height,-size.width*(.199-.037*lift),-size.height*.016,size.width,size.height)
  direct(cam,opening,size.width,size.height)
  cam.updateProjectionMatrix()
+ if(lot.current)projectLot(lot.current,cam,p>.865&&Math.abs(prog-p)<.002)
  scene.userData.day=day
  const key=sun.current
  key.intensity=(alternate?1.13:1.6)+day*3.37
@@ -143,10 +163,10 @@ function Stage({onReady}:{onReady:()=>void}){
  {[-1,1].map(j=><Soft key={j} x={bike?0:.77*j} y={.024} z={(bike?.65:1.27)*i} w={bike?.33:.54} d={.82} opacity={.88}/>)}
  </group>)}</group></>
 }
-export default function World({onReady,onFail}:Props){
+export default function World({onReady,onFail,lot,paused}:Props){
  const quality=useTour(s=>s.quality)
  const [awake,wake]=useState(true)
  useEffect(()=>{function change(){wake(!document.hidden)}document.addEventListener('visibilitychange',change);return()=>document.removeEventListener('visibilitychange',change)},[])
- return <Canvas shadows dpr={quality==="cinema"?Math.min(2,Math.max(1.5,devicePixelRatio)):quality==="light"?.85:quality==="high"?1.25:[1,1.5]} frameloop={awake?'always':'demand'} camera={{near:.08,far:155}} gl={{antialias:true,toneMapping:alternate?T.AgXToneMapping:T.ACESFilmicToneMapping}} onCreated={({gl})=>{gl.domElement.addEventListener('webglcontextlost',onFail);gl.toneMappingExposure=alternate?1.3:1.05}}>
- <Stage onReady={onReady}/></Canvas>
+ return <Canvas shadows dpr={quality==="cinema"?Math.min(2,Math.max(1.5,devicePixelRatio)):quality==="light"?.85:quality==="high"?1.25:[1,1.5]} frameloop={paused?'never':awake?'always':'demand'} camera={{near:.08,far:155}} gl={{antialias:true,toneMapping:alternate?T.AgXToneMapping:T.ACESFilmicToneMapping}} onCreated={({gl})=>{gl.domElement.addEventListener('webglcontextlost',()=>{if(gl.domElement.isConnected)onFail()},{once:true});gl.toneMappingExposure=alternate?1.3:1.05}}>
+ <Stage onReady={onReady} lot={lot}/></Canvas>
 }

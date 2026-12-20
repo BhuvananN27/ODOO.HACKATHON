@@ -12,7 +12,13 @@ import { Sheet, useDesk, day, words, type Row } from "./elements";
 
 type Links = Record<
   string,
-  [string, React.ComponentType<{ size?: number | string; strokeWidth?: number | string }>]
+  [
+    string,
+    React.ComponentType<{
+      size?: number | string;
+      strokeWidth?: number | string;
+    }>,
+  ]
 >;
 type Navigation = {
   links: Links;
@@ -26,13 +32,10 @@ const groups = [
     "home",
     "schedule",
     "practice",
-    "enquiries",
-    "learners",
-    "kyc",
-    "licences",
     "incidents",
     "shift",
   ],
+  ["Learner services", "enquiries", "learners", "kyc", "licences"],
   ["School", "fleet", "instructors", "billing", "reports", "payroll"],
   ["Records", "outbox", "accounts", "audit", "profile"],
 ];
@@ -41,18 +44,21 @@ const context = [
   ["billing", "invoices", "payments"],
 ];
 const quick: Record<string, string[]> = {
-  owner: ["overview", "schedule", "fleet", "billing"],
+  owner: ["overview", "learners", "instructors", "reports"],
   admin: ["overview", "schedule", "fleet", "enquiries"],
   learner: ["home", "schedule", "practice", "billing", "profile"],
   parent: ["home", "schedule", "billing", "profile"],
   instructor: ["schedule", "learners", "incidents", "shift"],
-  officer: ["overview", "enquiries", "kyc", "licences"],
+  officer: ["overview", "schedule", "enquiries", "fleet"],
 };
 const compact: Record<string, string> = {
   overview: "Today",
+  instructors: "Team",
+  learners: "Learners",
+  reports: "Reports",
   schedule: "Lessons",
   enquiries: "Leads",
-  fleet: "Garage",
+  fleet: "Fleet",
   practice: "Practice",
   shift: "Pay",
   incidents: "Alerts",
@@ -69,11 +75,30 @@ function Finder({ links, exit }: { links: Links; exit: () => void }) {
     detail: "Go to page",
     run: () => go(k),
   }));
-  if (["owner", "admin"].includes(me.role)) {
+  if (["officer", "admin"].includes(me.role)) {
     options.unshift(
       { name: "Book lesson", detail: "New booking", run: () => open("book") },
       { name: "New enquiry", detail: "Add contact", run: () => open("lead") },
     );
+    if (term.length >= 2)
+      s.vehicles.forEach((v: Row) =>
+        options.push({
+          name: v.name,
+          detail: v.plate + " · " + v.gearbox,
+          run: () => {
+            if (document.querySelector(".vr-tools"))
+              window.dispatchEvent(
+                new CustomEvent("fg:inspect", { detail: v.id }),
+              );
+            else {
+              sessionStorage.setItem("fg:inspect", String(v.id));
+              go("fleet");
+            }
+          },
+        }),
+      );
+  }
+  if (["admin", "officer", "owner"].includes(me.role)) {
     if (term.length >= 2) {
       s.learners.forEach((l: Row) =>
         options.push({
@@ -82,13 +107,14 @@ function Finder({ links, exit }: { links: Links; exit: () => void }) {
           run: () => open("person", l.id, { tab: "progress" }),
         }),
       );
-      s.enquiries.forEach((l: Row) =>
-        options.push({
-          name: l.name,
-          detail: "Enquiry · " + l.status,
-          run: () => open("lead", l.id),
-        }),
-      );
+      if (me.role !== "owner")
+        s.enquiries.forEach((l: Row) =>
+          options.push({
+            name: l.name,
+            detail: "Enquiry · " + l.status,
+            run: () => open("lead", l.id),
+          }),
+        );
       s.invoices.forEach((l: Row) =>
         options.push({
           name: "Invoice #" + l.id,
@@ -117,8 +143,8 @@ function Finder({ links, exit }: { links: Links; exit: () => void }) {
           autoFocus
           aria-label="Search workspace"
           placeholder={
-            ["admin", "owner"].includes(me.role)
-              ? "Pages, learner names or invoice numbers"
+            ["admin", "officer"].includes(me.role)
+              ? "Find pages, people or vehicles"
               : "Find a page"
           }
           value={q}
@@ -277,18 +303,7 @@ export function Rail({
         </button>
         <nav aria-label="Main">
           {groups.map(([name, ...ids]) => {
-            const sectionIds =
-              me.role === "officer" && name === "School"
-                ? [
-                    "payroll",
-                    "fleet",
-                    "fleetAlerts",
-                    "fleetRescue",
-                    "billing",
-                    "invoices",
-                    "payments",
-                  ]
-                : ids;
+            const sectionIds = ids;
             const available = sectionIds.filter((id) => links[id]);
             return available.length ? (
               <section key={name}>
@@ -335,7 +350,10 @@ export function Masthead({ links, active, href }: Navigation) {
   return (
     <>
       <div className="op-header">
-        <h1>{links[active][0]}</h1>
+        <div className="desk-title">
+          <small>{words(me.role)} / FirstGear</small>
+          <h1>{links[active][0]}</h1>
+        </div>
         <div className="os-today">
           <Sunrise size={18} />
           {day(s.today, true)} · IST

@@ -12,7 +12,7 @@ import {
   hash,
 } from "./data";
 import { type Store } from "./store";
-import { account, notify, office, staff, report } from "./views";
+import { account, notify, office, staff, report, fleetManager } from "./views";
 import {
   type Clock,
   type Lesson,
@@ -164,6 +164,7 @@ export function availability(s: School, user: User, ms: number, q: unknown) {
         time: best.lesson.time,
         instructorId: best.lesson.instructorId,
         vehicleId: best.lesson.vehicleId,
+        vehicleName: s.vehicles.find(v=>v.id===best.lesson.vehicleId)?.name,
       });
   }
   return slots;
@@ -720,7 +721,7 @@ export function mutate(
     return { token };
   }
   if (["services", "fuel", "usage", "fines"].includes(resource)) {
-    access(staff(user));
+    access(fleetManager(user));
     const base = z.object({ vehicleId: id, date });
     const { vehicleId } = base.parse(body);
     const v = find(s.vehicles, vehicleId);
@@ -805,7 +806,7 @@ export function mutate(
     return out;
   }
   if (resource === "vehicles") {
-    access(staff(user));
+    access(fleetManager(user));
     const v = find(s.vehicles, key);
     if (verb === "breakdown") {
       const { reason } = z.object({ reason: str }).parse(body);
@@ -869,7 +870,7 @@ export function mutate(
     return { vehicleId: v.id, ...p };
   }
   if (resource === "reassignments") {
-    access(staff(user));
+    access(fleetManager(user));
     const f = find(s.breakdowns, key);
     requireThat(
       !f.applied && find(s.vehicles, f.vehicleId).status === "broken_down",

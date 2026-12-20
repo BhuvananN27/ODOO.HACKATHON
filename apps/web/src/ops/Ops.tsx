@@ -52,18 +52,19 @@ import Showroom from "./Access";
 import "./access.css";
 import {Rail,Masthead} from "./Workspace";
 import "./morning.css";
+import "./dispatch.css";
 const staff = {
   schedule: ["Schedule", CalendarRange],
   enquiries: ["Enquiries", Contact],
   learners: ["Learners", Users],
   licences: ["Licences", IdCard],
   instructors: ["Instructors", UserRoundCheck],
-  fleet: ["Garage", Car],
-  fleetAlerts: ["Compliance alerts", TrafficCone],
+  fleet: ["Fleet", Car],
+  fleetAlerts: ["Compliance", TrafficCone],
   fleetRescue: ["Breakdowns", TrafficCone],
-  fines: ["Fine tracing", TrafficCone],
+  fines: ["Fines", TrafficCone],
   billing: ["Billing", Wallet],
-  invoices: ["Invoices", Wallet],
+
   payments: ["Payments & dues", Wallet],
   outbox: ["Outbox", Send],
   accounts: ["Accounts", UserPlus],
@@ -80,6 +81,7 @@ const nav: Record<string, Record<string, any>> = {
   owner: {
     overview: ["Overview", ChartNoAxesCombined],
     reports: ["Reports", ChartNoAxesCombined],
+    payroll: ["Payroll", Clock3],
     learners: staff.learners,
     instructors: staff.instructors,
     outbox: staff.outbox,
@@ -107,14 +109,10 @@ const nav: Record<string, Record<string, any>> = {
     licences: ["Licences", IdCard],
     schedule: ["Day board", CalendarRange],
     learners: ["Learners", Users],
-    payroll: ["Payroll", Clock3],
-    fleet: ["Fleet garage", Car],
+    fleet: ["Fleet", Car],
     fleetAlerts: staff.fleetAlerts,
-    fleetRescue: ["Breakdown & Fine Management", TrafficCone],
+    fleetRescue: ["Breakdowns", TrafficCone],
     fines: staff.fines,
-    billing: staff.billing,
-    invoices: staff.invoices,
-    payments: staff.payments,
     outbox: ["Outbox", Send],
   },
 };
@@ -570,7 +568,7 @@ function Log({ audit }: { audit: boolean }) {
     <input type="search" aria-label="Filter records" placeholder={audit?"Find a person or action":"Search recipients and messages"} value={query} onChange={e=>search(e.target.value)}/>
       <p>
         {audit
-          ? "Recent school activity"
+          ? "Recent school activity · "+rows.length+" records"
           : "Demo delivery · Messages are queued locally. No SMS, email or WhatsApp is sent."}
       </p>
       {!rows.length && <p className="op-empty">{query?"No matching records. Clear the search to see all records.":"No entries yet."}</p>}
@@ -583,7 +581,7 @@ function Log({ audit }: { audit: boolean }) {
               {!audit && r.sendOn && " / Due " + day(r.sendOn, true)}
             </small>
             <strong>{audit ? r.actor + " · " + r.action : r.to}</strong>
-            <p>{audit ? r.detail : r.message}</p>
+            {audit ? <details><summary>View details</summary><p>{r.detail}</p></details> : <p>{r.message}</p>}
           </article>
         ))}
     </div>
@@ -836,7 +834,8 @@ export default function Ops() {
     };
   }, [menu]);
   const links = nav[me?.role] || {};
-  const key = Object.hasOwn(links, route) ? route : Object.keys(links)[0];
+  const deniedFleet = me && ["fleet","fleetAlerts","fleetRescue","fines"].includes(route) && !Object.hasOwn(links,route);
+  const key = route==="invoices"&&links.billing?"billing":Object.hasOwn(links, route) ? route : Object.keys(links)[0];
   const pages: Record<string, any> = {
     home: Home,
     overview: OwnerOverview,
@@ -879,6 +878,7 @@ export default function Ops() {
       value={{
         s,
         me,
+        toast,
         error,
         open,
         close,
@@ -1006,6 +1006,7 @@ export default function Ops() {
               ) : (
                 <>
                   <Masthead {...workspace}/>
+                  {deniedFleet && <Warning>Fleet access requires an admin or officer account. Your workspace is shown below.</Warning>}
                   {error && !modal && <Warning>{error}</Warning>}
                   {me.role === "instructor" ? (
                     <InstructorPortal key={key} view={key} />

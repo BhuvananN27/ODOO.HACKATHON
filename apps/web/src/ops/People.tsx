@@ -45,12 +45,13 @@ export function Leads() {
                 e.status === stage &&
                 (e.name + e.phone).toLowerCase().includes(search.toLowerCase()),
             )
-            .sort((a: Row, b: Row) => b.id - a.id);
+            .sort((a: Row, b: Row) => status==="active"? (a.followUp||"9999").localeCompare(b.followUp||"9999")||b.id-a.id:b.id-a.id);
           return (
             <section key={stage}>
               <h3>
                 {stage} · {list.length}
               </h3>
+              {!list.length&&<Empty>{search?"No matches":"No enquiries"}</Empty>}
               {list.map((e: Row) => (
                 <LinkRow
                   key={e.id}

@@ -26,6 +26,7 @@ export function Money() {
     [tab, filter] = useState("all");
   const rows = [...s.invoices]
     .reverse()
+    .sort((a,b)=>Number(due(b)>0)-Number(due(a)>0))
     .filter(
       (r) =>
         (tab === "all" || due(r) > 0) &&
@@ -113,6 +114,7 @@ export function Money() {
         {rows.length} invoices · {rupee(rows.reduce((a, r) => a + due(r), 0))}{" "}
         due
       </h3>
+      {!rows.length&&<Empty>{q?"No invoices match your search.":tab==="all"?"No invoices yet.":"No outstanding invoices."}</Empty>}
       {rows.map((r) => (
         <LinkRow
           key={r.id}
@@ -142,6 +144,7 @@ export function Payments() {
   );
 }
 export function Bill() {
+  const [review,confirmPayment]=useState<{amount:number,method:string}>();
   const { s, modal, post, me } = useDesk(),
     r = find(s.invoices, modal!.id)!;
   return (
@@ -173,13 +176,11 @@ export function Bill() {
       {isStaff(me) && due(r) > 0 && (
         <form
           key={r.paid}
+          onChange={()=>confirmPayment(undefined)}
           onSubmit={(e) => {
             const d = dataOf(e);
-            void post("payments", {
-              invoiceId: r.id,
-              amount: +d.amount,
-              method: d.method,
-            });
+            if(!review){confirmPayment({amount:+d.amount,method:String(d.method)});return}
+            void post("payments", {invoiceId:r.id,...review},"Payment recorded").then(ok=>{if(ok)confirmPayment(undefined)});
           }}
         >
           <h3>Collect instalment</h3>
@@ -206,7 +207,8 @@ export function Bill() {
               </select>
             </label>
           </div>
-          <Action>Record payment</Action>
+          {review&&<p role="status">Record {rupee(review.amount)} by {review.method} for {find(s.learners,r.learnerId)?.name}? Remaining balance {rupee(due(r)-review.amount)}.</p>}
+          <Action>{review?"Record payment":"Review payment"}</Action>
         </form>
       )}
     </Sheet>

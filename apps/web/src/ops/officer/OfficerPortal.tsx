@@ -435,28 +435,11 @@ export function OfficerPortal({ view }: { view: string }) {
       {/* ===================== TAB 1: OFFICER DESK OVERVIEW ===================== */}
       {activeTab === "overview" && (
         <>
-          <header className="fg-t-hero">
-            <div>
-              <h1>
-                {greetingOf(s.now)},
-                <br />
-                {firstName}
-              </h1>
-              <p className="fg-t-sub">
-                {day(s.today, true)} · Front desk ·{" "}
-                {dash?.operations?.lessonsToday ?? 0} lesson(s) today
-              </p>
-            </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Account & appearance"
-              onClick={() => open("account")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
-          </header>
-
+          <div className="desk-brief">
+            <p>{greetingOf(s.now)}, {firstName}. {dash?.operations?.lessonsToday??0} lessons today.</p>
+            <button onClick={()=>go("schedule")}>Day board <ArrowRight size={16}/></button>
+            <button className="op-hot" onClick={()=>open("book")}>Book lesson</button>
+          </div>
           <div className="fg-t-home-grid">
             <div style={{ display: "grid", gap: 14 }}>
               <div>
@@ -499,24 +482,10 @@ export function OfficerPortal({ view }: { view: string }) {
                         ? `${totalUrgent} action${totalUrgent === 1 ? "" : "s"} due`
                         : "All caught up!"
                     }
-                    subtitle={`${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} · ${kycPendingCount} KYC · ${llAlertsCount} LL alert${llAlertsCount === 1 ? "" : "s"}`}
-                    meta={`${dash?.operations?.lessonsToday ?? 0} lessons · ${openIncidentsCount} inc · ${pendingLeaveCount} leave`}
-                    ctaLabel={
-                      pendingApprovalCount > 0
-                        ? "Approve"
-                        : kycPendingCount > 0
-                          ? "Review KYC"
-                          : "Enquiries"
-                    }
-                    onCta={() =>
-                      go(
-                        pendingApprovalCount > 0
-                          ? "enquiries"
-                          : kycPendingCount > 0
-                            ? "kyc"
-                            : "enquiries",
-                      )
-                    }
+                    subtitle={`${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} · ${kycPendingCount} KYC · ${llAlertsCount} licence alert${llAlertsCount === 1 ? "" : "s"}`}
+                    meta={`${dash?.operations?.lessonsToday ?? 0} lessons · ${openIncidentsCount} incidents · ${pendingLeaveCount} leave`}
+                    ctaLabel={openIncidentsCount?"Incidents":pendingApprovalCount?"Approvals":kycPendingCount?"Review KYC":llAlertsCount?"Licences":"Enquiries"}
+                    onCta={()=>go(openIncidentsCount?"fleetRescue":pendingApprovalCount?"enquiries":kycPendingCount?"kyc":llAlertsCount?"licences":"enquiries")}
                   />
                 )}
               </div>
@@ -530,8 +499,8 @@ export function OfficerPortal({ view }: { view: string }) {
                 <span className="fg-t-cta-copy">
                   <strong>Enquiries &amp; approvals</strong>
                   <small>
-                    {dash?.enquiries?.newCount ?? 0} new lead(s) ·{" "}
-                    {dash?.enquiries?.followUpsDueCount ?? 0} follow-up(s) due
+                    {dash?.enquiries?.newCount ?? 0} new leads ·{" "}
+                    {dash?.enquiries?.followUpsDueCount ?? 0} follow-ups due
                   </small>
                 </span>
                 <span className="fg-t-cta-circle">
@@ -766,20 +735,12 @@ export function OfficerPortal({ view }: { view: string }) {
         <>
           <header className="fg-t-hero">
             <div>
-              <h1>Enquiries CRM</h1>
               <p className="fg-t-sub">
-                {enquiriesList.length} lead(s) · {pendingApprovalCount} awaiting
+                {enquiriesList.length} leads · {pendingApprovalCount} awaiting
                 approval
               </p>
             </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Account & appearance"
-              onClick={() => open("account")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
+
           </header>
           <div className="op-bar">
             <div className="op-bar">
@@ -945,19 +906,11 @@ export function OfficerPortal({ view }: { view: string }) {
         <>
           <header className="fg-t-hero">
             <div>
-              <h1>KYC &amp; docs</h1>
               <p className="fg-t-sub">
-                {kycRows.length} learner(s) · {kycPendingCount} awaiting review
+                {kycRows.length} learners · {kycPendingCount} awaiting review
               </p>
             </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Account & appearance"
-              onClick={() => open("account")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
+
           </header>
           <div className="op-bar">
             <input
@@ -1131,19 +1084,11 @@ export function OfficerPortal({ view }: { view: string }) {
         <>
           <header className="fg-t-hero">
             <div>
-              <h1>RTO pipeline</h1>
               <p className="fg-t-sub">
-                {rtoRows.length} learner(s) · {llAlertsCount} LL alert(s) ≤30d
+                {rtoRows.length} learners · {llAlertsCount} LL alert(s) ≤30d
               </p>
             </div>
-            <button
-              type="button"
-              className="fg-t-avatar-btn"
-              aria-label="Account & appearance"
-              onClick={() => open("account")}
-            >
-              <span className="fg-t-avatar">{initials}</span>
-            </button>
+
           </header>
           <div className="op-bar">
             <input

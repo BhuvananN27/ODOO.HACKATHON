@@ -102,3 +102,13 @@ Ascension H · Final npm test -- --maxWorkers=1 passed 34/34 and npm run build p
 ## Mechanical course selector
 
 Saved the clean 85c7863 baseline as codex/before-course-selector-85c7863. Only the Courses stage changed. Four labelled native radios and an optional gated shifter select the same useTour.gear value. Existing course data, selected vehicle, sign-in, signup and enquiry paths are preserved. The fixed-view instrument uses original procedural artwork and software projection, no new dependency or licence. [Design, references and capture instructions](selector-review/README.md) · [Four states](selector-review/four.jpg) · [Recording](selector-review/shifts.webp).
+
+## Operations and showroom · 20 Dec 2026
+- Baseline checkpoint 2b1d986, codex/pre-showroom. Six role dashboards, schedule, billing, breakdowns, fleet and aerial captured with Chrome (tmp/before). Existing dashboard contrast, repeated quick navigation and wasted inspection space need attention.
+- Separate admin, officer and owner accounts. Keep financial reporting available, limit fleet writes and record access. Studio WebPs rendered in Chrome from the existing Vehicle and studio.hdr. No new assets from third parties or dependencies.
+- Next verify fleet workflows, then move the garage, project the parking hotspot, refine workspaces and run npm test, npm run build and responsive browser checks.
+
+- Fleet phase. Garage.tsx now hosts the list and native inspector. VehicleControl.tsx shares representative renders and the vehicle selector. app.ts, actions.ts and views.ts enforce scoped roles. 74 tests passed. Browser recovery and booking passed up to the stale payment test. Fleet.tsx now takes only display data. Next verify the public projection and polish billing, role dashboards and responsive views.
+
+- Public phase. World projects Campus stalls into LotEntry. The on-demand Fleet scene reuses the original Kit, Vehicle, light rig and camera. Browser verified car and scooter focus, Escape restoration and physical parking-lot activation. Rechecking mobile after correcting stale projection on resize.
+- Workspace phase. Role grouping, searchable vehicle shortcuts, task priority, scoped reporting, schedule and payments updated. Remaining work is responsive, interaction and regression verification.

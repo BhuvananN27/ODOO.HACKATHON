@@ -17,6 +17,7 @@ import {
   minute,
 } from "../../packages/shared/rules";
 
+export const fleetManager = (u: User) => u.role === "admin" || u.role === "officer";
 export const staff = (u: User) => ["admin", "owner"].includes(u.role);
 export const office = (u: User) =>
   ["admin", "owner", "officer"].includes(u.role);
@@ -127,6 +128,12 @@ export function view(s: School, user: User, c: Clock) {
   if (staff(user))
     return {
       ...safe,
+      ...(user.role === "owner" ? {
+        fleetSummary: { total: s.vehicles.length, operational: s.vehicles.filter(v=>v.status==="operational").length },
+        vehicles: [], vehicleAssignments: [], vehicleHistory: [], usage: [], fuel: [], services: [], fines: [],
+        audit: s.audit.map(row => /vehicles|incidents|reassignments|usage|fuel|services|fines|vehicle-assignments/.test(row.action)
+          ? {...row, detail: "Fleet record updated"} : row),
+      } : {}),
       ...common,
       institutionProfile,
       learners,
@@ -135,8 +142,8 @@ export function view(s: School, user: User, c: Clock) {
         user.role === "owner"
           ? s.shares.map(({ report, ...link }) => link)
           : [],
-      breakdowns: s.breakdowns.map(({ original, ...b }) => b),
-      incidents: (s.incidents ?? []).map((incident) => {
+      breakdowns: user.role === "owner" ? [] : s.breakdowns.map(({ original, ...b }) => b),
+      incidents: user.role === "owner" ? [] : (s.incidents ?? []).map((incident) => {
         const vehicle = s.vehicles.find((item) => item.id === incident.vehicleId);
         const instructor = s.instructors.find((item) => item.id === incident.instructorId);
         const lesson = incident.lessonId ? s.lessons.find((item) => item.id === incident.lessonId) : undefined;
@@ -168,11 +175,9 @@ export function view(s: School, user: User, c: Clock) {
       outbox: s.outbox.filter((x) => x.to !== "Withdrawn"),
       invoices: [],
       payments: [],
-      services: [],
-      usage: [],
-      fuel: [],
-      fines: [],
-      breakdowns: [],
+      services: s.services, usage: s.usage, fuel: s.fuel, fines: s.fines,
+      vehicleAssignments: s.vehicleAssignments, vehicleHistory: s.vehicleHistory,
+      breakdowns: s.breakdowns.map(({original,...record})=>record),
       audit: [],
       shares: [],
     };
@@ -211,7 +216,9 @@ export function view(s: School, user: User, c: Clock) {
         }))
       : visible,
     lessons,
-    vehicles: teacher ? s.vehicles.filter((vehicle) => instructorVehicleIds.has(vehicle.id)) : s.vehicles,
+    vehicles: s.vehicles
+      .filter(v => teacher ? instructorVehicleIds.has(v.id) : lessons.some(l=>l.vehicleId===v.id))
+      .map(({id,name,type,gearbox,plate,status,active})=>({id,name,type,gearbox,...(teacher ? {plate,status,active} : lessons.some(l=>l.vehicleId===id&&l.status==="scheduled")?{plate}:{})})),
     vehicleAssignments: (s.vehicleAssignments ?? []).filter((assignment) => assignment.instructorId === user.instructorId && !assignment.endDate),
     instructors: s.instructors.map((i) => ({
       ...i,

@@ -258,7 +258,7 @@ it("boots a fresh empty database into first-time setup and allows adding owner, 
     });
     expect(setupAgain.statusCode).toBe(409);
 
-    // Owner can add real instructor and real vehicle from scratch
+    // The owner adds an instructor and provisions a fleet administrator.
     const inst = await freshApp.inject({
       method: "POST",
       url: "/api/v1/instructors",
@@ -274,10 +274,14 @@ it("boots a fresh empty database into first-time setup and allows adding owner, 
     expect(inst.statusCode).toBe(200);
     expect(inst.json().id).toBe(1);
 
+    const credentials={email:"admin@realschool.in",password:"AdminPassword123"};
+    const created=await freshApp.inject({method:"POST",url:"/api/v1/users",headers:{cookie},payload:{...credentials,name:"Fleet admin",role:"admin"}});
+    expect(created.statusCode).toBe(200);
+    const login=await freshApp.inject({method:"POST",url:"/api/v1/login",payload:credentials});
     const veh = await freshApp.inject({
       method: "POST",
       url: "/api/v1/vehicles",
-      headers: { cookie },
+      headers: { cookie: "fg="+login.cookies[0].value },
       payload: {
         name: "Car 1",
         plate: "KL 07 AB 1234",

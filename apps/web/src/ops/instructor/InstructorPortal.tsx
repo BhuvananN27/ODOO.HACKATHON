@@ -1,3 +1,4 @@
+import {VehiclePicker} from "../VehicleControl"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -1340,9 +1341,7 @@ export function InstructorPortal({ view }: { view: string }) {
           <header className="fg-inst-hero">
             <div>
               <h1>
-                {greetingOf(s.now)},
-                <br />
-                {firstName}
+                {greetingOf(s.now)}, {firstName}
               </h1>
               <p className="fg-inst-sub">
                 {day(date, true)} · Shift {myProfile.start}–{myProfile.end}
@@ -1411,7 +1410,7 @@ export function InstructorPortal({ view }: { view: string }) {
                         find(s.learners, spotlightLesson.learnerId)?.address
                         ? `Academy → ${find(s.learners, spotlightLesson.learnerId)?.address}`
                         : `FirstGear Academy · ${find(s.vehicles, spotlightLesson.vehicleId)?.name ?? "Vehicle"}`
-                      : "Use + below to report an issue or request leave."
+                      : "Report a breakdown here or request leave in Pay & leave."
                   }
                   destinationAddress={
                     spotlightLesson && spotlightLesson.pickup
@@ -1461,7 +1460,7 @@ export function InstructorPortal({ view }: { view: string }) {
               >
                 <span className="fg-inst-breakdown-icon"><AlertTriangle size={22} /></span>
                 <span className="fg-inst-cta-copy">
-                  <strong>Report Vehicle Breakdown</strong>
+                  <strong>Report a breakdown</strong>
                   <small>{breakdownVehicles.length ? "Report a vehicle breakdown or technical issue to Admin immediately." : "A vehicle must be assigned to you or used on one of your rides."}</small>
                 </span>
                 <span className="fg-inst-cta-circle"><ArrowRight size={19} /></span>
@@ -2033,19 +2032,7 @@ export function InstructorPortal({ view }: { view: string }) {
                 </label>
 
                 {!incLessonId && (
-                  <label>
-                    Vehicle
-                    <select
-                      value={incVehicleId}
-                      onChange={(e) => setIncVehicleId(e.target.value)}
-                    >
-                      {s.vehicles.map((v: Row) => (
-                        <option key={v.id} value={v.id}>
-                          {v.name} · {v.plate} ({words(v.status)})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <VehiclePicker rows={s.vehicles} value={incVehicleId} onChange={id=>setIncVehicleId(String(id))}/>
                 )}
 
                 <div className="fg-inst-chips">
@@ -2728,7 +2715,7 @@ export function InstructorPortal({ view }: { view: string }) {
             {error && <Warning>{error}</Warning>}
             <form className="fg-inst-report-form" onSubmit={(e) => void submitBreakdownReport(e)}>
               {!breakdownVehicles.length ? <Warning>No vehicles assigned to you or linked to your scheduled rides.</Warning> : <>
-                <label>Vehicle<select required value={breakdownVehicleId} onChange={(e) => { setBreakdownVehicleId(e.target.value); setBreakdownConfirm(false); }}><option value="">Select a vehicle</option>{breakdownVehicles.map((vehicle) => <option value={vehicle.id} key={vehicle.id}>{vehicle.name}</option>)}</select></label>
+                <VehiclePicker rows={breakdownVehicles} value={breakdownVehicleId} onChange={id=>{setBreakdownVehicleId(String(id));setBreakdownConfirm(false)}}/>
                 <label>Registration number<input readOnly value={breakdownVehicles.find((vehicle) => String(vehicle.id) === breakdownVehicleId)?.plate ?? "Select a vehicle"} /></label>
                 <div className="fg-inst-report-pair">
                   <label>Breakdown reason<select required value={breakdownKind} onChange={(e) => { setBreakdownKind(e.target.value); setBreakdownConfirm(false); }}><option value="">Select a reason</option>{["Won't start", "Engine problem", "Brake failure", "Tyre puncture", "Battery problem", "Clutch / Gear problem", "Accident damage", "Electrical problem", "Other"].map((reason) => <option key={reason}>{reason}</option>)}</select></label>

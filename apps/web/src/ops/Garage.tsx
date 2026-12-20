@@ -1,4 +1,4 @@
-import { useState, useRef, lazy, Suspense } from "react";
+import { useState, useRef, useEffect } from "react";
 import { TriangleAlert, ArrowRight, Plus, ChevronRight } from "lucide-react";
 import {
   Action,
@@ -24,7 +24,13 @@ import {
   utc,
 } from "../../../../packages/shared/rules";
 import "./garage.css";
-const Fleet = lazy(() => import("../Fleet"));
+import {
+  FleetRows,
+  Studio,
+  VehiclePicker,
+  matches,
+  snapshot,
+} from "./VehicleControl";
 const dates = ["rc", "insurance", "puc", "service"];
 const papers = ["rc", "insurance", "puc"];
 const dateLabels: Record<string, string> = {
@@ -334,83 +340,6 @@ function Cost() {
     </label>
   );
 }
-function BayPlan({
-  vehicles,
-  id,
-  pick,
-  targets,
-}: {
-  vehicles: Row[];
-  id: number | undefined;
-  pick: (n: number) => void;
-  targets: number[];
-}) {
-  return (
-    <div className="op-bays" role="group" aria-label="Workshop plan">
-      {vehicles.map((v) => {
-        const fault = v.status !== "operational";
-        const transfer = targets.includes(v.id);
-        return (
-          <button
-            key={v.id}
-            className={fault ? "fault" : transfer ? "transfer" : ""}
-            aria-pressed={id === v.id}
-            aria-label={
-              v.name +
-              ", " +
-              words(v.status) +
-              (transfer ? ", reassignment destination" : "")
-            }
-            onClick={() => pick(v.id)}
-          >
-            <svg viewBox="0 0 52 84" fill="currentColor" aria-hidden="true">
-              {v.type === "scooter" ? (
-                <>
-                  <path d="M22 3h8v75h-8zM7 21h38v5H7z" />
-                  <circle cx="26" cy="16" r="5" fill="#fff5cc" />
-                  <rect x="15" y="12" width="22" height="26" rx="9" />
-                  <rect x="16" y="41" width="20" height="34" rx="9" />
-                  <rect
-                    x="19"
-                    y="44"
-                    width="14"
-                    height="24"
-                    rx="6"
-                    fill="#212b37"
-                  />
-                </>
-              ) : (
-                <>
-                  <path d="M8 17Q8 5 17 4H35Q44 5 44 17V73Q44 80 36 80H16Q8 80 8 73Z" />
-                  <path
-                    d="M11 24Q26 19 41 24L37 36H15ZM12 66L15 57H37L40 66Q26 71 12 66ZM11 29L14 37V54L11 62ZM41 29L38 37V54L41 62Z"
-                    fill="#182533"
-                  />
-                  <path
-                    stroke="#fff"
-                    strokeOpacity=".53"
-                    strokeWidth="2"
-                    d="M11 18L15 11H36M16 25L12 30M20 26L15 33M17 42V52M13 69H39"
-                  />
-                  <path
-                    opacity=".15"
-                    fill="#12354e"
-                    d="M32 6Q44 5 44 17V73Q44 80 36 80H31Q40 78 40 72V17Q40 10 32 6Z"
-                  />
-                  <path d="M4 29h7v4H4zM41 29h7v4h-7z" />
-                  <path stroke="#dc4e28" strokeWidth="3" d="M11 75h7m16 0h7" />
-                  <path stroke="white" strokeWidth="3" d="M11 12h8m14 0h8" />
-                </>
-              )}
-            </svg>
-            {fault ? "! " : transfer ? "→ " : ""}
-            <span>{v.name.replace("Scooter ", "S")}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 function RegisterVehicle({ added }: { added: (id: number) => void }) {
   const { post } = useDesk();
   return (
@@ -579,6 +508,7 @@ function InstructorAssignments({ v }: { v: Row }) {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            const form = e.currentTarget;
             if (
               choice &&
               (await post(
@@ -589,6 +519,7 @@ function InstructorAssignments({ v }: { v: Row }) {
             ) {
               choose("");
               filter("");
+              form.reset();
             }
           }}
         >
@@ -797,17 +728,45 @@ export function Garage({ focus }: { focus?: string } = {}) {
               )
               .at(-1)?.vehicleId,
           ))
-        : find(active, 7);
+        : active[0];
   const [selectedId, set] = useState<number | undefined>(
     startingVehicle?.id ?? active[0]?.id ?? s.vehicles[0]?.id,
   );
-  const [view, mode] = useState(
-    () =>
-      focus ||
-      (matchMedia("(max-width:800px),(prefers-reduced-motion:reduce)").matches
-        ? "plan"
-        : "garage"),
-  );
+  const [inspecting, inspect] = useState(false);
+  useEffect(() => {
+    if (focus) return;
+    const show = (id: number) => {
+      if (s.vehicles.some((v: Row) => v.id === id)) {
+        set(id);
+        inspect(true);
+      }
+    };
+    const receive = (e: Event) => show((e as CustomEvent<number>).detail);
+    show(Number(sessionStorage.getItem("fg:inspect")));
+    sessionStorage.removeItem("fg:inspect");
+    window.addEventListener("fg:inspect", receive);
+    return () => window.removeEventListener("fg:inspect", receive);
+  }, [focus]);
+  const [sort, order] = useState("name");
+  const { error, modal, toast } = useDesk();
+  const panel = useRef<HTMLDialogElement>(null);
+  const dirty = useRef(new Set<HTMLFormElement>());
+  function allow() {
+    if (busy) return false;
+    if (
+      [...dirty.current].some((f) => f.isConnected) &&
+      !confirm("Discard unsaved changes?")
+    )
+      return false;
+    dirty.current.clear();
+    return true;
+  }
+  useEffect(() => {
+    const d = panel.current;
+    if (!inspecting || !d) return;
+    d.showModal();
+    return () => d.close();
+  }, [inspecting]);
   const [tab, change] = useState(focus === "alerts" ? "papers" : "overview");
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState(""),
@@ -815,8 +774,9 @@ export function Garage({ focus }: { focus?: string } = {}) {
     [typeFilter, setTypeFilter] = useState("all"),
     [transmissionFilter, setTransmissionFilter] = useState("all"),
     [assignedFilter, setAssignedFilter] = useState("all");
-  const panel = useRef<HTMLElement>(null);
+
   const reset = () => {
+    order("name");
     setSearch("");
     setStatusFilter("all");
     setTypeFilter("all");
@@ -824,15 +784,11 @@ export function Garage({ focus }: { focus?: string } = {}) {
     setAssignedFilter("all");
   };
   function pick(n: number, next = "overview") {
+    if (!allow()) return;
     set(n);
     change(next);
-    if (
-      matchMedia("(max-width: 960px)").matches ||
-      (panel.current?.getBoundingClientRect().top ?? 0) < 0
-    )
-      requestAnimationFrame(() =>
-        panel.current?.scrollIntoView({ block: "start" }),
-      );
+    inspect(true);
+    panel.current?.scrollTo(0, 0);
   }
   function added(n: number) {
     reset();
@@ -854,13 +810,13 @@ export function Garage({ focus }: { focus?: string } = {}) {
     .filter((l) => l.status === "scheduled")
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const now = utc(s.today, s.now);
-  const upcoming = scheduled.filter((l) => utc(l.date, l.time) >= now);
+  const upcoming = scheduled.filter((l) => utc(l.date, l.time) > now);
   const earlier = scheduled.filter(
     (l) => utc(l.date, l.time) + l.minutes * 60000 <= now,
   );
   const current = scheduled.find(
     (l) =>
-      utc(l.date, l.time) < now &&
+      utc(l.date, l.time) <= now &&
       utc(l.date, l.time) + l.minutes * 60000 > now,
   );
   const allocation = selected("usage").find(
@@ -868,10 +824,6 @@ export function Garage({ focus }: { focus?: string } = {}) {
   );
   const latest = selected("breakdowns")[0];
   const broken = v.status === "broken_down";
-  const targets: number[] =
-    broken && latest
-      ? latest.items.flatMap((r: Row) => (r.vehicleId ? [r.vehicleId] : []))
-      : [];
   const review = broken && latest && tab === "overview";
   const restricted = papers.some((k) => !v[k] || v[k] < s.today);
   const lastService =
@@ -888,38 +840,42 @@ export function Garage({ focus }: { focus?: string } = {}) {
       .map((a: Row) => find(s.instructors, a.instructorId)?.name)
       .filter(Boolean)
       .join(", ");
-  const filteredVehicles: Row[] = s.vehicles.filter((r: Row) => {
-    const inactive = r.status === "retired" || r.active === false;
-    if (statusFilter === "inactive" ? !inactive : inactive) return false;
-    const assigned = assignedNames(r.id);
-    const haystack =
-      `${r.plate} ${r.name} ${r.make ?? ""} ${r.model ?? ""} ${assigned}`.toLowerCase();
-    const assignedIds = (s.vehicleAssignments ?? [])
-      .filter((a: Row) => a.vehicleId === r.id && !a.endDate)
-      .map((a: Row) => String(a.instructorId));
-    return (
-      haystack.includes(search.trim().toLowerCase()) &&
-      (statusFilter === "all" ||
-        (statusFilter === "available"
-          ? r.status === "operational"
-          : statusFilter === "maintenance"
-            ? r.status === "in_garage"
-            : statusFilter === "inactive"
-              ? inactive
-              : r.status === "broken_down")) &&
-      (typeFilter === "all" || r.type === typeFilter) &&
-      (transmissionFilter === "all" || r.gearbox === transmissionFilter) &&
-      (assignedFilter === "all"
-        ? true
-        : assignedFilter === "none"
-          ? assignedIds.length === 0
-          : assignedIds.includes(assignedFilter))
+  const rows = (s.vehicles as Row[])
+    .map((v) => ({
+      v,
+      info: snapshot(s, v),
+      assigned: assignedNames(v.id),
+      due: due(v),
+    }))
+    .filter(({ v: r, info, assigned }) => {
+      if (
+        statusFilter === "Inactive"
+          ? info.state !== "Inactive"
+          : info.state === "Inactive"
+      )
+        return false;
+      const ids = (s.vehicleAssignments ?? [])
+        .filter((a: Row) => a.vehicleId === r.id && !a.endDate)
+        .map((a: Row) => String(a.instructorId));
+      return (
+        matches(r, search, assigned) &&
+        (statusFilter === "all" || statusFilter === info.state) &&
+        (typeFilter === "all" || typeFilter === r.type) &&
+        (transmissionFilter === "all" || transmissionFilter === r.gearbox) &&
+        (assignedFilter === "all" ||
+          (assignedFilter === "none"
+            ? !ids.length
+            : ids.includes(assignedFilter)))
+      );
+    })
+    .sort((a, b) =>
+      sort === "next"
+        ? a.info.when - b.info.when
+        : sort === "status"
+          ? a.info.state.localeCompare(b.info.state)
+          : String(a.v[sort]).localeCompare(b.v[sort], "en", { numeric: true }),
     );
-  });
-
-  const plan = (
-    <BayPlan vehicles={active} id={id} pick={pick} targets={targets} />
-  );
+  const index = rows.findIndex((r) => r.v.id === id);
   const details = [
     ["Brand / model", [v.make, v.model].filter(Boolean).join(" ")],
     ["Type", words(v.type)],
@@ -933,629 +889,598 @@ export function Garage({ focus }: { focus?: string } = {}) {
     ],
     ["Added", v.createdAt && dateTime(v.createdAt)],
   ].filter(([, value]) => value);
-  const views = ["garage", "plan", "list", ...(focus ? [focus] : [])];
-  function show(next: string) {
-    mode(next);
-    if (next === "list") return;
-    if (!find(active, id) && active.length) pick(active[0].id);
-  }
   return (
     <div className="garage">
-      <div className="bay-toolbar">
-        <Tabs list={views} value={view} set={show} />
-        <label>
-          <select
-            className="bay-picker"
-            aria-label="Select vehicle"
-            value={id}
-            onChange={(e) => pick(Number(e.target.value))}
-          >
-            {s.vehicles.map((r: Row) => (
-              <option key={r.id} value={r.id}>
-                {r.name} · {r.plate}
-                {r.status === "retired" ? " · Inactive" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          aria-expanded={adding}
-          onClick={() => setAdding(!adding)}
-        >
-          {adding ? (
-            "Cancel registration"
-          ) : (
-            <>
-              <Plus size={15} /> Add vehicle
-            </>
-          )}
-        </button>
-      </div>
-      {adding && <RegisterVehicle added={added} />}
-      {review && <Recovery key={latest.id} b={latest} />}
-      <div className="op-garage">
-        <section className="bay-stage">
-          {view === "rescue" ? (
-            <RescueQueue pick={pick} id={id} />
-          ) : view === "alerts" ? (
-            <Deadlines vehicles={active} select={(n) => pick(n, "papers")} />
-          ) : view === "list" ? (
-            <>
-              <div className="bay-filters">
-                <input
-                  aria-label="Search vehicles"
-                  placeholder="Search registration, vehicle or instructor"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select
-                  aria-label="Filter status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="available">Operational</option>
-                  <option value="maintenance">Maintenance</option>
-                  <option value="broken_down">Breakdown</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-                <select
-                  aria-label="Filter vehicle type"
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                >
-                  <option value="all">All types</option>
-                  <option value="car">Car</option>
-                  <option value="scooter">Scooter</option>
-                  <option value="other">Other</option>
-                </select>
-                <select
-                  aria-label="Filter transmission"
-                  value={transmissionFilter}
-                  onChange={(e) => setTransmissionFilter(e.target.value)}
-                >
-                  <option value="all">All transmissions</option>
-                  {Array.from(
-                    new Set<string>(s.vehicles.map((r: Row) => r.gearbox)),
-                  ).map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter assigned instructor"
-                  value={assignedFilter}
-                  onChange={(e) => setAssignedFilter(e.target.value)}
-                >
-                  <option value="all">All instructors</option>
-                  <option value="none">Not assigned</option>
-                  {s.instructors.map((i: Row) => (
-                    <option key={i.id} value={String(i.id)}>
-                      {i.name}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" onClick={reset}>
-                  Clear filters
-                </button>
-              </div>
-              <p className="bay-total" role="status">
-                {filteredVehicles.length} of {s.vehicles.length} vehicles
-              </p>
-              <div className="bay-scroll">
-                {filteredVehicles.map((r) => (
-                  <button
-                    type="button"
-                    className="bay-row"
-                    key={r.id}
-                    aria-pressed={id === r.id}
-                    onClick={() => pick(r.id)}
-                  >
-                    <span>
-                      <b>{r.name}</b>
-                      <small>{r.plate}</small>
-                      <small>
-                        {[r.make, r.model, r.gearbox, r.fuelType]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
-                    </span>
-                    <span>
-                      {assignedNames(r.id) || "No instructor"}
-                      <small>{due(r)}</small>
-                    </span>
-                    <span data-alert={r.status !== "operational"}>
-                      {fmtStatus(r)}
-                      {targets.includes(r.id)
-                        ? latest.applied
-                          ? " · Reassigned"
-                          : " · Proposed"
-                        : ""}
-                    </span>
-                  </button>
-                ))}
-                {!filteredVehicles.length && (
-                  <Empty>
-                    No matches. Clear filters or search by registration.
-                  </Empty>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              {active.length ? (
-                <div className="op-world">
-                  {view === "plan" ? (
-                    plan
-                  ) : (
-                    <Suspense fallback={plan}>
-                      <Fleet
-                        plan={plan}
-                        targets={targets}
-                        fallback={() => mode("plan")}
-                        vehicles={active.map((r) => ({
-                          id: r.id,
-                          type: r.type,
-                          name: r.name,
-                          status: r.status,
-                          plate: r.plate,
-                          colour: r.colour,
-                        }))}
-                        selected={id}
-                        onSelect={pick}
-                      />
-                    </Suspense>
-                  )}
-                </div>
-              ) : (
-                <Empty>
-                  No active vehicles. Select an inactive record and open Papers
-                  to reactivate it.
-                </Empty>
-              )}
-              <div className="bay-key">
-                <span>
-                  <i />
-                  {active.filter((x) => x.status === "operational").length}{" "}
-                  operational
-                </span>
-                <span>
-                  <i />
-                  Selected
-                </span>
-                <span>
-                  <i />
-                  {active.filter((x) => x.status !== "operational").length}{" "}
-                  unavailable
-                </span>
-                {!!targets.length && (
-                  <span>
-                    <i />
-                    {latest.applied ? "Reassigned" : "Proposed"}
-                  </span>
-                )}
-              </div>
-              <Deadlines
-                compact
-                vehicles={active}
-                select={(n) => pick(n, "papers")}
-              />
-            </>
-          )}
-        </section>
-        <section className="op-panel bay-record" ref={panel}>
-          <div className="bay-identity" key={id}>
-            <div>
-              <h2>{v.name}</h2>
-              <span>
-                {[v.make, v.model, v.gearbox].filter(Boolean).join(" · ")}
-              </span>
-            </div>
-            <div>
-              <b>{v.plate}</b>
-              <small>{fmtStatus(v)}</small>
-            </div>
+      {focus === "rescue" ? (
+        <RescueQueue pick={pick} id={id} />
+      ) : focus === "alerts" ? (
+        <Deadlines vehicles={active} select={(n) => pick(n, "papers")} />
+      ) : (
+        <>
+          <div className="vr-tools">
+            <input
+              type="search"
+              aria-label="Search vehicles"
+              placeholder="Search name, registration, ID or instructor"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button
+              type="button"
+              className="vr-add"
+              aria-expanded={adding}
+              onClick={() => {
+                if (!adding || confirm("Discard this registration?"))
+                  setAdding(!adding);
+              }}
+            >
+              <Plus size={17} />
+              {adding ? "Cancel registration" : "Add vehicle"}
+            </button>
           </div>
-          <Tabs
-            list={[
-              "overview",
-              "papers",
-              "services",
-              "fuel",
-              "usage",
-              "history",
-            ]}
-            set={change}
-            value={tab}
+          {adding && <RegisterVehicle added={added} />}
+          <div className="bay-filters">
+            <select
+              aria-label="Filter status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">All statuses</option>
+              {[
+                "Free now",
+                "In lesson",
+                "Allocated",
+                "Check papers",
+                "Maintenance",
+                "Breakdown",
+                "Inactive",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter vehicle type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              <option value="all">All types</option>
+              <option value="car">Car</option>
+              <option value="scooter">Scooter</option>
+              <option value="other">Other</option>
+            </select>
+            <select
+              aria-label="Filter transmission"
+              value={transmissionFilter}
+              onChange={(e) => setTransmissionFilter(e.target.value)}
+            >
+              <option value="all">All transmissions</option>
+              {Array.from(
+                new Set<string>(s.vehicles.map((r: Row) => r.gearbox)),
+              ).map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter assigned instructor"
+              value={assignedFilter}
+              onChange={(e) => setAssignedFilter(e.target.value)}
+            >
+              <option value="all">All instructors</option>
+              <option value="none">Not assigned</option>
+              {s.instructors.map((i: Row) => (
+                <option key={i.id} value={String(i.id)}>
+                  {i.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={reset}>
+              Clear filters
+            </button>
+          </div>
+          <div className="vr-count">
+            <span role="status">
+              {rows.length} of {s.vehicles.length} vehicles · {s.now} IST
+            </span>
+            <select
+              aria-label="Sort vehicles"
+              value={sort}
+              onChange={(e) => order(e.target.value)}
+            >
+              <option value="name">Name</option>
+              <option value="plate">Registration</option>
+              <option value="status">Status</option>
+              <option value="next">Next lesson</option>
+            </select>
+          </div>
+          <FleetRows rows={rows} select={pick} />
+          <Deadlines
+            compact
+            vehicles={active}
+            select={(n) => pick(n, "papers")}
           />
-          <div key={id + tab} className="bay-detail">
-            {tab === "overview" ? (
-              <>
-                {v.status === "operational" && restricted && (
-                  <Warning>
-                    Check the expiry dates under Papers before scheduling.
-                  </Warning>
-                )}
-                {current && (
-                  <>
-                    <h3>In progress</h3>
-                    <LessonRow l={current} />
-                  </>
-                )}
-                {allocation && (
-                  <p>
-                    {allocation.driver} is using this vehicle until{" "}
-                    {allocation.end}.
-                  </p>
-                )}
-                <div className="bay-heading">
-                  <h3>Upcoming lessons · {upcoming.length}</h3>
-                  <button type="button" onClick={() => go("schedule")}>
-                    Day board <ArrowRight size={15} />
-                  </button>
-                </div>
-                {upcoming.slice(0, 2).map((l) => (
-                  <LessonRow l={l} key={l.id} />
-                ))}
-                {upcoming.length > 2 && (
-                  <details>
-                    <summary>{upcoming.length - 2} more lessons</summary>
-                    {upcoming.slice(2).map((l) => (
-                      <LessonRow l={l} key={l.id} />
-                    ))}
-                  </details>
-                )}
-                {!upcoming.length && (
-                  <Empty>No upcoming lessons on this vehicle.</Empty>
-                )}
-                {!!earlier.length && (
-                  <details>
-                    <summary>Earlier bookings · {earlier.length}</summary>
-                    {earlier.map((l) => (
-                      <LessonRow key={l.id} l={l} />
-                    ))}
-                  </details>
-                )}
-                {v.status === "operational" && (
-                  <form
-                    className="bay-fault"
-                    onSubmit={async (e) => {
-                      const result = await post(
-                        "vehicles/" + id + "/breakdown",
-                        dataOf(e),
-                        "Vehicle marked unavailable",
-                      );
-                      if (result)
-                        requestAnimationFrame(() =>
-                          document
-                            .querySelector(".bay-recovery")
-                            ?.scrollIntoView({ block: "start" }),
-                        );
-                    }}
-                  >
-                    <label>
-                      Breakdown reason
-                      <input
-                        name="reason"
-                        defaultValue="Won’t start"
-                        required
-                        maxLength={500}
-                      />
-                    </label>
-                    <Action danger>
-                      <TriangleAlert size={16} />
-                      Report breakdown
-                    </Action>
-                    <small>
-                      This takes {v.name} out of service now. Review any
-                      proposed moves before confirming.
-                    </small>
-                  </form>
-                )}
-                <h3>Instructor</h3>
-                <InstructorAssignments v={v} />
-                {(v.service || lastService) && <h3>Maintenance</h3>}
-                {v.service && (
-                  <LinkRow
-                    extra={dateNote(v.service, s.today)}
-                    sub={day(v.service, true)}
-                    onClick={() => change("services")}
-                  >
-                    Next service
-                  </LinkRow>
-                )}
-                {lastService && (
-                  <LinkRow
-                    sub={day(lastService, true)}
-                    onClick={() => change("services")}
-                  >
-                    Last service
-                  </LinkRow>
-                )}
-                <details>
-                  <summary>Vehicle information</summary>
-                  <dl className="bay-specs">
-                    {details.map(([k, value]) => (
-                      <div key={k}>
-                        <dt>{k}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {v.notes && <p>{v.notes}</p>}
-                </details>
-                <button type="button" onClick={() => go("fleetRescue")}>
-                  Breakdown rescue <ArrowRight size={15} />
-                </button>
-              </>
-            ) : tab === "papers" ? (
-              <>
-                <form
-                  onSubmit={(e) => {
-                    const d = dataOf(e);
-                    void post(
-                      "admin/vehicles/" + id,
-                      d,
-                      "Vehicle details saved",
-                    );
-                  }}
-                >
-                  {v.status === "retired" || v.active === false ? (
-                    <p>
-                      Vehicle is inactive.{" "}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void post(
-                            "admin/vehicles/" + id,
-                            { status: "available" },
-                            "Vehicle reactivated",
-                          )
-                        }
-                      >
-                        Reactivate vehicle
-                      </button>
-                    </p>
-                  ) : (
-                    <label>
-                      Status
-                      <select
-                        name="status"
-                        defaultValue={
-                          v.status === "operational"
-                            ? "available"
-                            : v.status === "in_garage"
-                              ? "maintenance"
-                              : "broken_down"
-                        }
-                      >
-                        {[
-                          "available",
-                          "maintenance",
-                          ...(broken ? ["broken_down"] : []),
-                        ].map((k) => (
-                          <option value={k} key={k}>
-                            {words(k)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+        </>
+      )}
+      {inspecting && (
+        <dialog
+          className="vr-inspector"
+          aria-label={"Inspect " + v.name}
+          ref={panel}
+          onCancel={(e) => {
+            e.preventDefault();
+            if (allow()) inspect(false);
+          }}
+          onInputCapture={(e) => {
+            const input = e.target as HTMLInputElement;
+            if (input.name && input.form) dirty.current.add(input.form);
+          }}
+          onResetCapture={(e) =>
+            dirty.current.delete(e.target as HTMLFormElement)
+          }
+        >
+          <div className="vr-head">
+            <button
+              type="button"
+              disabled={index <= 0}
+              onClick={() => pick(rows[index - 1].v.id)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={index < 0 || index + 1 >= rows.length}
+              onClick={() => pick(rows[index + 1].v.id)}
+            >
+              Next
+            </button>
+            <button
+              type="button"
+              aria-label="Close inspector"
+              onClick={() => {
+                if (allow()) inspect(false);
+              }}
+            >
+              Close ×
+            </button>
+          </div>
+          {error && !modal && <Warning>{error}</Warning>}
+          {toast && !modal && (
+            <div className="vr-feedback" role="status">
+              {toast}
+            </div>
+          )}
+          <section className="op-panel bay-record">
+            {tab === "overview" && <Studio key={v.type} v={v} />}
+            <div className="bay-identity" key={id}>
+              <div>
+                <h2>{v.name}</h2>
+                <span>
+                  {[v.make, v.model, v.gearbox].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+              <div>
+                <b>{v.plate}</b>
+                <small>{fmtStatus(v)}</small>
+              </div>
+            </div>
+            <Tabs
+              list={[
+                "overview",
+                "papers",
+                "services",
+                "fuel",
+                "usage",
+                "history",
+              ]}
+              set={(t) => {
+                if (t !== tab && allow()) change(t);
+              }}
+              value={tab}
+            />
+            {review && <Recovery key={latest.id} b={latest} />}
+            <div key={id + tab} className="bay-detail">
+              {tab === "overview" ? (
+                <>
+                  {v.status === "operational" && restricted && (
+                    <Warning>
+                      Check the expiry dates under Papers before scheduling.
+                    </Warning>
                   )}
-                  <label>
-                    Registration number
-                    <input
-                      name="registration"
-                      defaultValue={v.plate}
-                      required
-                      maxLength={20}
-                    />
-                  </label>
-                  <div className="op-pair">
-                    <label>
-                      Brand
-                      <input name="make" defaultValue={v.make ?? ""} />
-                    </label>
-                    <label>
-                      Model
-                      <input name="model" defaultValue={v.model ?? ""} />
-                    </label>
+                  {current && (
+                    <>
+                      <h3>In progress</h3>
+                      <LessonRow l={current} />
+                    </>
+                  )}
+                  {allocation && (
+                    <p>
+                      {allocation.driver} is using this vehicle until{" "}
+                      {allocation.end}.
+                    </p>
+                  )}
+                  <div className="bay-heading">
+                    <h3>Upcoming lessons · {upcoming.length}</h3>
+                    <button type="button" onClick={() => go("schedule")}>
+                      Day board <ArrowRight size={15} />
+                    </button>
                   </div>
-                  <label>
-                    Vehicle nickname
-                    <input name="name" defaultValue={v.name} />
-                  </label>
-                  <div className="op-pair">
-                    <label>
-                      Type
-                      <select name="type" defaultValue={v.type}>
-                        <option value="car">Car</option>
-                        <option value="scooter">Scooter</option>
-                        <option value="other">Other</option>
-                      </select>
-                    </label>
-                    <label>
-                      Transmission
-                      <select
-                        name="gearbox"
-                        defaultValue={
-                          ["Manual", "Automatic"].includes(v.gearbox)
-                            ? v.gearbox
-                            : ""
-                        }
-                      >
-                        {!["Manual", "Automatic"].includes(v.gearbox) && (
-                          <option value="">
-                            {v.gearbox || "Not recorded"}
-                          </option>
-                        )}
-                        <option>Manual</option>
-                        <option>Automatic</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div className="op-pair">
-                    <label>
-                      Fuel type
-                      <select name="fuelType" defaultValue={v.fuelType || ""}>
-                        <option value="">Not recorded</option>
-                        <option>Petrol</option>
-                        <option>Diesel</option>
-                        <option>Electric</option>
-                        <option>Hybrid</option>
-                      </select>
-                    </label>
-                    <label>
-                      Colour
-                      <input name="colour" defaultValue={v.colour ?? ""} />
-                    </label>
-                  </div>
-                  <div className="op-pair">
-                    <label>
-                      Model year
-                      <input
-                        name="modelYear"
-                        type="number"
-                        defaultValue={v.modelYear ?? ""}
-                      />
-                    </label>
-                    <label>
-                      Odometer
-                      <input
-                        name="odometer"
-                        type="number"
-                        min="0"
-                        defaultValue={v.odometer ?? ""}
-                      />
-                    </label>
-                  </div>
-                  <label>
-                    Notes
-                    <textarea
-                      name="notes"
-                      defaultValue={v.notes ?? ""}
-                      maxLength={1000}
-                    />
-                  </label>
-                  {dates.map((k) => (
-                    <DateField
-                      key={k}
-                      name={k}
-                      value={v[k]}
-                      title={`${k === "service" ? "Service due" : k.toUpperCase() + " expiry"} · ${words(deadlineStatus(v[k], s.today))}`}
-                      required={false}
-                    />
+                  {upcoming.slice(0, 2).map((l) => (
+                    <LessonRow l={l} key={l.id} />
                   ))}
-                  <Action>Save vehicle</Action>
-                </form>
-                {v.status !== "retired" && v.active !== false && (
-                  <button
-                    type="button"
-                    className="op-danger"
-                    onClick={() => {
-                      const replacement = active.find((x) => x.id !== id);
-                      open("removeVehicle", id, {
-                        onRemoved: () => set(replacement?.id),
+                  {upcoming.length > 2 && (
+                    <details>
+                      <summary>{upcoming.length - 2} more lessons</summary>
+                      {upcoming.slice(2).map((l) => (
+                        <LessonRow l={l} key={l.id} />
+                      ))}
+                    </details>
+                  )}
+                  {!upcoming.length && (
+                    <Empty>No upcoming lessons on this vehicle.</Empty>
+                  )}
+                  {!!earlier.length && (
+                    <details>
+                      <summary>Earlier bookings · {earlier.length}</summary>
+                      {earlier.map((l) => (
+                        <LessonRow key={l.id} l={l} />
+                      ))}
+                    </details>
+                  )}
+                  {v.status === "operational" && (
+                    <form
+                      className="bay-fault"
+                      onSubmit={async (e) => {
+                        const result = await post(
+                          "vehicles/" + id + "/breakdown",
+                          dataOf(e),
+                          "Vehicle marked unavailable",
+                        );
+                        if (result) dirty.current.clear();
+                        if (result)
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector(".bay-recovery")
+                              ?.scrollIntoView({ block: "start" }),
+                          );
+                      }}
+                    >
+                      <label>
+                        Breakdown reason
+                        <input
+                          name="reason"
+                          defaultValue="Won’t start"
+                          required
+                          maxLength={500}
+                        />
+                      </label>
+                      <Action danger>
+                        <TriangleAlert size={16} />
+                        Report breakdown
+                      </Action>
+                      <small>
+                        This takes {v.name} out of service now. Review any
+                        proposed moves before confirming.
+                      </small>
+                    </form>
+                  )}
+                  <h3>Instructor</h3>
+                  <InstructorAssignments v={v} />
+                  {(v.service || lastService) && <h3>Maintenance</h3>}
+                  {v.service && (
+                    <LinkRow
+                      extra={dateNote(v.service, s.today)}
+                      sub={day(v.service, true)}
+                      onClick={() => {
+                        if (allow()) change("services");
+                      }}
+                    >
+                      Next service
+                    </LinkRow>
+                  )}
+                  {lastService && (
+                    <LinkRow
+                      sub={day(lastService, true)}
+                      onClick={() => {
+                        if (allow()) change("services");
+                      }}
+                    >
+                      Last service
+                    </LinkRow>
+                  )}
+                  <details>
+                    <summary>Vehicle information</summary>
+                    <dl className="bay-specs">
+                      {details.map(([k, value]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {v.notes && <p>{v.notes}</p>}
+                  </details>
+                  <button type="button" onClick={() => go("fleetRescue")}>
+                    Breakdown rescue <ArrowRight size={15} />
+                  </button>
+                </>
+              ) : tab === "papers" ? (
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      const d = dataOf(e);
+                      const form = e.currentTarget;
+                      void post(
+                        "admin/vehicles/" + id,
+                        d,
+                        "Vehicle details saved",
+                      ).then((ok) => {
+                        if (ok) dirty.current.delete(form);
                       });
                     }}
                   >
-                    Remove Vehicle
-                  </button>
-                )}
-              </>
-            ) : tab === "history" ? (
-              <>
-                {!latest && <Empty>No breakdowns.</Empty>}
-                {(s.vehicleHistory ?? [])
-                  .filter((h: Row) => h.vehicleId === id)
-                  .slice()
-                  .reverse()
-                  .map((h: Row) => (
-                    <LinkRow
-                      key={`history-${h.id}`}
-                      sub={`${day(h.date, true)} · ${h.time}`}
-                      extra={words(h.action)}
-                    >
-                      {h.detail}
-                    </LinkRow>
-                  ))}
-                {selected("breakdowns").map((r) => (
-                  <LinkRow
-                    key={r.id}
-                    sub={
-                      r.reportedAt ? dateTime(r.reportedAt) : day(r.date, true)
-                    }
-                    extra={r.items.length + " affected"}
-                  >
-                    {r.reason}
-                  </LinkRow>
-                ))}
-              </>
-            ) : (
-              <>
-                <form
-                  key={tab}
-                  onSubmit={async (e) => {
-                    const form = e.currentTarget,
-                      d = dataOf(e);
-                    if ("cost" in d) d.cost = +d.cost;
-                    if ("litres" in d) d.litres = +d.litres;
-                    if (await post(tab, { ...d, vehicleId: id }, "Entry saved"))
-                      form.reset();
-                  }}
-                >
-                  <DateField value={s.today} />
-                  {tab === "services" ? (
-                    <>
+                    {v.status === "retired" || v.active === false ? (
+                      <p>
+                        Vehicle is inactive.{" "}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void post(
+                              "admin/vehicles/" + id,
+                              { status: "available" },
+                              "Vehicle reactivated",
+                            )
+                          }
+                        >
+                          Reactivate vehicle
+                        </button>
+                      </p>
+                    ) : (
                       <label>
-                        Work completed
-                        <input name="note" required />
+                        Status
+                        <select
+                          name="status"
+                          defaultValue={
+                            v.status === "operational"
+                              ? "available"
+                              : v.status === "in_garage"
+                                ? "maintenance"
+                                : "broken_down"
+                          }
+                        >
+                          {[
+                            "available",
+                            "maintenance",
+                            ...(broken ? ["broken_down"] : []),
+                          ].map((k) => (
+                            <option value={k} key={k}>
+                              {words(k)}
+                            </option>
+                          ))}
+                        </select>
                       </label>
-                      <DateField
-                        name="service"
-                        title="Next service"
-                        required={false}
-                      />
-                    </>
-                  ) : tab === "fuel" ? (
+                    )}
                     <label>
-                      Litres
+                      Registration number
                       <input
-                        name="litres"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
+                        name="registration"
+                        defaultValue={v.plate}
                         required
+                        maxLength={20}
                       />
                     </label>
-                  ) : (
-                    <>
-                      <Times usage />
+                    <div className="op-pair">
                       <label>
-                        Driver
-                        <input required name="driver" />
+                        Brand
+                        <input name="make" defaultValue={v.make ?? ""} />
                       </label>
-                    </>
+                      <label>
+                        Model
+                        <input name="model" defaultValue={v.model ?? ""} />
+                      </label>
+                    </div>
+                    <label>
+                      Vehicle nickname
+                      <input name="name" defaultValue={v.name} />
+                    </label>
+                    <div className="op-pair">
+                      <label>
+                        Type
+                        <select name="type" defaultValue={v.type}>
+                          <option value="car">Car</option>
+                          <option value="scooter">Scooter</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </label>
+                      <label>
+                        Transmission
+                        <select
+                          name="gearbox"
+                          defaultValue={
+                            ["Manual", "Automatic"].includes(v.gearbox)
+                              ? v.gearbox
+                              : ""
+                          }
+                        >
+                          {!["Manual", "Automatic"].includes(v.gearbox) && (
+                            <option value="">
+                              {v.gearbox || "Not recorded"}
+                            </option>
+                          )}
+                          <option>Manual</option>
+                          <option>Automatic</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="op-pair">
+                      <label>
+                        Fuel type
+                        <select name="fuelType" defaultValue={v.fuelType || ""}>
+                          <option value="">Not recorded</option>
+                          <option>Petrol</option>
+                          <option>Diesel</option>
+                          <option>Electric</option>
+                          <option>Hybrid</option>
+                        </select>
+                      </label>
+                      <label>
+                        Colour
+                        <input name="colour" defaultValue={v.colour ?? ""} />
+                      </label>
+                    </div>
+                    <div className="op-pair">
+                      <label>
+                        Model year
+                        <input
+                          name="modelYear"
+                          type="number"
+                          defaultValue={v.modelYear ?? ""}
+                        />
+                      </label>
+                      <label>
+                        Odometer
+                        <input
+                          name="odometer"
+                          type="number"
+                          min="0"
+                          defaultValue={v.odometer ?? ""}
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Notes
+                      <textarea
+                        name="notes"
+                        defaultValue={v.notes ?? ""}
+                        maxLength={1000}
+                      />
+                    </label>
+                    {dates.map((k) => (
+                      <DateField
+                        key={k}
+                        name={k}
+                        value={v[k]}
+                        title={`${k === "service" ? "Service due" : k.toUpperCase() + " expiry"} · ${words(deadlineStatus(v[k], s.today))}`}
+                        required={false}
+                      />
+                    ))}
+                    <Action>Save vehicle</Action>
+                  </form>
+                  {v.status !== "retired" && v.active !== false && (
+                    <button
+                      type="button"
+                      className="op-danger"
+                      onClick={() => {
+                        const replacement = active.find((x) => x.id !== id);
+                        open("removeVehicle", id, {
+                          onRemoved: () => {
+                            inspect(false);
+                            set(replacement?.id);
+                          },
+                        });
+                      }}
+                    >
+                      Remove Vehicle
+                    </button>
                   )}
-                  {tab !== "usage" && <Cost />}
-                  <Action>Save entry</Action>
-                </form>
-                {!selected(tab).length && (
-                  <Empty>No entries recorded yet.</Empty>
-                )}
-                {selected(tab).map((r) => (
-                  <LinkRow
-                    key={r.id}
-                    sub={day(r.date, true)}
-                    extra={r.driver ? r.time + " – " + r.end : rupee(r.cost)}
+                </>
+              ) : tab === "history" ? (
+                <>
+                  {!latest && <Empty>No breakdowns.</Empty>}
+                  {(s.vehicleHistory ?? [])
+                    .filter((h: Row) => h.vehicleId === id)
+                    .slice()
+                    .reverse()
+                    .map((h: Row) => (
+                      <LinkRow
+                        key={`history-${h.id}`}
+                        sub={`${day(h.date, true)} · ${h.time}`}
+                        extra={words(h.action)}
+                      >
+                        {h.detail}
+                      </LinkRow>
+                    ))}
+                  {selected("breakdowns").map((r) => (
+                    <LinkRow
+                      key={r.id}
+                      sub={
+                        r.reportedAt
+                          ? dateTime(r.reportedAt)
+                          : day(r.date, true)
+                      }
+                      extra={r.items.length + " affected"}
+                    >
+                      {r.reason}
+                    </LinkRow>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <form
+                    key={tab}
+                    onSubmit={async (e) => {
+                      const form = e.currentTarget,
+                        d = dataOf(e);
+                      if ("cost" in d) d.cost = +d.cost;
+                      if ("litres" in d) d.litres = +d.litres;
+                      if (
+                        await post(tab, { ...d, vehicleId: id }, "Entry saved")
+                      )
+                        form.reset();
+                    }}
                   >
-                    {r.note || r.driver || r.litres + " L"}
-                  </LinkRow>
-                ))}
-              </>
-            )}
-          </div>
-        </section>
-      </div>
+                    <DateField value={s.today} />
+                    {tab === "services" ? (
+                      <>
+                        <label>
+                          Work completed
+                          <input name="note" required />
+                        </label>
+                        <DateField
+                          name="service"
+                          title="Next service"
+                          required={false}
+                        />
+                      </>
+                    ) : tab === "fuel" ? (
+                      <label>
+                        Litres
+                        <input
+                          name="litres"
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          required
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <Times usage />
+                        <label>
+                          Driver
+                          <input required name="driver" />
+                        </label>
+                      </>
+                    )}
+                    {tab !== "usage" && <Cost />}
+                    <Action>Save entry</Action>
+                  </form>
+                  {!selected(tab).length && (
+                    <Empty>No entries recorded yet.</Empty>
+                  )}
+                  {selected(tab).map((r) => (
+                    <LinkRow
+                      key={r.id}
+                      sub={day(r.date, true)}
+                      extra={r.driver ? r.time + " – " + r.end : rupee(r.cost)}
+                    >
+                      {r.note || r.driver || r.litres + " L"}
+                    </LinkRow>
+                  ))}
+                </>
+              )}
+            </div>
+          </section>
+        </dialog>
+      )}
     </div>
   );
 }
@@ -1649,6 +1574,7 @@ export function RemoveVehicleDialog() {
 }
 export function Fines() {
   const { s, post } = useDesk();
+  const [fineVehicle, chooseVehicle] = useState<number>();
   const [onlyOpen, setOpen] = useState(false);
   const [result, setResult] = useState<Row>();
   const fines: Row[] = [...s.fines].reverse();
@@ -1669,6 +1595,7 @@ export function Fines() {
               "Fine recorded",
             );
             if (saved) {
+              chooseVehicle(undefined);
               setResult(saved);
               form.reset();
             }
@@ -1681,17 +1608,12 @@ export function Fines() {
               the recorded time.
             </p>
           </div>
-          <label>
-            Vehicle
-            <select name="vehicleId" required defaultValue="">
-              <option value="">Select vehicle</option>
-              {s.vehicles.map((v: Row) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} · {v.plate}
-                </option>
-              ))}
-            </select>
-          </label>
+          <VehiclePicker
+            rows={s.vehicles}
+            value={fineVehicle ?? ""}
+            onChange={chooseVehicle}
+            name="vehicleId"
+          />
           <div className="op-pair">
             <DateField value={s.today} />
             <label>
@@ -1700,7 +1622,7 @@ export function Fines() {
             </label>
           </div>
           <Cost />
-          <Action>Trace fine</Action>
+          <Action disabled={!fineVehicle}>Trace fine</Action>
           {result?.driver && (
             <p className="bay-result" role="status">
               {result.driver === "Unresolved"

@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { store } from "./store";
 import { courses, hash, add, type User, type RegistrationRequest } from "./data";
-import { report, view, office, staff, reminders } from "./views";
+import { report, view, office, staff, reminders, fleetManager } from "./views";
 import { calendarDaysBetween, clock, deadlineStatus, pay, utc } from "../../packages/shared/rules";
 import { mutate, availability, requireThat, id } from "./actions";
 import { handleInstructorGet, handleInstructorPost } from "./instructor";
@@ -404,10 +404,18 @@ export async function createApp(path?: string, now = Date.now) {
         : undefined;
       requireThat(account, "Please sign in", 401);
       requireThat(account.accountStatus !== "suspended", "This account is suspended", 403);
-      requireThat(["admin", "owner"].includes(account.role), "Admin or owner access required", 403);
+
       const s = school.read();
       const c = clock(msNow);
       const route = req.url.split("?")[0].slice("/api/admin".length);
+      const fleetRoute = /^\/(vehicles|vehicle-assignments|fleet|incidents|fines|instructor\/incidents)(\/|$)/.test(route);
+      requireThat(fleetRoute ? fleetManager(account) : staff(account),
+        fleetRoute ? "Admin or officer access required" : "Admin or owner access required", 403);
+      function assignmentInstructor(id:number){
+        const instructor=s.instructors.find(i=>i.id===id);
+        if(!instructor || account?.role!=="officer")return instructor;
+        return {id:instructor.id,name:instructor.name};
+      }
       const vehicleAssignments = route.match(/^\/vehicles\/(\d+)\/assignments$/);
       const vehicleHistory = route.match(/^\/vehicles\/(\d+)\/history$/);
       const instructorIncidentStatus = route.match(/^\/instructor\/incidents\/(\d+)\/status$/);
@@ -419,7 +427,7 @@ export async function createApp(path?: string, now = Date.now) {
       if (req.method === "GET" && vehicleAssignments) {
         const vehicleId = Number(vehicleAssignments[1]);
         requireThat(s.vehicles.some((v) => v.id === vehicleId), "Vehicle not found", 404);
-        return s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) }));
+        return s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: assignmentInstructor(a.instructorId) }));
       }
       if (req.method === "GET" && vehicleHistory) {
         const vehicleId = Number(vehicleHistory[1]);
@@ -427,13 +435,13 @@ export async function createApp(path?: string, now = Date.now) {
         return s.vehicleHistory.filter((h) => h.vehicleId === vehicleId).slice().reverse();
       }
       if (req.method === "GET" && route === "/vehicles")
-        return s.vehicles.map((v) => ({ ...v, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === v.id && !a.endDate).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })) }));
+        return s.vehicles.map((v) => ({ ...v, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === v.id && !a.endDate).map((a) => ({ ...a, instructor: assignmentInstructor(a.instructorId) })) }));
       const detailedVehicle = route.match(/^\/vehicles\/(\d+)$/);
       if (req.method === "GET" && detailedVehicle) {
         const vehicleId = Number(detailedVehicle[1]);
         const vehicle = s.vehicles.find((v) => v.id === vehicleId);
         requireThat(vehicle, "Vehicle not found", 404);
-        return { ...vehicle, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId && !a.endDate).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })), assignments: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: s.instructors.find((i) => i.id === a.instructorId) })), history: s.vehicleHistory.filter((h) => h.vehicleId === vehicleId).slice().reverse(), lessons: s.lessons.filter((l) => l.vehicleId === vehicleId), services: s.services.filter((x) => x.vehicleId === vehicleId), breakdowns: s.breakdowns.filter((x) => x.vehicleId === vehicleId) };
+        return { ...vehicle, assignedInstructors: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId && !a.endDate).map((a) => ({ ...a, instructor: assignmentInstructor(a.instructorId) })), assignments: s.vehicleAssignments.filter((a) => a.vehicleId === vehicleId).map((a) => ({ ...a, instructor: assignmentInstructor(a.instructorId) })), history: s.vehicleHistory.filter((h) => h.vehicleId === vehicleId).slice().reverse(), lessons: s.lessons.filter((l) => l.vehicleId === vehicleId), services: s.services.filter((x) => x.vehicleId === vehicleId), breakdowns: s.breakdowns.filter((x) => x.vehicleId === vehicleId) };
       }
       const query = z.object({
         period: z.enum(["today", "week", "month"]).optional(),
@@ -697,7 +705,7 @@ export async function createApp(path?: string, now = Date.now) {
       }
       if (route === "/dashboard/fleet-costs") return {
         from, to,
-        vehicles: s.vehicles.map((v) => ({ vehicle_id: v.id, name: v.name, registration: v.plate, fuel: amount(s.fuel.filter((x) => x.vehicleId === v.id && within(x)).map((x) => x.cost)), maintenance: amount(s.services.filter((x) => x.vehicleId === v.id && within(x)).map((x) => x.cost)) })),
+        vehicles: s.vehicles.map((v) => ({ ...(account.role === "admin" ? {vehicle_id:v.id, registration:v.plate} : {}), name: v.name, breakdowns:s.breakdowns.filter(b=>b.vehicleId===v.id && within(b)).length, fuel: amount(s.fuel.filter((x) => x.vehicleId === v.id && within(x)).map((x) => x.cost)), maintenance: amount(s.services.filter((x) => x.vehicleId === v.id && within(x)).map((x) => x.cost)) })),
       };
       if (route === "/dashboard/conversion") return {
         from, to, enquiries: periodEnquiries.length, enrollments: periodEnrollments.length,
@@ -836,7 +844,7 @@ export async function createApp(path?: string, now = Date.now) {
           });
         }
         if (route === "/vehicles") {
-          requireThat(staff(actor), "Office access required", 403);
+          requireThat(fleetManager(actor), "Office access required", 403);
           const iso = z.iso.date();
           const p = z
             .object({

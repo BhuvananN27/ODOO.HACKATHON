@@ -100,6 +100,7 @@ export const Desk = createContext<{
   modal: Row | null;
   go: (route: string) => void;
   error: string;
+  toast: string;
   notify: (text: string) => void;
   theme: "dark" | "light";
   setTheme: (next: "dark" | "light") => void;

@@ -91,7 +91,7 @@ function Book({ date }: { date?: string }) {
         })
       }
     >
-      <CalendarPlus size={17} /> Book a ride
+      <CalendarPlus size={17} /> Book a lesson
     </Action>
   ) : null;
 }
@@ -982,11 +982,7 @@ export function UserPortal({ view }: { view: string }) {
         <>
           <header className="j-hero-head">
             <div>
-              <h1>
-                {greetingOf(s.now)},
-                <br />
-                {firstName}
-              </h1>
+              <h1>{own?greetingOf(s.now)+", "+firstName:firstName+"’s progress"}</h1>
               <button
                 type="button"
                 className="j-link j-identity"
@@ -996,19 +992,6 @@ export function UserPortal({ view }: { view: string }) {
                 <span>{course?.name}</span>
                 <ChevronRight size={15} />
               </button>
-            </div>
-            <div className="j-hero-right">
-              {own ? (
-                next && <Book />
-              ) : (
-                <button
-                  type="button"
-                  className="j-link"
-                  onClick={() => go("schedule")}
-                >
-                  View rides <ArrowRight size={16} />
-                </button>
-              )}
             </div>
           </header>
 
@@ -1029,7 +1012,7 @@ export function UserPortal({ view }: { view: string }) {
               >
                 <span className="j-cta-copy">
                   <strong>
-                    {own ? "Book a ride" : "View rides & progress"}
+                    {own ? "Book a lesson" : "View lessons & progress"}
                   </strong>
                   <small>
                     {own
@@ -1268,7 +1251,7 @@ export function UserPortal({ view }: { view: string }) {
                   open("book", undefined, { date: s.today });
                 }}
               >
-                <span>Book a ride</span>
+                <span>Book a lesson</span>
                 <CalendarPlus size={17} />
               </button>
             )}

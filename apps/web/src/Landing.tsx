@@ -1,3 +1,4 @@
+import {LotEntry} from "./LotEntry"
 import {Component,lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {ArrowDown,ArrowRight,ArrowLeft,ArrowUpRight,Sun,Sunrise,Sunset,Moon,Check,Menu,X,ChevronDown} from 'lucide-react'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
@@ -293,6 +294,8 @@ export default function Landing(){
 
  const quality=useTour(s=>s.quality)
  const [menu,setMenu]=useState(false),[trial,setTrial]=useState(false)
+ const lot=useRef<HTMLDivElement>(null)
+ const [paused,pause]=useState(false)
  const [live,setLive]=useState(false),[ready,setReady]=useState(false)
  const stage=useTour(s=>s.stage),gear=useTour(s=>s.gear)
  const el=useRef<HTMLDivElement>(null),copy=useRef<HTMLDivElement>(null)
@@ -344,8 +347,9 @@ export default function Landing(){
  <div className={'screen s'+stage}>
  <div className="still" style={{backgroundImage:'url(/'+(stage===0?'hero':stage===1?(gear===0?'scooter':'car'):stage===2?'road':'school')+'.webp)'}}/>
  {canvasEnabled&&stage===0&&(!ready||!live)&&<PrintedFrames/>}
- {live&&<div className={'world '+(ready?'loaded':'')} aria-hidden><SafeScene onError={failed}><Suspense fallback={null}><World onReady={()=>setReady(true)} onFail={failed}/></Suspense></SafeScene></div>}
+ {live&&<div className={'world '+(ready?'loaded':'')} aria-hidden><SafeScene onError={failed}><Suspense fallback={null}><World lot={lot} paused={paused} onReady={()=>setReady(true)} onFail={failed}/></Suspense></SafeScene></div>}
  <div className="shade"/>
+ <LotEntry lot={lot} pause={pause} live={live} final={stage===4&&!menu} />
  <header><button className="wordmark" onClick={()=>go(0)}><img src="/mark.svg" alt=""/>FirstGear</button>
  <nav className={menu?'open':''}>{['Courses','Training','Licence','Enquire'].map((n,i)=><button key={n} aria-current={stage===i+1?'step':undefined} onClick={()=>go(i+1)}>{n}</button>)}</nav>
  <a className="signin" href={session?"#/app":"#/login"}>{session?(session.approved===false?"Status":"Open app"):"Sign in"} <ArrowUpRight size={18}/></a>

@@ -1,3 +1,4 @@
+import { VehiclePicker } from "./VehicleControl";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   utc,
@@ -469,6 +470,22 @@ export function Schedule() {
         : (previous?.tab ?? "instructors"),
   );
   const [query, search] = useState(fromGarage?.name ?? "");
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.closest("input,textarea,select,[contenteditable]") ||
+          document.querySelector("dialog[open]"))
+      )
+        return;
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>(".pl-search input")?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const [period, setPeriod] = useState<number>(
     fromGarage
       ? Number((fromGarage.time || "") >= "13:00")
@@ -495,7 +512,9 @@ export function Schedule() {
   const needle = query.trim().toLowerCase();
   const matches = (str: string) => str.toLowerCase().includes(needle);
   const exactVehicle = s.vehicles.find(
-    (v: Vehicle) => v.name.toLowerCase() === needle,
+    (v: Vehicle) =>
+      v.name.toLowerCase() === needle ||
+      v.plate.toLowerCase().replace(/\s/g, "") === needle.replace(/\s/g, ""),
   );
   const visible = daily.filter((l) =>
     exactVehicle
@@ -505,6 +524,7 @@ export function Schedule() {
             find(s.learners, l.learnerId)?.name,
             find(s.instructors, l.instructorId)?.name,
             find(s.vehicles, l.vehicleId)?.name,
+            find(s.vehicles, l.vehicleId)?.plate,
             l.time,
             l.kind,
             labelStatus(l),
@@ -618,7 +638,8 @@ export function Schedule() {
             type="search"
             aria-label="Filter day board"
             value={query}
-            placeholder="Search names, vehicles, times"
+            placeholder="Search names, vehicles, times  /"
+            aria-keyshortcuts="/"
             onChange={(e) => search(e.target.value)}
           />
         </label>
@@ -1060,40 +1081,56 @@ export function Booking() {
                         )}
                         {office ? (
                           <div className="op-pair">
-                            {["instructors", "vehicles"].map((key, j) => {
-                              const field = j ? "vehicleId" : "instructorId";
-                              return (
-                                <label key={key}>
-                                  {j ? "Vehicle" : "Instructor"}
-                                  <select
-                                    value={choice(field)}
-                                    onChange={(e) =>
-                                      edit({
-                                        ...manual,
-                                        [field]: +e.target.value,
-                                      })
-                                    }
-                                  >
-                                    {s[key]
-                                      .filter(
-                                        (r: Row) =>
-                                          choice(field) === r.id ||
-                                          eligible(field, r.id),
-                                      )
-                                      .map((r: Row) => (
-                                        <option key={r.id} value={r.id}>
-                                          {r.name}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                              );
-                            })}
+                            <label>
+                              Instructor
+                              <select
+                                value={instructorId}
+                                onChange={(e) => {
+                                  const instructorId = Number(e.target.value);
+                                  const available = options.filter(
+                                    (o) => o.instructorId === instructorId,
+                                  );
+                                  edit({
+                                    instructorId,
+                                    vehicleId:
+                                      available.find(
+                                        (o) => o.vehicleId === vehicleId,
+                                      )?.vehicleId ?? available[0]?.vehicleId,
+                                  });
+                                }}
+                              >
+                                {s.instructors
+                                  .filter((r: Row) =>
+                                    eligible("instructorId", r.id),
+                                  )
+                                  .map((r: Row) => (
+                                    <option key={r.id} value={r.id}>
+                                      {r.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                            <VehiclePicker
+                              slot
+                              value={vehicleId}
+                              rows={s.vehicles.filter((r: Row) =>
+                                options.some(
+                                  (o) =>
+                                    o.vehicleId === r.id &&
+                                    o.instructorId === instructorId,
+                                ),
+                              )}
+                              onChange={(vehicleId) =>
+                                edit({ ...manual, vehicleId })
+                              }
+                            />
                           </div>
                         ) : (
                           <p>
                             {find(s.instructors, instructorId)?.name} ·{" "}
-                            {find(s.vehicles, vehicleId)?.name}
+                            {find(s.vehicles, vehicleId)?.name ??
+                              slot.vehicleName ??
+                              "Training vehicle"}
                           </p>
                         )}
                         <Action

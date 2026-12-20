@@ -2,12 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  CalendarRange,
   Car,
-  ChartNoAxesCombined,
   ChevronRight,
   Clock3,
-  Home,
   Navigation,
   Plus,
   RefreshCw,
@@ -15,7 +12,6 @@ import {
   Star,
   TrendingUp,
   Users,
-  Wallet,
 } from "lucide-react";
 import {
   useDesk,
@@ -37,16 +33,6 @@ import { LiveRouteMap } from "./LiveRouteMap";
 
 const pct = (n: number, d: number) =>
   d ? `${Math.round((100 * n) / d)}%` : "—";
-
-function initialsOf(name: string) {
-  const parts = String(name || "FG")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? ""))
-    .toUpperCase()
-    .slice(0, 2);
-}
 
 function greetingOf(nowHHMM: string) {
   const h = Number(String(nowHHMM || "09:00").slice(0, 2));
@@ -117,7 +103,7 @@ export function OwnerOverview() {
   const { s, me, go, open } = useDesk();
   const [range, setRange] = useState("month");
   const [heroMode, setHeroMode] = useState<"pulse" | "map">("pulse");
-  const [quickOpen, setQuickOpen] = useState(false);
+
   const [custom, setCustom] = useState({
     from: s.today.slice(0, 8) + "01",
     to: s.today,
@@ -158,12 +144,7 @@ export function OwnerOverview() {
         vehicles: fleet.vehicles.map((v: Row) => ({
           name: v.name,
           cost: v.fuel + v.maintenance,
-          breakdowns: s.breakdowns.filter(
-            (b: Row) =>
-              b.vehicleId === v.vehicle_id &&
-              b.date >= dashboard.from &&
-              b.date <= dashboard.to,
-          ).length,
+          breakdowns: v.breakdowns,
         })),
       };
     },
@@ -178,16 +159,15 @@ export function OwnerOverview() {
   const periodInvoices = s.invoices.filter(inPeriod);
   const paymentStatuses = {
     paid: periodInvoices.filter((i: Row) => i.paid >= i.total).length,
-    partial: periodInvoices.filter(
-      (i: Row) => i.paid > 0 && i.paid < i.total,
-    ).length,
+    partial: periodInvoices.filter((i: Row) => i.paid > 0 && i.paid < i.total)
+      .length,
     unpaid: periodInvoices.filter((i: Row) => i.paid <= 0).length,
   };
   const fleetCost =
     current?.vehicles.reduce((sum: number, v: Row) => sum + v.cost, 0) ?? 0;
-  const operationalCount = s.vehicles.filter(
-    (v: Row) => v.status === "operational",
-  ).length;
+  const operationalCount =
+    s.fleetSummary?.operational ??
+    s.vehicles.filter((v: Row) => v.status === "operational").length;
   const alerts = s.vehicles
     .flatMap((vehicle: Row) =>
       ["insurance", "puc", "service"].flatMap((key) => {
@@ -213,15 +193,17 @@ export function OwnerOverview() {
   const firstName = String(me?.name || (isOwner ? "Owner" : "Admin")).split(
     /\s+/,
   )[0];
-  const initials = initialsOf(me?.name || (isOwner ? "Owner" : "Admin"));
+
   const primaryRoute = isOwner ? "reports" : "billing";
   const primaryCtaLabel = isOwner ? "Reports" : "Billing";
-  const primaryBannerTitle = isOwner
-    ? "Open business reports"
-    : "Open billing & ledger";
-  const primaryBannerSub = isOwner
-    ? "Revenue breakdown, RTO pass rate & shareable links"
-    : "Invoices, pending dues, payments & fee status";
+  const upcoming = s.lessons
+    .filter(
+      (l: Row) =>
+        l.status === "scheduled" && l.date === s.today && l.time >= s.now,
+    )
+    .sort((a: Row, b: Row) => a.time.localeCompare(b.time));
+  const next = upcoming[0];
+  const repairs = s.breakdowns.filter((b: Row) => !b.applied).length;
   const maxTrend = current?.trend?.length
     ? Math.max(...current.trend.map((x: Row) => x.amount))
     : 0;
@@ -232,27 +214,34 @@ export function OwnerOverview() {
 
   return (
     <div className="fg-t-stack">
-      <header className="fg-t-hero">
-        <div>
-          <h1>
-            {greetingOf(s.now)},
-            <br />
-            {firstName}
-          </h1>
-          <p className="fg-t-sub">
-            {day(s.today, true)} · {isOwner ? "Owner desk" : "Admin desk"} ·{" "}
-            {operationalCount}/{s.vehicles.length} vehicles ready
-          </p>
-        </div>
-        <button
-          type="button"
-          className="fg-t-avatar-btn"
-          aria-label="Account & appearance"
-          onClick={() => open("account")}
-        >
-          <span className="fg-t-avatar">{initials}</span>
-        </button>
-      </header>
+      <div className="desk-brief">
+        <p>
+          {greetingOf(s.now)}, {firstName}.{" "}
+          {isOwner
+            ? "Review collections and school performance."
+            : upcoming.length
+              ? upcoming.length +
+                (upcoming.length === 1 ? " lesson" : " lessons") +
+                " left to start today."
+              : "No more lessons starting today."}
+        </p>
+        {isOwner ? (
+          <button onClick={() => go("reports")}>
+            Business reports <ArrowRight size={16} />
+          </button>
+        ) : (
+          <>
+            {!!repairs && (
+              <button className="op-danger" onClick={() => go("fleetRescue")}>
+                {repairs} awaiting recovery
+              </button>
+            )}
+            <button className="op-hot" onClick={() => open("book")}>
+              Book lesson <Plus size={16} />
+            </button>
+          </>
+        )}
+      </div>
 
       {error && (
         <p role="alert" className="op-warning">
@@ -265,7 +254,13 @@ export function OwnerOverview() {
         <div style={{ display: "grid", gap: 14 }}>
           <div>
             <div className="fg-t-section-label">
-              <span>{heroMode === "map" ? "Campus hub" : "School pulse"}</span>
+              <span>
+                {heroMode === "map"
+                  ? "Campus"
+                  : isOwner
+                    ? "Collections"
+                    : "Day board"}
+              </span>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <button
                   type="button"
@@ -276,24 +271,59 @@ export function OwnerOverview() {
                   }
                 >
                   <Navigation size={11} />
-                  {heroMode === "map" ? "Pulse card" : "Live map"}
+                  {heroMode === "map" ? "Summary" : "Live map"}
                 </button>
-                <small>{range === "day" ? "Today" : range}</small>
+                <small>{!isOwner || range === "day" ? "Today" : range}</small>
               </div>
             </div>
 
             {heroMode === "map" ? (
               <LiveRouteMap
-                kicker="FirstGear Fleet Hub"
+                kicker="FirstGear Academy"
                 title="Kothrud Academy, Pune"
-                subtitle={`${operationalCount} of ${s.vehicles.length} vehicles operational · ${alerts.length} alert(s)`}
+                subtitle={
+                  operationalCount +
+                  " of " +
+                  (s.fleetSummary?.total ?? s.vehicles.length) +
+                  " vehicles operational"
+                }
                 destinationAddress="Kothrud, Pune"
                 destinationLabel="FirstGear Academy"
                 originLabel="Your location"
                 metaText={`${s.instructors.length} instructors · ${s.learners.length} learners`}
-                ctaLabel="Fleet"
-                onCta={() => go("fleet")}
+                ctaLabel={isOwner ? "Reports" : "Fleet"}
+                onCta={() => go(isOwner ? "reports" : "fleet")}
                 ariaLabel="FirstGear campus hub map"
+              />
+            ) : !isOwner ? (
+              <OwnerPulseCard
+                kicker={
+                  next ? "Next start · " + next.time + " IST" : "Day board"
+                }
+                title={
+                  next
+                    ? (find(s.learners, next.learnerId)?.name ?? "Lesson")
+                    : "Schedule clear"
+                }
+                subtitle={
+                  next
+                    ? [
+                        find(s.instructors, next.instructorId)?.name,
+                        find(s.vehicles, next.vehicleId)?.name,
+                        next.pickup ? "Pick-up" : "At school",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Check the schedule for future lessons."
+                }
+                meta={
+                  upcoming.length +
+                  " upcoming · " +
+                  repairs +
+                  " awaiting recovery"
+                }
+                ctaLabel={next ? "View lesson" : "Schedule"}
+                onCta={() => (next ? open("lesson", next.id) : go("schedule"))}
               />
             ) : (
               <OwnerPulseCard
@@ -321,27 +351,22 @@ export function OwnerOverview() {
             )}
           </div>
 
-          {/* Primary Amber Action Banner */}
-          <button
-            type="button"
-            className="fg-t-cta"
-            onClick={() => go(primaryRoute)}
-          >
-            <span className="fg-t-cta-copy">
-              <strong>{primaryBannerTitle}</strong>
-              <small>{primaryBannerSub}</small>
-            </span>
-            <span className="fg-t-cta-circle">
-              <ArrowRight size={20} />
-            </span>
-          </button>
-
+          {!isOwner && (
+            <button className="desk-income" onClick={() => go(primaryRoute)}>
+              <span>
+                Collected ·{" "}
+                {current ? day(current.from) + " – " + day(current.to) : "…"}
+              </span>
+              <strong>{current ? rupee(current.income) : "—"}</strong>
+              <ArrowRight size={18} />
+            </button>
+          )}
           {/* 2-Column Split KPI Cards */}
           <div className="fg-t-kpis">
             <button
               type="button"
               className="fg-t-kpi"
-              onClick={() => go("enquiries")}
+              onClick={() => go(isOwner ? "learners" : "enquiries")}
             >
               <strong>{current ? current.enrollments : "—"}</strong>
               <span>New enrollments</span>
@@ -356,7 +381,7 @@ export function OwnerOverview() {
               type="button"
               className="fg-t-kpi"
               data-dark="true"
-              onClick={() => go("billing")}
+              onClick={() => go(primaryRoute)}
             >
               <strong>
                 <Star
@@ -427,7 +452,7 @@ export function OwnerOverview() {
             <button
               type="button"
               className="fg-t-kpi"
-              onClick={() => go("licences")}
+              onClick={() => go(isOwner ? "reports" : "licences")}
             >
               <strong>
                 {current ? pct(current.passed, current.firstAttempts) : "—"}
@@ -443,12 +468,16 @@ export function OwnerOverview() {
             <button
               type="button"
               className="fg-t-kpi"
-              onClick={() => go("fleet")}
+              onClick={() => go(isOwner ? "reports" : "fleet")}
             >
               <strong>{current ? rupee(fleetCost) : "—"}</strong>
               <span>Fleet running cost</span>
               <small>
-                {alerts.length ? `${alerts.length} deadline alert(s)` : "All compliant"}
+                {isOwner
+                  ? operationalCount + " operational"
+                  : alerts.length
+                    ? alerts.length + " deadlines to check"
+                    : "No deadlines due"}
               </small>
             </button>
           </div>
@@ -467,9 +496,9 @@ export function OwnerOverview() {
               <button
                 type="button"
                 className="fg-t-see-all"
-                onClick={() => go("billing")}
+                onClick={() => go(primaryRoute)}
               >
-                Billing
+                {primaryCtaLabel}
               </button>
             </div>
 
@@ -565,9 +594,9 @@ export function OwnerOverview() {
                 <button
                   type="button"
                   className="fg-t-see-all"
-                  onClick={() => go("billing")}
+                  onClick={() => go(primaryRoute)}
                 >
-                  Open billing
+                  Open {primaryCtaLabel}
                 </button>
               </div>
               {s.payments.some(inPeriod) ? (
@@ -597,15 +626,16 @@ export function OwnerOverview() {
                 <button
                   type="button"
                   className="fg-t-see-all"
-                  onClick={() => go("billing")}
+                  onClick={() => go(primaryRoute)}
                 >
-                  Review invoices
+                  {isOwner ? "View reports" : "Review invoices"}
                 </button>
               </div>
               {dueInvoices.length ? (
                 dueInvoices.slice(0, 5).map((i: Row) => (
                   <LinkRow
                     key={i.id}
+                    onClick={() => open("bill", i.id)}
                     sub={`Invoice #${i.id} · ${day(i.date, true)}`}
                     extra={rupee(i.total - i.paid)}
                   >
@@ -617,40 +647,42 @@ export function OwnerOverview() {
               )}
             </section>
 
-            <section className="fg-t-panel">
-              <div className="fg-bento-card-top">
-                <h3>Fleet deadlines</h3>
-                <button
-                  type="button"
-                  className="fg-t-see-all"
-                  onClick={() => go("fleetAlerts")}
-                >
-                  Open alerts
-                </button>
-              </div>
-              {alerts.length ? (
-                alerts.map((a: Row) => (
-                  <LinkRow
-                    key={`${a.vehicle.id}-${a.key}`}
-                    sub={`${a.key.toUpperCase()} · ${day(a.date, true)}`}
-                    extra={
-                      <span
-                        className="fg-bento-pill"
-                        data-tone={a.status === "expired" ? "ember" : "amber"}
-                      >
-                        {a.status === "expired" ? "Expired" : "Due soon"}
-                      </span>
-                    }
+            {!isOwner && (
+              <section className="fg-t-panel">
+                <div className="fg-bento-card-top">
+                  <h3>Fleet deadlines</h3>
+                  <button
+                    type="button"
+                    className="fg-t-see-all"
+                    onClick={() => go("fleetAlerts")}
                   >
-                    {a.vehicle.name} · {a.vehicle.plate}
-                  </LinkRow>
-                ))
-              ) : (
-                <Empty>
-                  No compliance or service deadlines need attention.
-                </Empty>
-              )}
-            </section>
+                    Open alerts
+                  </button>
+                </div>
+                {alerts.length ? (
+                  alerts.map((a: Row) => (
+                    <LinkRow
+                      key={`${a.vehicle.id}-${a.key}`}
+                      sub={`${a.key.toUpperCase()} · ${day(a.date, true)}`}
+                      extra={
+                        <span
+                          className="fg-bento-pill"
+                          data-tone={a.status === "expired" ? "ember" : "amber"}
+                        >
+                          {a.status === "expired" ? "Expired" : "Due soon"}
+                        </span>
+                      }
+                    >
+                      {a.vehicle.name} · {a.vehicle.plate}
+                    </LinkRow>
+                  ))
+                ) : (
+                  <Empty>
+                    No compliance or service deadlines need attention.
+                  </Empty>
+                )}
+              </section>
+            )}
 
             <section className="fg-t-panel">
               <div className="fg-bento-card-top">
@@ -658,9 +690,9 @@ export function OwnerOverview() {
                 <button
                   type="button"
                   className="fg-t-see-all"
-                  onClick={() => go("fleet")}
+                  onClick={() => go(isOwner ? "reports" : "fleet")}
                 >
-                  Open fleet
+                  {isOwner ? "Reports" : "Open fleet"}
                 </button>
               </div>
               {current.vehicles.length ? (
@@ -683,55 +715,57 @@ export function OwnerOverview() {
 
       {/* 3-Column Bento Shortcut Strip */}
       <div className="fg-bento-tri">
-        <button
-          type="button"
-          className="fg-t-setting-row"
-          onClick={() => go("fleet")}
-        >
-          <span className="fg-t-setting-left">
-            <span className="fg-t-setting-ico">
-              <Car size={18} />
-            </span>
-            <span>
-              <strong>Fleet management</strong>
-              <small>
-                {operationalCount}/{s.vehicles.length} operational
-              </small>
-            </span>
-          </span>
-          <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-        </button>
+        {!isOwner && (
+          <>
+            <button
+              type="button"
+              className="fg-t-setting-row"
+              onClick={() => go(isOwner ? "reports" : "fleet")}
+            >
+              <span className="fg-t-setting-left">
+                <span className="fg-t-setting-ico">
+                  <Car size={18} />
+                </span>
+                <span>
+                  <strong>Fleet management</strong>
+                  <small>
+                    {operationalCount}/
+                    {s.fleetSummary?.total ?? s.vehicles.length} operational
+                  </small>
+                </span>
+              </span>
+              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
+            </button>
 
+            <button
+              type="button"
+              className="fg-t-setting-row"
+              onClick={() => go("fines")}
+            >
+              <span className="fg-t-setting-left">
+                <span className="fg-t-setting-ico">
+                  <ShieldAlert size={18} />
+                </span>
+                <span>
+                  <strong>Fine attribution</strong>
+                  <small>Trace challans to drivers</small>
+                </span>
+              </span>
+              <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="fg-t-setting-row"
-          onClick={() => go("fines")}
-        >
-          <span className="fg-t-setting-left">
-            <span className="fg-t-setting-ico">
-              <ShieldAlert size={18} />
-            </span>
-            <span>
-              <strong>Fine attribution</strong>
-              <small>Trace challans to drivers</small>
-            </span>
-          </span>
-          <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
-        </button>
-
-        <button
-          type="button"
-          className="fg-t-setting-row"
-          onClick={() => go(isOwner ? "payroll" : "learners")}
+          onClick={() => go(isOwner ? "instructors" : "learners")}
         >
           <span className="fg-t-setting-left">
             <span className="fg-t-setting-ico">
               {isOwner ? <Clock3 size={18} /> : <Users size={18} />}
             </span>
             <span>
-              <strong>
-                {isOwner ? "Instructor payroll" : "Learner records"}
-              </strong>
+              <strong>{isOwner ? "Instructors" : "Learner records"}</strong>
               <small>
                 {isOwner
                   ? `${s.instructors.length} active instructors`
@@ -742,112 +776,6 @@ export function OwnerOverview() {
           <ChevronRight size={17} style={{ color: "var(--t-subtle)" }} />
         </button>
       </div>
-
-      {/* Mobile-Only Floating Bottom Quick Bar */}
-      <nav className="fg-t-bnav" aria-label="Quick navigation">
-        <a href={isOwner ? "#/admin" : "#/overview"} aria-current="page">
-          <Home size={20} />
-          Home
-        </a>
-        <a href={isOwner ? "#/admin/schedule" : "#/schedule"}>
-          <CalendarRange size={20} />
-          Board
-        </a>
-        <button
-          type="button"
-          className="fg-t-plus"
-          aria-label="Quick actions"
-          onClick={() => setQuickOpen(true)}
-        >
-          <Plus size={22} />
-        </button>
-        <a href={isOwner ? "#/admin/finance" : "#/billing"}>
-          <Wallet size={20} />
-          Billing
-        </a>
-        <a href={isOwner ? "#/admin/fleet" : "#/fleet"}>
-          <Car size={20} />
-          Fleet
-        </a>
-      </nav>
-
-      {quickOpen && (
-        <div
-          className="fg-t-quick-mask"
-          role="dialog"
-          aria-label="Quick actions"
-          onClick={() => setQuickOpen(false)}
-        >
-          <div
-            className="fg-t-quick-sheet"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3>Quick actions</h3>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                open("lead");
-              }}
-            >
-              <span>New enquiry</span>
-              <Users size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                go(isOwner ? "reports" : "schedule");
-              }}
-            >
-              <span>{isOwner ? "Business reports" : "Day board"}</span>
-              {isOwner ? (
-                <ChartNoAxesCombined size={17} />
-              ) : (
-                <CalendarRange size={17} />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                go("fleetRescue");
-              }}
-            >
-              <span>Breakdown rescue</span>
-              <ShieldAlert size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                go(isOwner ? "payroll" : "accounts");
-              }}
-            >
-              <span>{isOwner ? "Instructor payroll" : "Manage accounts"}</span>
-              {isOwner ? <Clock3 size={17} /> : <Users size={17} />}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuickOpen(false);
-                open("account");
-              }}
-            >
-              <span>Account &amp; appearance</span>
-              <ChevronRight size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuickOpen(false)}
-              className="op-hot"
-              style={{ justifyContent: "center" }}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

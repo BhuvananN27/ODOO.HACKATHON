@@ -42,7 +42,7 @@ afterAll(async () => {
   await api.close();
 });
 
-it("scopes officer permissions strictly away from finance, payroll, users, and fleet admin", async () => {
+it("scopes officer permissions strictly away from finance, payroll, users while permitting fleet recovery", async () => {
   // Officer endpoints blocked for non-office roles
   await req("/officer/dashboard", "", undefined, 401);
   await req("/officer/dashboard", learner, undefined, 403);
@@ -52,7 +52,7 @@ it("scopes officer permissions strictly away from finance, payroll, users, and f
   await req("/users", officer, undefined, 403);
   await req("/payroll?month=2028-04", officer, undefined, 403);
   await req("/analytics/summary?range=month", officer, undefined, 403);
-  await req("/vehicles/7/breakdown", officer, { reason: "No" }, 403);
+  await req("/vehicles/7/breakdown", officer, { reason: "Engine fault" });
   await req(
     "/payments",
     officer,
@@ -73,13 +73,12 @@ it("scopes officer permissions strictly away from finance, payroll, users, and f
   });
   expect(admRes.statusCode).toBe(403);
 
-  // Officer /state hides instructor salary rates, invoices, payments, fines, fuel, audit
+  // Officer /state hides instructor salary rates, invoices, payments and audit
   const s = (await req("/state", officer)).json;
   expect(s.instructors.every((i: any) => i.rate === 0)).toBe(true);
   expect(s.invoices).toEqual([]);
   expect(s.payments).toEqual([]);
-  expect(s.fines).toEqual([]);
-  expect(s.fuel).toEqual([]);
+  expect(s.breakdowns.some((b: any) => b.vehicleId === 7)).toBe(true);
   expect(s.audit).toEqual([]);
 });
 
