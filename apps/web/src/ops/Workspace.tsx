@@ -274,7 +274,19 @@ export function Rail({
         </button>
         <nav aria-label="Main">
           {groups.map(([name, ...ids]) => {
-            const available = ids.filter((id) => links[id]);
+            const sectionIds =
+              me.role === "officer" && name === "School"
+                ? [
+                    "payroll",
+                    "fleet",
+                    "fleetAlerts",
+                    "fleetRescue",
+                    "billing",
+                    "invoices",
+                    "payments",
+                  ]
+                : ids;
+            const available = sectionIds.filter((id) => links[id]);
             return available.length ? (
               <section key={name}>
                 <div>{name === "Workspace" ? words(me.role) : name}</div>
