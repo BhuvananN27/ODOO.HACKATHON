@@ -886,7 +886,10 @@ export default function Ops() {
         className={
           interior
             ? "op os op-tactile" +
-              (me.role === "instructor" ? " op-instructor" : "")
+              (me.role === "instructor" ? " op-instructor" : "") +
+              (me.role === "learner" || me.role === "parent"
+                ? " op-learner"
+                : "")
             : "op" + (me ? " op-tactile" : "")
         }
       >
