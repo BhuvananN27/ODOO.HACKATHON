@@ -47,6 +47,7 @@ import { Leads, Intake, People, Person, Quiz, Home } from "./People";
 import { Garage, Fines, RemoveVehicleDialog } from "./Garage";
 import { Money, Payments, Bill, Report, Payroll } from "./Money";
 import { InstructorPortal } from "./instructor/InstructorPortal";
+import { CinematicMark } from "../CinematicLoader";
 import { OfficerPortal } from "./officer/OfficerPortal";
 import { UserPortal } from "./user/UserPortal";
 import { OwnerOverview } from "./Owner";
@@ -1143,7 +1144,7 @@ export default function Ops() {
             <Report token={route.slice(6)} />
           </main>
         ) : auth.isFetching && !me ? (
-          <p>Checking access…</p>
+          <CinematicMark inline label="Checking access…" />
         ) : auth.isError ? (
           <main className="op-public">
             <Warning>School service unavailable. Check the local API.</Warning>
